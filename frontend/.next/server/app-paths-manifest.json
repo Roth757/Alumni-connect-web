@@ -1,13 +1,10 @@
 {
-  "/dashboard/page": "app/dashboard/page.js",
-  "/events/page": "app/events/page.js",
-  "/directory/page": "app/directory/page.js",
+  "/_not-found/page": "app/_not-found/page.js",
+  "/page": "app/page.js",
   "/connections/page": "app/connections/page.js",
-  "/messages/page": "app/messages/page.js",
-  "/news/page": "app/news/page.js",
-  "/jobs/page": "app/jobs/page.js",
-  "/mentorship/page": "app/mentorship/page.js",
-  "/csr/page": "app/csr/page.js",
-  "/discounts/page": "app/discounts/page.js",
-  "/settings/page": "app/settings/page.js"
+  "/directory/page": "app/directory/page.js",
+  "/dashboard/page": "app/dashboard/page.js",
+  "/register/page": "app/register/page.js",
+  "/login/page": "app/login/page.js",
+  "/messages/page": "app/messages/page.js"
 }
