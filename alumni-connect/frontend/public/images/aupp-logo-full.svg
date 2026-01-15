@@ -1,0 +1,69 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 120">
+  <!-- AUPP Seal -->
+  <g transform="translate(60, 60) scale(0.55)">
+    <!-- Outer navy circle -->
+    <circle cx="0" cy="0" r="98" fill="#1e3a5f"/>
+    <!-- White ring -->
+    <circle cx="0" cy="0" r="90" fill="none" stroke="white" stroke-width="4"/>
+    <!-- Inner navy ring -->
+    <circle cx="0" cy="0" r="85" fill="none" stroke="#1e3a5f" stroke-width="2"/>
+    <!-- Inner white circle -->
+    <circle cx="0" cy="0" r="70" fill="white"/>
+
+    <!-- Text paths centered at origin -->
+    <defs>
+      <path id="topArc" d="M -82,0 A 82,82 0 0,1 82,0" fill="none"/>
+      <path id="bottomArc" d="M -78,8 A 78,78 0 0,0 78,8" fill="none"/>
+    </defs>
+
+    <text fill="white" font-family="Times New Roman, Georgia, serif" font-size="13" font-weight="bold" letter-spacing="3">
+      <textPath href="#topArc" startOffset="50%" text-anchor="middle">AMERICAN UNIVERSITY</textPath>
+    </text>
+    <text fill="white" font-family="Times New Roman, Georgia, serif" font-size="13" font-weight="bold" letter-spacing="4">
+      <textPath href="#bottomArc" startOffset="50%" text-anchor="middle">PHNOM PENH</textPath>
+    </text>
+
+    <!-- Eagle -->
+    <g transform="translate(0, -12)" fill="#1e3a5f">
+      <path d="M -8,-15 C -15,-18 -25,-20 -40,-12 L -38,-8 L -42,-6 L -38,-4 L -42,-2 L -38,0 L -42,2 L -35,4 C -25,0 -15,-2 -8,2 Z"/>
+      <path d="M 8,-15 C 15,-18 25,-20 40,-12 L 38,-8 L 42,-6 L 38,-4 L 42,-2 L 38,0 L 42,2 L 35,4 C 25,0 15,-2 8,2 Z"/>
+      <ellipse cx="0" cy="0" rx="10" ry="14"/>
+      <circle cx="0" cy="-20" r="7"/>
+      <path d="M 0,-16 L 3,-13 L 0,-14 L -3,-13 Z" fill="white"/>
+    </g>
+
+    <!-- Shield -->
+    <g transform="translate(0, -5)">
+      <path d="M -12,-5 L -12,12 Q -12,18 0,22 Q 12,18 12,12 L 12,-5 Z" fill="white" stroke="#1e3a5f" stroke-width="1.5"/>
+      <line x1="0" y1="-5" x2="0" y2="22" stroke="#1e3a5f" stroke-width="1"/>
+      <line x1="-12" y1="8" x2="12" y2="8" stroke="#1e3a5f" stroke-width="1"/>
+      <text x="-6" y="5" text-anchor="middle" fill="#c41e3a" font-family="Times New Roman, serif" font-size="9" font-weight="bold">A</text>
+      <text x="6" y="5" text-anchor="middle" fill="#1e3a5f" font-family="Times New Roman, serif" font-size="9" font-weight="bold">U</text>
+      <text x="-6" y="17" text-anchor="middle" fill="#1e3a5f" font-family="Times New Roman, serif" font-size="9" font-weight="bold">P</text>
+      <text x="6" y="17" text-anchor="middle" fill="#c41e3a" font-family="Times New Roman, serif" font-size="9" font-weight="bold">P</text>
+    </g>
+
+    <!-- Stars -->
+    <g fill="#c41e3a">
+      <circle cx="-45" cy="-45" r="4"/>
+      <circle cx="45" cy="-45" r="4"/>
+      <circle cx="-55" cy="0" r="4"/>
+      <circle cx="55" cy="0" r="4"/>
+      <circle cx="-45" cy="45" r="4"/>
+      <circle cx="45" cy="45" r="4"/>
+    </g>
+  </g>
+
+  <!-- University Name Text -->
+  <g transform="translate(130, 35)">
+    <text fill="#1e3a5f" font-family="Times New Roman, Georgia, serif" font-size="28" font-weight="normal">
+      <tspan font-variant="small-caps" letter-spacing="1">American University</tspan>
+    </text>
+    <text y="32" fill="#1e3a5f" font-family="Times New Roman, Georgia, serif" font-size="28" font-weight="normal">
+      <tspan>of Phnom Penh</tspan>
+    </text>
+    <text y="58" fill="#c41e3a" font-family="Times New Roman, Georgia, serif" font-size="14" font-style="italic" letter-spacing="1">
+      <tspan font-variant="small-caps">Study Locally. Live Globally.</tspan>
+    </text>
+  </g>
+</svg>
