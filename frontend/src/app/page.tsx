@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import Image from 'next/image';
 import { Button } from '@/components/ui/button';
+import { SiteHeader } from '@/components/layout/site-header';
 import {
   Users,
   Briefcase,
@@ -14,38 +15,7 @@ import {
 export default function Home() {
   return (
     <main className="flex min-h-screen flex-col">
-      {/* Header */}
-      <header className="fixed top-0 z-50 w-full border-b bg-white shadow-sm">
-        <div className="container mx-auto flex h-16 items-center justify-between px-4">
-          <Link href="/" className="flex items-center gap-3">
-            <Image
-              src="/images/aupp-logo.svg"
-              alt="AUPP Logo"
-              width={44}
-              height={44}
-              className="h-11 w-11"
-            />
-            <div className="flex flex-col">
-              <span className="text-sm font-semibold leading-tight text-[#1e3a5f]">
-                Alumni Connect
-              </span>
-              <span className="text-xs text-gray-500">AUPP</span>
-            </div>
-          </Link>
-          <nav className="flex items-center gap-4">
-            <Link href="/login">
-              <Button variant="ghost" className="text-[#1e3a5f] hover:bg-blue-50">
-                Login
-              </Button>
-            </Link>
-            <Link href="/register">
-              <Button className="bg-[#1e3a5f] hover:bg-[#152a45]">
-                Get Started
-              </Button>
-            </Link>
-          </nav>
-        </div>
-      </header>
+      <SiteHeader fixed />
 
       {/* Hero Section */}
       <section className="flex flex-1 flex-col items-center justify-center bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f] px-4 pb-20 pt-32">

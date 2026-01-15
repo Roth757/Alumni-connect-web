@@ -7,6 +7,7 @@ import Image from 'next/image';
 import axios from 'axios';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { SiteHeader } from '@/components/layout/site-header';
 import {
   Card,
   CardContent,
@@ -15,9 +16,11 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import api from '@/lib/api';
+import { useAuth } from '@/lib/auth';
 
 export default function LoginPage() {
   const router = useRouter();
+  const { login } = useAuth();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
@@ -39,8 +42,8 @@ export default function LoginPage() {
         throw new Error('Missing token');
       }
 
-      localStorage.setItem('access_token', token);
-      router.push('/blank');
+      login(token);
+      router.push('/dashboard');
     } catch (error) {
       let message = 'Unable to sign in. Check your credentials and try again.';
       if (axios.isAxiosError(error)) {
@@ -54,84 +57,87 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f] px-4 py-16">
-      <div className="w-full max-w-md">
-        <Link href="/" className="mx-auto flex items-center justify-center gap-3">
-          <Image
-            src="/images/aupp-logo.svg"
-            alt="AUPP Logo"
-            width={44}
-            height={44}
-            className="h-11 w-11 rounded-full bg-white p-1 shadow"
-          />
-          <div className="flex flex-col text-white">
-            <span className="text-sm font-semibold leading-tight">
-              Alumni Connect
-            </span>
-            <span className="text-xs text-blue-100">AUPP</span>
-          </div>
-        </Link>
+    <main className="min-h-screen bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f]">
+      <SiteHeader variant="glass" />
+      <div className="flex min-h-screen items-center justify-center px-4 pb-16 pt-24">
+        <div className="w-full max-w-md">
+          <Link href="/" className="mx-auto flex items-center justify-center gap-3">
+            <Image
+              src="/images/aupp-logo.svg"
+              alt="AUPP Logo"
+              width={44}
+              height={44}
+              className="h-11 w-11 rounded-full bg-white p-1 shadow"
+            />
+            <div className="flex flex-col text-white">
+              <span className="text-sm font-semibold leading-tight">
+                Alumni Connect
+              </span>
+              <span className="text-xs text-blue-100">AUPP</span>
+            </div>
+          </Link>
 
-        <Card className="mt-6 border-white/30 bg-white/95 shadow-xl">
-          <CardHeader>
-            <CardTitle className="text-[#1e3a5f]">Welcome back</CardTitle>
-            <CardDescription>
-              Sign in with your alumni credentials to continue.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form className="space-y-4" onSubmit={handleSubmit}>
-              <div className="space-y-2">
-                <label
-                  className="text-sm font-medium text-gray-700"
-                  htmlFor="identifier"
+          <Card className="mt-6 border-white/30 bg-white/95 shadow-xl">
+            <CardHeader>
+            <CardTitle className="text-primary-800">Welcome back</CardTitle>
+              <CardDescription>
+                Sign in with your alumni credentials to continue.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                <div className="space-y-2">
+                  <label
+                    className="text-sm font-medium text-gray-700"
+                    htmlFor="identifier"
+                  >
+                    Email or username
+                  </label>
+                  <Input
+                    id="identifier"
+                    name="identifier"
+                    type="text"
+                    autoComplete="username"
+                    placeholder="you@aupp.edu.kh"
+                    value={identifier}
+                    onChange={(event) => setIdentifier(event.target.value)}
+                    required
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label
+                    className="text-sm font-medium text-gray-700"
+                    htmlFor="password"
+                  >
+                    Password
+                  </label>
+                  <Input
+                    id="password"
+                    name="password"
+                    type="password"
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    required
+                  />
+                </div>
+                {errorMessage ? (
+                  <p className="text-sm text-red-600">{errorMessage}</p>
+                ) : null}
+                <Button
+                  type="submit"
+                  className="w-full bg-primary-800 hover:bg-primary-900"
+                  disabled={isSubmitting}
                 >
-                  Email or username
-                </label>
-                <Input
-                  id="identifier"
-                  name="identifier"
-                  type="text"
-                  autoComplete="username"
-                  placeholder="you@aupp.edu.kh"
-                  value={identifier}
-                  onChange={(event) => setIdentifier(event.target.value)}
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <label
-                  className="text-sm font-medium text-gray-700"
-                  htmlFor="password"
-                >
-                  Password
-                </label>
-                <Input
-                  id="password"
-                  name="password"
-                  type="password"
-                  autoComplete="current-password"
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  required
-                />
-              </div>
-              {errorMessage ? (
-                <p className="text-sm text-red-600">{errorMessage}</p>
-              ) : null}
-              <Button
-                type="submit"
-                className="w-full bg-[#1e3a5f] hover:bg-[#152a45]"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Signing in...' : 'Login'}
-              </Button>
-              <p className="text-center text-xs text-gray-500">
-                Need access? Contact the alumni office for an account.
-              </p>
-            </form>
-          </CardContent>
-        </Card>
+                  {isSubmitting ? 'Signing in...' : 'Login'}
+                </Button>
+                <p className="text-center text-xs text-gray-500">
+                  Need access? Contact the alumni office for an account.
+                </p>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
       </div>
     </main>
   );

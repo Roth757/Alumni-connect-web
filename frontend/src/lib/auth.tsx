@@ -1,0 +1,64 @@
+'use client';
+
+import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+
+type AuthContextValue = {
+  isAuthenticated: boolean;
+  login: (token: string) => void;
+  logout: () => void;
+};
+
+const AuthContext = createContext<AuthContextValue | null>(null);
+
+const readToken = () => {
+  if (typeof window === 'undefined') {
+    return null;
+  }
+  return localStorage.getItem('access_token');
+};
+
+export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(() =>
+    Boolean(readToken())
+  );
+
+  useEffect(() => {
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === 'access_token') {
+        setIsAuthenticated(Boolean(event.newValue));
+      }
+    };
+
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, []);
+
+  const value = useMemo<AuthContextValue>(
+    () => ({
+      isAuthenticated,
+      login: (token: string) => {
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', token);
+        }
+        setIsAuthenticated(true);
+      },
+      logout: () => {
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('access_token');
+        }
+        setIsAuthenticated(false);
+      },
+    }),
+    [isAuthenticated]
+  );
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
+
+export function useAuth() {
+  const context = useContext(AuthContext);
+  if (!context) {
+    throw new Error('useAuth must be used within AuthProvider');
+  }
+  return context;
+}

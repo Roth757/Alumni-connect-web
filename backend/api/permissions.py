@@ -1,0 +1,36 @@
+from rest_framework.permissions import BasePermission
+
+from .models import Profile
+
+
+class IsApprovedProfile(BasePermission):
+    message = "Account pending approval."
+
+    def has_permission(self, request, view):
+        profile = getattr(request.user, "profile", None)
+        if not profile:
+            return False
+        return profile.approval_status == Profile.ApprovalStatus.APPROVED
+
+
+class HasRole(BasePermission):
+    message = "Insufficient role permissions."
+
+    def has_permission(self, request, view):
+        required_roles = getattr(view, "required_roles", None)
+        if not required_roles:
+            return True
+        profile = getattr(request.user, "profile", None)
+        if not profile:
+            return False
+        return profile.role in required_roles
+
+
+class IsAdminOrModerator(BasePermission):
+    message = "Admin or moderator access required."
+
+    def has_permission(self, request, view):
+        profile = getattr(request.user, "profile", None)
+        if not profile:
+            return False
+        return profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
