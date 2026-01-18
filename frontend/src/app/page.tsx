@@ -59,7 +59,7 @@ export default function Home() {
               <Button
                 variant="outline"
                 size="lg"
-                className="w-full border-white text-white hover:bg-white/10 sm:w-auto"
+                className="w-full bg-primary-800 border-none text-white hover:bg-white sm:w-auto"
               >
                 Browse Directory
               </Button>
