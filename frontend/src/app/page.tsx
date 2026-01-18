@@ -23,7 +23,7 @@ export default function Home() {
           {/* AUPP Logo */}
           <div className="mb-8 flex justify-center">
             <Image
-              src="/images/aupp-logo.svg"
+              src="/images/aupp-logo.png"
               alt="American University of Phnom Penh"
               width={120}
               height={120}
@@ -193,7 +193,7 @@ export default function Home() {
               <div className="aspect-video rounded-2xl bg-gradient-to-br from-[#1e3a5f] to-[#2a4a73] p-8">
                 <div className="flex h-full flex-col items-center justify-center text-center text-white">
                   <Image
-                    src="/images/aupp-logo.svg"
+                    src="/images/aupp-logo.png"
                     alt="AUPP"
                     width={80}
                     height={80}
@@ -237,7 +237,7 @@ export default function Home() {
             <div>
               <div className="mb-4 flex items-center gap-3">
                 <Image
-                  src="/images/aupp-logo.svg"
+                  src="/images/aupp-logo.png"
                   alt="AUPP Logo"
                   width={44}
                   height={44}

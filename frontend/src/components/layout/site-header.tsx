@@ -32,7 +32,7 @@ export function SiteHeader({ fixed = false, variant = 'solid' }: SiteHeaderProps
       <div className="container mx-auto flex h-16 items-center justify-between px-4">
         <Link href="/" className="flex items-center gap-3">
           <Image
-            src="/images/aupp-logo.svg"
+            src="/images/aupp-logo.png"
             alt="AUPP Logo"
             width={44}
             height={44}
