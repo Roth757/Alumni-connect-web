@@ -1,0 +1,342 @@
+'use client';
+
+import { useState, type FormEvent } from 'react';
+import Link from 'next/link';
+import Image from 'next/image';
+import axios from 'axios';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
+import { SiteHeader } from '@/components/layout/site-header';
+import api from '@/lib/api';
+
+const roleOptions = [
+  { value: 'student', label: 'Current Student' },
+  { value: 'alumni', label: 'Alumni' },
+];
+
+const initialFormState = {
+  first_name: '',
+  last_name: '',
+  username: '',
+  email: '',
+  password: '',
+  role: 'student',
+  program: '',
+  graduation_year: '',
+  current_occupation: '',
+  contact_phone: '',
+  terms_accepted: false,
+  privacy_accepted: false,
+};
+
+export default function RegisterPage() {
+  const [formState, setFormState] = useState(initialFormState);
+  const [errorMessage, setErrorMessage] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
+  const [showVerificationSteps, setShowVerificationSteps] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+
+  type FormState = typeof initialFormState;
+
+  const handleChange = <T extends keyof FormState>(field: T, value: FormState[T]) => {
+    setFormState((prev) => ({ ...prev, [field]: value }));
+  };
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setErrorMessage('');
+    setSuccessMessage('');
+    setShowVerificationSteps(false);
+    setIsSubmitting(true);
+
+    try {
+      const payload = {
+        ...formState,
+        graduation_year: formState.graduation_year
+          ? Number(formState.graduation_year)
+          : undefined,
+      };
+      const response = await api.post('/auth/register/', payload);
+      const approvalStatus = response.data?.profile?.approval_status;
+
+      if (approvalStatus === 'pending') {
+        setSuccessMessage(
+          'Thanks for registering! Your account is pending approval by the alumni office.'
+        );
+        setShowVerificationSteps(true);
+      } else {
+        setSuccessMessage('Account created. You can now sign in.');
+        setShowVerificationSteps(false);
+      }
+      setFormState((prev) => ({ ...prev, password: '' }));
+    } catch (error) {
+      let message = 'Unable to create your account. Please try again.';
+      if (axios.isAxiosError(error)) {
+        message =
+          error.response?.data?.detail || error.response?.data?.error || message;
+      }
+      setErrorMessage(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  return (
+    <main className="min-h-screen bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f]">
+      <SiteHeader variant="glass" />
+      <div className="flex min-h-screen items-center justify-center px-4 pb-16 pt-24">
+        <div className="w-full max-w-2xl">
+          <Link href="/" className="mx-auto flex items-center justify-center gap-3">
+            <Image
+              src="/images/aupp-logo.png"
+              alt="AUPP Logo"
+              width={44}
+              height={44}
+              className="h-11 w-11 rounded-full bg-white p-1 shadow"
+            />
+            <div className="flex flex-col text-white">
+              <span className="text-sm font-semibold leading-tight">
+                Alumni Connect
+              </span>
+              <span className="text-xs text-blue-100">AUPP</span>
+            </div>
+          </Link>
+
+          <Card className="mt-6 border-white/30 bg-white/95 shadow-xl">
+            <CardHeader>
+              <CardTitle className="text-primary-800">Create your profile</CardTitle>
+              <CardDescription>
+                Join the AUPP alumni network and start connecting.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <form className="space-y-4" onSubmit={handleSubmit}>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="first_name">
+                      First name
+                    </label>
+                    <Input
+                      id="first_name"
+                      value={formState.first_name}
+                      onChange={(event) => handleChange('first_name', event.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="last_name">
+                      Last name
+                    </label>
+                    <Input
+                      id="last_name"
+                      value={formState.last_name}
+                      onChange={(event) => handleChange('last_name', event.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="username">
+                      Username
+                    </label>
+                    <Input
+                      id="username"
+                      value={formState.username}
+                      onChange={(event) => handleChange('username', event.target.value)}
+                      required
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="email">
+                      Email
+                    </label>
+                    <Input
+                      id="email"
+                      type="email"
+                      value={formState.email}
+                      onChange={(event) => handleChange('email', event.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="role">
+                      Role
+                    </label>
+                    <select
+                      id="role"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={formState.role}
+                      onChange={(event) => handleChange('role', event.target.value)}
+                    >
+                      {roleOptions.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="program">
+                      Program
+                    </label>
+                    <Input
+                      id="program"
+                      value={formState.program}
+                      onChange={(event) => handleChange('program', event.target.value)}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label
+                      className="text-sm font-medium text-gray-700"
+                      htmlFor="graduation_year"
+                    >
+                      Graduation year
+                    </label>
+                    <Input
+                      id="graduation_year"
+                      type="number"
+                      min={1950}
+                      max={2100}
+                      value={formState.graduation_year}
+                      onChange={(event) => handleChange('graduation_year', event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label
+                      className="text-sm font-medium text-gray-700"
+                      htmlFor="current_occupation"
+                    >
+                      Current occupation
+                    </label>
+                    <Input
+                      id="current_occupation"
+                      value={formState.current_occupation}
+                      onChange={(event) =>
+                        handleChange('current_occupation', event.target.value)
+                      }
+                    />
+                  </div>
+                </div>
+
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <label
+                      className="text-sm font-medium text-gray-700"
+                      htmlFor="contact_phone"
+                    >
+                      Contact phone
+                    </label>
+                    <Input
+                      id="contact_phone"
+                      value={formState.contact_phone}
+                      onChange={(event) => handleChange('contact_phone', event.target.value)}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <label className="text-sm font-medium text-gray-700" htmlFor="password">
+                      Password
+                    </label>
+                    <Input
+                      id="password"
+                      type="password"
+                      autoComplete="new-password"
+                      value={formState.password}
+                      onChange={(event) => handleChange('password', event.target.value)}
+                      required
+                    />
+                  </div>
+                </div>
+
+                {errorMessage ? (
+                  <p className="text-sm text-red-600">{errorMessage}</p>
+                ) : null}
+                {successMessage ? (
+                  <div className="space-y-2 text-sm text-green-700">
+                    <p>{successMessage}</p>
+                    {showVerificationSteps ? (
+                      <p className="text-xs text-gray-600">
+                        Want to know what happens next?{' '}
+                        <Link href="/verification" className="text-primary-800 hover:underline">
+                          View verification steps
+                        </Link>
+                        .
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
+
+                <div className="space-y-3 rounded-lg border border-blue-100 bg-blue-50 p-4 text-xs text-gray-700">
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                      checked={formState.terms_accepted}
+                      onChange={(event) =>
+                        handleChange('terms_accepted', event.target.checked)
+                      }
+                      required
+                    />
+                    <span>
+                      I agree to the{' '}
+                      <Link href="/terms" className="text-primary-800 hover:underline">
+                        Terms of Service
+                      </Link>
+                      .
+                    </span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                      checked={formState.privacy_accepted}
+                      onChange={(event) =>
+                        handleChange('privacy_accepted', event.target.checked)
+                      }
+                      required
+                    />
+                    <span>
+                      I have read the{' '}
+                      <Link href="/privacy" className="text-primary-800 hover:underline">
+                        Privacy Policy
+                      </Link>{' '}
+                      and consent to data processing.
+                    </span>
+                  </label>
+                </div>
+
+                <Button
+                  type="submit"
+                  className="w-full bg-primary-800 hover:bg-primary-900"
+                  disabled={isSubmitting}
+                >
+                  {isSubmitting ? 'Creating account...' : 'Create account'}
+                </Button>
+                <p className="text-center text-xs text-gray-500">
+                  Already have access?{' '}
+                  <Link href="/login" className="text-primary-800 hover:underline">
+                    Sign in
+                  </Link>
+                </p>
+              </form>
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    </main>
+  );
+}
