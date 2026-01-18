@@ -75,7 +75,7 @@ export function SiteHeader({ fixed = false, variant = 'solid' }: SiteHeaderProps
                 </Button>
               </Link>
               <Link href="/register">
-                <Button className="bg-primary-800 hover:bg-primary-900">
+                <Button className="bg-primary-800 hover:bg-white text-white  hover:text-primary-800">
                   Get Started
                 </Button>
               </Link>

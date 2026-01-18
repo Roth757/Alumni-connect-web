@@ -95,7 +95,7 @@ export default function RegisterPage() {
         <div className="w-full max-w-2xl">
           <Link href="/" className="mx-auto flex items-center justify-center gap-3">
             <Image
-              src="/images/aupp-logo.svg"
+              src="/images/aupp-logo.png"
               alt="AUPP Logo"
               width={44}
               height={44}

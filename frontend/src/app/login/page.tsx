@@ -63,17 +63,17 @@ export default function LoginPage() {
         <div className="w-full max-w-md">
           <Link href="/" className="mx-auto flex items-center justify-center gap-3">
             <Image
-              src="/images/aupp-logo.svg"
+              src="/images/aupp-logo.png"
               alt="AUPP Logo"
-              width={44}
-              height={44}
-              className="h-11 w-11 rounded-full bg-white p-1 shadow"
+              width={70}
+              height={70}
+              className="h-24 w-24 rounded-full bg-white p-0.5 shadow"
             />
             <div className="flex flex-col text-white">
-              <span className="text-sm font-semibold leading-tight">
+              <span className="text-xlg font-semibold leading-tight">
                 Alumni Connect
               </span>
-              <span className="text-xs text-blue-100">AUPP</span>
+              <span className="text-lg text-blue-100">AUPP</span>
             </div>
           </Link>
 
