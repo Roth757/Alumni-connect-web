@@ -126,7 +126,7 @@ export default function LoginPage() {
                 ) : null}
                 <Button
                   type="submit"
-                  className="w-full bg-primary-800 hover:bg-primary-900"
+                  className="w-full bg-primary-800 text-white hover:bg-primary-900 hover:bg-white hover:border-2 hover:border-primary-800 hover:text-primary-800"
                   disabled={isSubmitting}
                 >
                   {isSubmitting ? 'Signing in...' : 'Login'}
