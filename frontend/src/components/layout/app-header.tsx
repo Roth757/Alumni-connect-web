@@ -1,7 +1,8 @@
 'use client';
 
-import { Menu } from 'lucide-react';
+import { Menu, Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { useTheme } from '@/lib/theme';
 
 type AppHeaderProps = {
   title: string;
@@ -16,8 +17,10 @@ export function AppHeader({
   onMenuClick,
   onLogout,
 }: AppHeaderProps) {
+  const { theme, toggleTheme } = useTheme();
+
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/95 backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/95 backdrop-blur">
       <div className="flex items-center justify-between gap-4 px-6 py-4">
         <div className="flex flex-1 items-center gap-3">
           <Button
@@ -31,7 +34,7 @@ export function AppHeader({
             <Menu className="h-5 w-5" />
           </Button>
           <div>
-            <h1 className="text-2xl font-semibold text-slate-900">{title}</h1>
+            <h1 className="text-2xl font-semibold text-foreground">{title}</h1>
           </div>
           {searchSlot ? (
             <div className="hidden w-full max-w-md lg:block">{searchSlot}</div>
@@ -39,9 +42,23 @@ export function AppHeader({
         </div>
         <Button
           type="button"
+          variant="ghost"
+          size="icon"
+          onClick={toggleTheme}
+          aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
+          className="text-muted-foreground"
+        >
+          {theme === 'dark' ? (
+            <Sun className="h-4 w-4" />
+          ) : (
+            <Moon className="h-4 w-4" />
+          )}
+        </Button>
+        <Button
+          type="button"
           variant="outline"
           onClick={onLogout}
-          className="border-slate-200 text-slate-700 hover:bg-slate-50"
+          className="border-border text-foreground hover:bg-accent"
         >
           Logout
         </Button>

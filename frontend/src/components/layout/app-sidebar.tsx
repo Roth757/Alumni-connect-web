@@ -2,6 +2,7 @@
 
 import Image from 'next/image';
 import Link from 'next/link';
+import auppLogo from '../../../public/images/aupp-logo.png'
 import { usePathname } from 'next/navigation';
 import {
   Briefcase,
@@ -10,6 +11,7 @@ import {
   GraduationCap,
   Handshake,
   HeartHandshake,
+  Home,
   LayoutDashboard,
   LogOut,
   MessagesSquare,
@@ -22,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 
 const navItems = [
+  { label: 'Home', href: '/home', icon: Home },
   { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard },
   { label: 'Alumni directory', href: '/directory', icon: Users },
   { label: 'Connections', href: '/connections', icon: Handshake },
@@ -65,7 +68,7 @@ export function AppSidebar({
   return (
     <aside
       className={cn(
-        'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-slate-200/80 bg-white/95 shadow-sm backdrop-blur transition-all duration-300 lg:translate-x-0',
+        'fixed inset-y-0 left-0 z-40 flex w-[260px] flex-col border-r border-border bg-background/95 shadow-sm backdrop-blur transition-all duration-300 lg:translate-x-0',
         isMobileOpen ? 'translate-x-0' : '-translate-x-full',
         collapsed ? 'lg:w-[72px]' : 'lg:w-[260px]'
       )}
@@ -78,13 +81,13 @@ export function AppSidebar({
         )}
       >
         <Link
-          href="/dashboard"
+          href="/home"
           className="flex items-center gap-3"
           onClick={handleNavigate}
           aria-label="Alumni Connect dashboard"
         >
           <Image
-            src="/images/aupp-logo.svg"
+            src={auppLogo}
             alt="AUPP Logo"
             width={40}
             height={40}
@@ -104,7 +107,7 @@ export function AppSidebar({
           onClick={onToggleCollapse}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           className={cn(
-            'ml-auto hidden text-slate-600 hover:bg-slate-100 lg:inline-flex',
+            'ml-auto hidden text-muted-foreground hover:bg-accent lg:inline-flex',
             collapsed && 'lg:ml-0'
           )}
         >
@@ -132,10 +135,10 @@ export function AppSidebar({
                 aria-label={item.label}
                 aria-current={isActive ? 'page' : undefined}
                 className={cn(
-                  'group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
+                  'group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
                   isActive
                     ? 'bg-primary-50 text-primary-900'
-                    : 'hover:bg-slate-100',
+                    : 'hover:bg-accent',
                   collapsed && 'lg:justify-center lg:px-2'
                 )}
               >
@@ -148,7 +151,7 @@ export function AppSidebar({
                 <Icon
                   className={cn(
                     'h-5 w-5',
-                    isActive ? 'text-primary-700' : 'text-slate-500'
+                    isActive ? 'text-primary-700' : 'text-muted-foreground'
                   )}
                 />
                 <span className={cn('transition-opacity', collapsed && 'lg:hidden')}>
@@ -162,7 +165,7 @@ export function AppSidebar({
 
       <div
         className={cn(
-          'border-t border-slate-200/80 px-3 py-4',
+          'border-t border-border px-3 py-4',
           collapsed && 'lg:px-2'
         )}
       >
@@ -175,7 +178,7 @@ export function AppSidebar({
           }}
           aria-label="Logout"
           className={cn(
-            'w-full justify-start gap-3 border-slate-200 text-slate-700 hover:bg-slate-50',
+            'w-full justify-start gap-3 border-border text-foreground hover:bg-accent',
             collapsed && 'lg:justify-center lg:px-0'
           )}
         >
