@@ -43,7 +43,7 @@ export default function LoginPage() {
       }
 
       login(token);
-      router.push('/dashboard');
+      router.push('/home');
     } catch (error) {
       let message = 'Unable to sign in. Check your credentials and try again.';
       if (axios.isAxiosError(error)) {

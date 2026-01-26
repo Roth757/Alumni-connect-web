@@ -28,7 +28,7 @@ export function AppShell({ title, searchSlot, children }: AppShellProps) {
 
   if (!isAuthenticated) {
     return (
-      <main className="min-h-screen bg-slate-50">
+      <main className="min-h-screen bg-background">
         <SiteHeader fixed />
         <div className="pt-24">{children}</div>
       </main>
@@ -36,7 +36,7 @@ export function AppShell({ title, searchSlot, children }: AppShellProps) {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50">
+    <div className="min-h-screen bg-background">
       <AppSidebar
         collapsed={isCollapsed}
         isMobileOpen={isMobileOpen}
