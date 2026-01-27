@@ -1,0 +1,186 @@
+'use client';
+
+import { useEffect, useRef, useState } from 'react';
+import Image from 'next/image';
+import { Globe, Lock, MoreHorizontal, Users } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
+
+const visibilityConfig = {
+  public: { label: 'Public', icon: Globe },
+  alumni: { label: 'Alumni', icon: Users },
+  private: { label: 'Private', icon: Lock },
+} as const;
+
+type Visibility = keyof typeof visibilityConfig;
+
+type PostHeaderProps = {
+  authorName: string;
+  avatarUrl?: string | null;
+  createdAt: string;
+  visibility: Visibility;
+  canEdit: boolean;
+  showFollow?: boolean;
+  onFollow?: () => void;
+  onEdit?: () => void;
+  onDelete?: () => void;
+  onReport?: () => void;
+  onHide?: () => void;
+};
+
+export function PostHeader({
+  authorName,
+  avatarUrl,
+  createdAt,
+  visibility,
+  canEdit,
+  showFollow = false,
+  onFollow,
+  onEdit,
+  onDelete,
+  onReport,
+  onHide,
+}: PostHeaderProps) {
+  const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement | null>(null);
+  const timestamp = new Date(createdAt).toLocaleString();
+  const config = visibilityConfig[visibility] || visibilityConfig.public;
+  const Icon = config.icon;
+
+  useEffect(() => {
+    if (!isMenuOpen) {
+      return;
+    }
+    const handleClickOutside = (event: MouseEvent) => {
+      if (!menuRef.current) {
+        return;
+      }
+      if (!menuRef.current.contains(event.target as Node)) {
+        setIsMenuOpen(false);
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setIsMenuOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [isMenuOpen]);
+
+  return (
+    <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start gap-3">
+        <div className="relative h-10 w-10 overflow-hidden rounded-full border border-border bg-muted">
+          <Image
+            src={avatarUrl || '/images/aupp-logo.png'}
+            alt={authorName}
+            fill
+            sizes="40px"
+            className="object-cover"
+          />
+        </div>
+        <div className="space-y-0.5">
+          <div className="flex items-center gap-2">
+            <p className="text-[15px] font-semibold text-foreground">{authorName}</p>
+            {showFollow ? (
+              <button
+                type="button"
+                onClick={onFollow}
+                className="text-xs font-semibold text-primary-600 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                aria-label={`Follow ${authorName}`}
+              >
+                Follow
+              </button>
+            ) : null}
+          </div>
+          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+            <span>{timestamp}</span>
+            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-muted-foreground/60" />
+            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="sr-only">{config.label} visibility</span>
+          </div>
+        </div>
+      </div>
+
+      <div className="relative" ref={menuRef}>
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setIsMenuOpen((prev) => !prev)}
+          aria-label="Post options"
+          className="h-8 w-8 text-muted-foreground"
+        >
+          <MoreHorizontal className="h-4 w-4" />
+        </Button>
+        {isMenuOpen ? (
+          <div
+            className={cn(
+              'absolute right-0 z-10 mt-2 w-32 rounded-lg border border-border bg-card py-1 text-sm text-foreground shadow-md'
+            )}
+            role="menu"
+            aria-label="Post options menu"
+          >
+            {canEdit ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onEdit?.();
+                  }}
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  role="menuitem"
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onDelete?.();
+                  }}
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  role="menuitem"
+                >
+                  Delete
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onReport?.();
+                  }}
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  role="menuitem"
+                >
+                  Report
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    onHide?.();
+                  }}
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  role="menuitem"
+                >
+                  Hide
+                </button>
+              </>
+            )}
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}

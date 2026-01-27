@@ -99,6 +99,55 @@ class NewsLike(models.Model):
         ]
 
 
+class Post(models.Model):
+    class Type(models.TextChoices):
+        POST = "post", "Post"
+        ARTICLE = "article", "Article"
+
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public"
+        ALUMNI = "alumni", "Alumni"
+        PRIVATE = "private", "Private"
+
+    class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
+        PUBLISHED = "published", "Published"
+
+    author = models.ForeignKey(Profile, on_delete=models.CASCADE, related_name="posts")
+    type = models.CharField(max_length=20, choices=Type.choices, default=Type.POST)
+    text = models.TextField(blank=True, null=True)
+    article_title = models.CharField(max_length=150, blank=True, null=True)
+    article_content = models.JSONField(blank=True, null=True)
+    cover_image_url = models.URLField(blank=True, null=True)
+    visibility = models.CharField(
+        max_length=20, choices=Visibility.choices, default=Visibility.ALUMNI
+    )
+    status = models.CharField(
+        max_length=20, choices=Status.choices, default=Status.PUBLISHED
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=["status", "visibility", "-created_at"]),
+            models.Index(fields=["author", "-created_at"]),
+        ]
+
+
+class PostMedia(models.Model):
+    class MediaType(models.TextChoices):
+        IMAGE = "image", "Image"
+        VIDEO = "video", "Video"
+
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="media")
+    type = models.CharField(max_length=10, choices=MediaType.choices)
+    url = models.URLField()
+    width = models.PositiveIntegerField(blank=True, null=True)
+    height = models.PositiveIntegerField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
 class Event(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"

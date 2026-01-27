@@ -60,5 +60,17 @@ urlpatterns = [
     path("auth/logout/", views.logout, name="logout"),
     path("auth/me/", views.me, name="me"),
     path("profile/me/", views.profile_me, name="profile_me"),
+    path("posts/", views.create_post, name="post-create"),
+    path("posts/<int:post_id>/", views.post_detail, name="post-detail"),
+    path("articles/", views.create_article, name="article-create"),
+    path("articles/<int:post_id>/", views.update_article, name="article-update"),
+    path(
+        "articles/<int:post_id>/publish/",
+        views.publish_article,
+        name="article-publish",
+    ),
+    path("articles/drafts/", views.article_drafts, name="article-drafts"),
+    path("feed/", views.feed, name="feed"),
+    path("uploads/", views.upload_media, name="upload-media"),
     path("", include(router.urls)),
 ]

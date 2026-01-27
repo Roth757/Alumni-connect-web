@@ -64,6 +64,42 @@
     opacity: 0;
     transform: translateY(12px);
   }
+
+  .tiptap h1 {
+    @apply text-2xl font-semibold text-foreground;
+  }
+
+  .tiptap h2 {
+    @apply text-xl font-semibold text-foreground;
+  }
+
+  .tiptap p {
+    @apply text-sm text-foreground;
+  }
+
+  .tiptap ul {
+    @apply list-disc pl-6;
+  }
+
+  .tiptap ol {
+    @apply list-decimal pl-6;
+  }
+
+  .tiptap blockquote {
+    @apply border-l-4 border-border pl-4 text-muted-foreground;
+  }
+
+  .tiptap a {
+    @apply text-primary-600 underline;
+  }
+
+  .tiptap {
+    @apply cursor-text;
+  }
+
+  .tiptap .ProseMirror {
+    @apply min-h-[280px] outline-none;
+  }
 }
 
 @keyframes fade-up {

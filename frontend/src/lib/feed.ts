@@ -31,6 +31,43 @@ export type NewsPost = {
   media?: string[] | null;
 };
 
+export type PostMedia = {
+  id: number;
+  type: 'image' | 'video';
+  url: string;
+  width?: number | null;
+  height?: number | null;
+  created_at: string;
+};
+
+export type PostStats = {
+  likeCount: number;
+  commentCount: number;
+  shareCount: number;
+};
+
+export type PostViewer = {
+  liked: boolean;
+  canEdit: boolean;
+};
+
+export type SocialPost = {
+  id: number;
+  type: 'post' | 'article';
+  text?: string | null;
+  article_title?: string | null;
+  article_content?: unknown | null;
+  cover_image_url?: string | null;
+  visibility: 'public' | 'alumni' | 'private';
+  status: 'draft' | 'published';
+  created_at: string;
+  updated_at: string;
+  author_detail: Profile;
+  media?: PostMedia[];
+  stats?: PostStats;
+  viewer?: PostViewer;
+};
+
 export type NewsComment = {
   id: number;
   body: string;
@@ -52,7 +89,7 @@ export type Event = {
 };
 
 export type FeedItem =
-  | { type: 'news'; id: string; timestamp: number; post: NewsPost }
+  | { type: 'social'; id: string; timestamp: number; post: SocialPost }
   | { type: 'event'; id: string; timestamp: number; event: Event };
 
 export type ProfileMeResponse = {
@@ -64,6 +101,8 @@ export type ProfileMeResponse = {
   };
   user?: {
     role?: string;
+    id?: number;
+    username?: string;
     first_name?: string;
     last_name?: string;
     email?: string;
@@ -76,15 +115,102 @@ export const formatName = (profile: Profile) => {
 };
 
 export const fetchFeed = async () => {
-  const [newsResponse, eventResponse] = await Promise.all([
-    api.get('/news/posts/'),
+  const [feedResponse, eventResponse] = await Promise.all([
+    api.get('/feed/'),
     api.get('/events/'),
   ]);
 
   return {
-    newsPosts: (newsResponse.data || []) as NewsPost[],
+    posts: (feedResponse.data?.results || []) as SocialPost[],
     events: (eventResponse.data || []) as Event[],
   };
+};
+
+export const fetchPostDetail = async (postId: number) => {
+  const response = await api.get(`/posts/${postId}/`);
+  return response.data as SocialPost;
+};
+
+export const createPost = async (payload: {
+  text?: string;
+  visibility?: 'public' | 'alumni' | 'private';
+  media?: Array<{
+    type: 'image' | 'video';
+    url: string;
+    width?: number | null;
+    height?: number | null;
+  }>;
+}) => {
+  const response = await api.post('/posts/', payload);
+  return response.data as SocialPost;
+};
+
+export const updatePost = async (
+  postId: number,
+  payload: {
+    text?: string;
+    visibility?: 'public' | 'alumni' | 'private';
+    article_title?: string;
+    article_content?: unknown;
+    cover_image_url?: string | null;
+  }
+) => {
+  const response = await api.put(`/posts/${postId}/`, payload);
+  return response.data as SocialPost;
+};
+
+export const deletePost = async (postId: number) => {
+  await api.delete(`/posts/${postId}/`);
+};
+
+export const togglePostLike = async (postId: number, shouldLike: boolean) => {
+  if (shouldLike) {
+    await api.post(`/posts/${postId}/like/`);
+    return;
+  }
+  await api.delete(`/posts/${postId}/like/`);
+};
+
+export const createArticleDraft = async (payload: {
+  article_title?: string;
+  article_content?: unknown;
+  cover_image_url?: string | null;
+  visibility?: 'public' | 'alumni' | 'private';
+}) => {
+  const response = await api.post('/articles/', payload);
+  return response.data as SocialPost;
+};
+
+export const updateArticleDraft = async (
+  postId: number,
+  payload: {
+    article_title?: string;
+    article_content?: unknown;
+    cover_image_url?: string | null;
+    visibility?: 'public' | 'alumni' | 'private';
+  }
+) => {
+  const response = await api.put(`/articles/${postId}/`, payload);
+  return response.data as SocialPost;
+};
+
+export const publishArticle = async (postId: number) => {
+  const response = await api.post(`/articles/${postId}/publish/`);
+  return response.data as SocialPost;
+};
+
+export const fetchDraftArticles = async () => {
+  const response = await api.get('/articles/drafts/');
+  return (response.data || []) as SocialPost[];
+};
+
+export const uploadMedia = async (file: File) => {
+  const formData = new FormData();
+  formData.append('file', file);
+  const response = await api.post('/uploads/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data as { url: string; content_type: string };
 };
 
 export const fetchNewsComments = async (postId: number) => {

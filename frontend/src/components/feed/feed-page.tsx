@@ -11,34 +11,39 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import {
   cancelEventRegistration,
-  createNewsComment,
-  createNewsLike,
-  deleteNewsLike,
+  createPost,
   fetchFeed,
-  fetchNewsComments,
-  fetchNewsLike,
   fetchProfileMe,
   fetchProfiles,
   registerForEvent,
   type Event,
   type FeedItem,
-  type NewsComment,
-  type NewsPost,
   type Profile,
+  type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
 import { RightPanel } from '@/components/feed/right-panel';
 import { PostComposer } from '@/components/feed/post-composer';
 import type { UserRole } from '@/types';
 
-const mockNewsPosts: NewsPost[] = [
-  // TODO: Replace mock posts when the news feed endpoints are wired in this environment.
+const mockPosts: SocialPost[] = [
   {
     id: 101,
-    title: 'Alumni spotlight: Startup founders panel recap',
-    body: 'Highlights from the recent alumni founders meetup and key takeaways for current students.',
-    published_at: new Date().toISOString(),
+    type: 'post',
+    text: 'Highlights from the recent alumni founders meetup and key takeaways for current students.',
+    visibility: 'alumni',
+    status: 'published',
     created_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+    stats: {
+      likeCount: 18,
+      commentCount: 4,
+      shareCount: 2,
+    },
+    viewer: {
+      liked: false,
+      canEdit: false,
+    },
     author_detail: {
       id: 1,
       user: {
@@ -48,21 +53,53 @@ const mockNewsPosts: NewsPost[] = [
         last_name: 'Admin',
       },
     },
-    like_count: 12,
-    comment_count: 4,
-    is_liked: false,
     media: [
-      '/images/feed-placeholder-1.svg',
-      '/images/feed-placeholder-2.svg',
-      '/images/feed-placeholder-3.svg',
+      {
+        id: 1,
+        type: 'image',
+        url: '/images/feed-placeholder-1.svg',
+        created_at: new Date().toISOString(),
+      },
+      {
+        id: 2,
+        type: 'image',
+        url: '/images/feed-placeholder-2.svg',
+        created_at: new Date().toISOString(),
+      },
     ],
   },
   {
     id: 102,
-    title: 'AUPP career fair spotlight',
-    body: 'Students and alumni connected with hiring partners across fintech, NGO, and tech sectors.',
-    published_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
+    type: 'article',
+    article_title: 'AUPP career fair spotlight',
+    article_content: {
+      type: 'doc',
+      content: [
+        {
+          type: 'paragraph',
+          content: [
+            {
+              type: 'text',
+              text: 'Students and alumni connected with hiring partners across fintech, NGO, and tech sectors.',
+            },
+          ],
+        },
+      ],
+    },
+    cover_image_url: '/images/feed-placeholder-2.svg',
+    visibility: 'alumni',
+    status: 'published',
     created_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
+    updated_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
+    stats: {
+      likeCount: 42,
+      commentCount: 12,
+      shareCount: 5,
+    },
+    viewer: {
+      liked: true,
+      canEdit: false,
+    },
     author_detail: {
       id: 2,
       user: {
@@ -72,10 +109,6 @@ const mockNewsPosts: NewsPost[] = [
         last_name: 'Services',
       },
     },
-    like_count: 6,
-    comment_count: 2,
-    is_liked: true,
-    media: ['/images/feed-placeholder-2.svg'],
   },
 ];
 
@@ -133,23 +166,15 @@ const isAdminRole = (role?: UserRole | string | null) =>
   role === 'admin' || role === 'moderator';
 
 export function FeedPage() {
-  const [newsPosts, setNewsPosts] = useState<NewsPost[]>([]);
+  const [posts, setPosts] = useState<SocialPost[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [suggestedConnections, setSuggestedConnections] = useState<Profile[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
   const [role, setRole] = useState<UserRole | null>(null);
-  const [commentsByPost, setCommentsByPost] = useState<
-    Record<number, NewsComment[]>
-  >({});
-  const [expandedPosts, setExpandedPosts] = useState<Record<number, boolean>>({});
-  const [commentDrafts, setCommentDrafts] = useState<Record<number, string>>({});
-  const [isTogglingLike, setIsTogglingLike] = useState<number | null>(null);
-  const [isSubmittingComment, setIsSubmittingComment] = useState<number | null>(
-    null
-  );
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
+  const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
 
   const loadSuggestedConnections = async (profileId: number | null) => {
     try {
@@ -178,13 +203,13 @@ export function FeedPage() {
       ]);
 
       if (feedResult.status === 'fulfilled') {
-        setNewsPosts(feedResult.value.newsPosts);
+        setPosts(feedResult.value.posts);
         setEvents(feedResult.value.events);
       } else {
-        setNewsPosts(mockNewsPosts);
+        setPosts(mockPosts);
         setEvents(mockEvents);
         setNoticeMessage(
-          'Showing sample feed items until the news and events endpoints are available.'
+          'Showing sample feed items until the feed endpoints are available.'
         );
       }
 
@@ -193,6 +218,23 @@ export function FeedPage() {
         const nextRole =
           (profileResult.value.user?.role as UserRole | undefined) || null;
         setRole(nextRole);
+        setViewerProfile(
+          profileResult.value.profile?.id
+            ? {
+                id: profileResult.value.profile.id,
+                user: {
+                  id: profileResult.value.user?.id ?? 0,
+                  username: profileResult.value.user?.username || 'alumni',
+                  first_name: profileResult.value.user?.first_name || '',
+                  last_name: profileResult.value.user?.last_name || '',
+                },
+                current_occupation:
+                  profileResult.value.profile.current_occupation || undefined,
+                profile_picture_url:
+                  profileResult.value.profile.profile_picture_url || undefined,
+              }
+            : null
+        );
         await loadSuggestedConnections(profileId);
       } else {
         await loadSuggestedConnections(null);
@@ -215,11 +257,11 @@ export function FeedPage() {
 
   const feedItems = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];
-    newsPosts.forEach((post) => {
+    posts.forEach((post) => {
       items.push({
-        type: 'news',
-        id: `news-${post.id}`,
-        timestamp: new Date(post.published_at || post.created_at).getTime(),
+        type: 'social',
+        id: `post-${post.id}`,
+        timestamp: new Date(post.created_at).getTime(),
         post,
       });
     });
@@ -232,7 +274,7 @@ export function FeedPage() {
       });
     });
     return items.sort((a, b) => b.timestamp - a.timestamp);
-  }, [newsPosts, events]);
+  }, [posts, events]);
 
   const upcomingEvents = useMemo(
     () =>
@@ -247,83 +289,65 @@ export function FeedPage() {
     [events]
   );
 
-  const handleToggleComments = async (postId: number) => {
-    const isExpanded = expandedPosts[postId];
-    setExpandedPosts((prev) => ({ ...prev, [postId]: !isExpanded }));
-    if (!isExpanded && !commentsByPost[postId]) {
-      try {
-        const comments = await fetchNewsComments(postId);
-        setCommentsByPost((prev) => ({ ...prev, [postId]: comments }));
-      } catch (error) {
-        // Ignore comment load errors per post.
-      }
+  const handleCreatePost = async (payload: {
+    text?: string;
+    visibility?: 'public' | 'alumni' | 'private';
+    media?: Array<{
+      type: 'image' | 'video';
+      url: string;
+      width?: number | null;
+      height?: number | null;
+    }>;
+  }) => {
+    const tempId = -Date.now();
+    if (!viewerProfile) {
+      return { ok: false, error: 'Unable to identify your profile.' };
     }
-  };
 
-  const handleLikeToggle = async (post: NewsPost) => {
-    setIsTogglingLike(post.id);
-    try {
-      if (post.is_liked) {
-        const like = await fetchNewsLike(post.id);
-        if (like?.id) {
-          await deleteNewsLike(like.id);
-        }
-        setNewsPosts((prev) =>
-          prev.map((item) =>
-            item.id === post.id
-              ? {
-                  ...item,
-                  is_liked: false,
-                  like_count: Math.max(item.like_count - 1, 0),
-                }
-              : item
-          )
-        );
-      } else {
-        await createNewsLike(post.id);
-        setNewsPosts((prev) =>
-          prev.map((item) =>
-            item.id === post.id
-              ? {
-                  ...item,
-                  is_liked: true,
-                  like_count: item.like_count + 1,
-                }
-              : item
-          )
-        );
-      }
-    } catch (error) {
-      // Avoid blocking UI for like errors.
-    } finally {
-      setIsTogglingLike(null);
-    }
-  };
+    const optimisticPost: SocialPost = {
+      id: tempId,
+      type: 'post',
+      text: payload.text || '',
+      visibility: payload.visibility || 'alumni',
+      status: 'published',
+      created_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+      stats: {
+        likeCount: 0,
+        commentCount: 0,
+        shareCount: 0,
+      },
+      viewer: {
+        liked: false,
+        canEdit: true,
+      },
+      author_detail: viewerProfile,
+      media: payload.media?.map((item, index) => ({
+        id: tempId - index - 1,
+        type: item.type,
+        url: item.url,
+        width: item.width,
+        height: item.height,
+        created_at: new Date().toISOString(),
+      })),
+    };
 
-  const handleSubmitComment = async (postId: number) => {
-    const body = (commentDrafts[postId] || '').trim();
-    if (!body) {
-      return;
-    }
-    setIsSubmittingComment(postId);
+    setPosts((prev) => [optimisticPost, ...prev]);
     try {
-      const comment = await createNewsComment(postId, body);
-      setCommentsByPost((prev) => ({
-        ...prev,
-        [postId]: [...(prev[postId] || []), comment],
-      }));
-      setCommentDrafts((prev) => ({ ...prev, [postId]: '' }));
-      setNewsPosts((prev) =>
-        prev.map((item) =>
-          item.id === postId
-            ? { ...item, comment_count: item.comment_count + 1 }
-            : item
-        )
+      const created = await createPost(payload);
+      setPosts((prev) =>
+        prev.map((item) => (item.id === tempId ? created : item))
       );
+      return { ok: true };
     } catch (error) {
-      // Ignore comment errors for now.
-    } finally {
-      setIsSubmittingComment(null);
+      setPosts((prev) => prev.filter((item) => item.id !== tempId));
+      let message = 'Unable to create your post.';
+      if (axios.isAxiosError(error)) {
+        message =
+          error.response?.data?.detail || error.response?.data?.error || message;
+      }
+      setErrorMessage(message);
+      return { ok: false, error: message };
     }
   };
 
@@ -419,24 +443,16 @@ export function FeedPage() {
           </div>
         ) : (
           <div className="space-y-6">
-            <PostComposer />
-            <FeedList
-              items={feedItems}
-              commentsByPost={commentsByPost}
-              expandedPosts={expandedPosts}
-              commentDrafts={commentDrafts}
-              isTogglingLike={isTogglingLike}
-              isSubmittingComment={isSubmittingComment}
-              isUpdatingEvent={isUpdatingEvent}
-              onToggleComments={handleToggleComments}
-              onLikeToggle={handleLikeToggle}
-              onDraftChange={(postId, value) =>
-                setCommentDrafts((prev) => ({ ...prev, [postId]: value }))
-              }
-              onSubmitComment={handleSubmitComment}
-              onRegister={handleRegister}
-              onCancelRegistration={handleCancelRegistration}
-            />
+            <div className="mx-auto w-full max-w-[680px] space-y-6">
+              <PostComposer onCreatePost={handleCreatePost} />
+              <FeedList
+                items={feedItems}
+                isUpdatingEvent={isUpdatingEvent}
+                onRegister={handleRegister}
+                onCancelRegistration={handleCancelRegistration}
+                viewerProfile={viewerProfile}
+              />
+            </div>
           </div>
         )}
       </DashboardLayout>
