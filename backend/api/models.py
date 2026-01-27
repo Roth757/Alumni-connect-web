@@ -199,6 +199,28 @@ class EventRegistration(models.Model):
         ]
 
 
+class Notification(models.Model):
+    class Type(models.TextChoices):
+        EVENT_CREATED = "event_created", "Event created"
+        EVENT_UPDATED = "event_updated", "Event updated"
+
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="notifications"
+    )
+    event = models.ForeignKey(
+        "Event",
+        on_delete=models.CASCADE,
+        related_name="notifications",
+        blank=True,
+        null=True,
+    )
+    type = models.CharField(max_length=40, choices=Type.choices)
+    title = models.CharField(max_length=200)
+    body = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    read_at = models.DateTimeField(blank=True, null=True)
+
+
 class JobPost(models.Model):
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"

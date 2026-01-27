@@ -40,7 +40,6 @@ class Profile(models.Model):
         STAFF = "staff", "Faculty/Staff"
         ADMIN = "admin", "Admin"
         MODERATOR = "moderator", "Moderator"
-        EMPLOYER = "employer", "Employer"
 
     class ApprovalStatus(models.TextChoices):
         PENDING = "pending", "Pending"

@@ -28,6 +28,10 @@ MAX_MEDIA_ITEMS = 6
 MAX_UPLOAD_BYTES = 15 * 1024 * 1024
 
 
+def is_admin_or_moderator(profile):
+    return profile and profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+
+
 def serialize_profile(profile):
     if not profile:
         return None
@@ -72,7 +76,7 @@ def get_boolean(value, default=False):
 
 
 def approval_status_for_role(role):
-    if role in {Profile.Role.ALUMNI, Profile.Role.EMPLOYER}:
+    if role == Profile.Role.ALUMNI:
         return Profile.ApprovalStatus.PENDING
     return Profile.ApprovalStatus.APPROVED
 
@@ -529,21 +533,29 @@ def post_detail(request, post_id):
     if not post:
         return Response({"detail": "Post not found."}, status=status.HTTP_404_NOT_FOUND)
 
+    is_admin = is_admin_or_moderator(profile)
     can_view = post.status == Post.Status.PUBLISHED and (
-        post.visibility != Post.Visibility.PRIVATE or post.author_id == profile.id
+        post.visibility != Post.Visibility.PRIVATE
+        or post.author_id == profile.id
+        or is_admin
     )
-    if not can_view and post.author_id != profile.id:
-        return Response({"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN)
-
     if request.method == "GET":
+        if not can_view:
+            return Response(
+                {"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN
+            )
         return Response(_serialize_post(post, request))
+
+    if request.method == "DELETE":
+        if post.author_id != profile.id and not is_admin:
+            return Response(
+                {"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN
+            )
+        post.delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     if post.author_id != profile.id:
         return Response({"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN)
-
-    if request.method == "DELETE":
-        post.delete()
-        return Response(status=status.HTTP_204_NO_CONTENT)
 
     serializer = PostUpdateSerializer(data=request.data, partial=True)
     serializer.is_valid(raise_exception=True)

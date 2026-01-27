@@ -99,13 +99,13 @@ export type FeedItem =
 export type ProfileMeResponse = {
   profile?: {
     id?: number;
+    role?: string;
     current_occupation?: string;
     location?: string;
     profile_picture_url?: string;
     cover_photo_url?: string;
   };
   user?: {
-    role?: string;
     id?: number;
     username?: string;
     first_name?: string;

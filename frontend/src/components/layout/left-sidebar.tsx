@@ -46,7 +46,7 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
           return;
         }
         setViewer(identity);
-        setRole(response.user?.role || null);
+        setRole(response.profile?.role || null);
       } catch (error) {
         if (isActive) {
           setViewer({

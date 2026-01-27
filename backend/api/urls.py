@@ -52,6 +52,7 @@ router.register(
     viewsets.OfferRedemptionViewSet,
     basename="offer-redemption",
 )
+router.register("notifications", viewsets.NotificationViewSet, basename="notification")
 
 urlpatterns = [
     path("health/", views.health, name="health"),

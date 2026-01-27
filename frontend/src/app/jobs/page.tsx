@@ -154,7 +154,7 @@ export default function JobsPage() {
                 <p>Share clear role details and include location preferences.</p>
                 <p>Highlight application deadlines to help alumni plan.</p>
                 <SecondaryButton className="w-full" type="button" disabled>
-                  Posting available for approved employers
+                  Posting available for approved alumni and staff
                 </SecondaryButton>
               </div>
             </SectionCard>
@@ -163,7 +163,7 @@ export default function JobsPage() {
       >
         <PageHeader
           title="Jobs and internships"
-          subtitle="Discover career opportunities shared by alumni and partner employers."
+          subtitle="Discover career opportunities shared by alumni and faculty/staff."
         />
 
         {errorMessage ? (

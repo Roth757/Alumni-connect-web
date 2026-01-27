@@ -1,5 +1,5 @@
 from django.contrib.auth.models import User
-from django.db.models import Sum
+from django.db.models import Q, Sum
 from django.utils import timezone
 from rest_framework import serializers
 
@@ -23,6 +23,7 @@ from .models import (
     NewsComment,
     NewsLike,
     NewsPost,
+    Notification,
     Post,
     PostMedia,
     OfferFavorite,
@@ -69,11 +70,16 @@ class ProfileSerializer(serializers.ModelSerializer):
             Profile.Role.MODERATOR,
         }
         is_self = viewer_profile and viewer_profile.id == instance.id
-        if not is_admin and not is_self:
-            if not instance.share_email:
-                data["contact_email"] = ""
-            if not instance.share_phone:
-                data["contact_phone"] = ""
+        is_connected = False
+        if viewer_profile and not is_self:
+            is_connected = ConnectionRequest.objects.filter(
+                Q(from_profile=viewer_profile, to_profile=instance)
+                | Q(from_profile=instance, to_profile=viewer_profile),
+                status=ConnectionRequest.Status.ACCEPTED,
+            ).exists()
+        if not is_admin and not is_self and not is_connected:
+            data["contact_email"] = ""
+            data["contact_phone"] = ""
         return data
 
 
@@ -714,3 +720,33 @@ class OfferRedemptionSerializer(serializers.ModelSerializer):
 
     def get_offer_detail(self, obj):
         return DiscountOfferSerializer(obj.offer, context=self.context).data
+
+
+class NotificationSerializer(serializers.ModelSerializer):
+    event_detail = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Notification
+        fields = (
+            "id",
+            "type",
+            "title",
+            "body",
+            "event",
+            "event_detail",
+            "created_at",
+            "read_at",
+        )
+        read_only_fields = (
+            "type",
+            "title",
+            "body",
+            "event",
+            "event_detail",
+            "created_at",
+        )
+
+    def get_event_detail(self, obj):
+        if not obj.event:
+            return None
+        return EventSerializer(obj.event, context=self.context).data

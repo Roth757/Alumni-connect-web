@@ -25,11 +25,12 @@ from .models import (
     NewsComment,
     NewsLike,
     NewsPost,
+    Notification,
     OfferFavorite,
     OfferRedemption,
     Partner,
 )
-from .permissions import IsAdminOrModerator, IsApprovedProfile
+from .permissions import IsAdminOrModerator, IsApprovedProfile, IsStaffOrAdminOrModerator
 from .serializers import (
     ConnectionRequestSerializer,
     ConversationSerializer,
@@ -48,6 +49,7 @@ from .serializers import (
     NewsCommentSerializer,
     NewsLikeSerializer,
     NewsPostSerializer,
+    NotificationSerializer,
     OfferFavoriteSerializer,
     OfferRedemptionSerializer,
     PartnerSerializer,
@@ -58,6 +60,49 @@ from .serializers import (
 
 def is_admin_or_moderator(profile):
     return profile and profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+
+
+def is_content_manager(profile):
+    return profile and profile.role in {
+        Profile.Role.STAFF,
+        Profile.Role.ADMIN,
+        Profile.Role.MODERATOR,
+    }
+
+
+def is_connected(profile, other):
+    if not profile or not other:
+        return False
+    if profile.id == other.id:
+        return True
+    return ConnectionRequest.objects.filter(
+        Q(from_profile=profile, to_profile=other)
+        | Q(from_profile=other, to_profile=profile),
+        status=ConnectionRequest.Status.ACCEPTED,
+    ).exists()
+
+
+def notify_event_change(event, notification_type):
+    title = (
+        f"New event: {event.title}"
+        if notification_type == Notification.Type.EVENT_CREATED
+        else f"Event updated: {event.title}"
+    )
+    body = event.description or "View the event details for more information."
+    profiles = Profile.objects.filter(
+        approval_status=Profile.ApprovalStatus.APPROVED
+    ).exclude(id=event.created_by_id)
+    notifications = [
+        Notification(
+            profile=profile,
+            event=event,
+            type=notification_type,
+            title=title,
+            body=body,
+        )
+        for profile in profiles
+    ]
+    Notification.objects.bulk_create(notifications)
 
 
 class ApprovedModelViewSet(viewsets.ModelViewSet):
@@ -82,15 +127,22 @@ class ProfileViewSet(ApprovedModelViewSet):
             queryset = queryset.filter(
                 approval_status=Profile.ApprovalStatus.APPROVED
             ).exclude(directory_visibility=Profile.DirectoryVisibility.PRIVATE)
+        else:
+            approval_status = self.request.query_params.get("approval_status")
+            if approval_status in Profile.ApprovalStatus.values:
+                queryset = queryset.filter(approval_status=approval_status)
         query = self.request.query_params.get("q")
         if query:
-            queryset = queryset.filter(
+            filters = (
                 Q(user__username__icontains=query)
                 | Q(user__first_name__icontains=query)
                 | Q(user__last_name__icontains=query)
                 | Q(program__icontains=query)
                 | Q(current_occupation__icontains=query)
             )
+            if query.strip().isdigit():
+                filters = filters | Q(graduation_year=int(query.strip()))
+            queryset = queryset.filter(filters)
         return queryset
 
     def get_permissions(self):
@@ -184,6 +236,12 @@ class ConversationViewSet(ApprovedModelViewSet):
             participant_ids.add(profile.id)
         if len(participant_ids) < 2:
             raise ValidationError("A conversation requires at least two participants.")
+        if profile:
+            for participant in participants:
+                if not is_connected(profile, participant):
+                    raise ValidationError(
+                        "You can only start conversations with your connections."
+                    )
         conversation = serializer.save()
         conversation.participants.set(participant_ids)
 
@@ -211,6 +269,11 @@ class MessageViewSet(ApprovedModelViewSet):
             raise ValidationError("Conversation is required.")
         if profile not in conversation.participants.all():
             raise PermissionDenied("You are not in this conversation.")
+        if profile and not is_admin_or_moderator(profile):
+            other_participants = conversation.participants.exclude(id=profile.id)
+            for participant in other_participants:
+                if not is_connected(profile, participant):
+                    raise PermissionDenied("You can only message your connections.")
         serializer.save(sender=profile)
 
     def get_permissions(self):
@@ -234,13 +297,17 @@ class NewsPostViewSet(ApprovedModelViewSet):
         queryset = NewsPost.objects.select_related("author__user").prefetch_related(
             "likes", "comments"
         )
-        if not is_admin_or_moderator(profile):
+        if not is_content_manager(profile):
             queryset = queryset.filter(status=NewsPost.Status.PUBLISHED)
         return queryset.order_by("-published_at", "-created_at")
 
     def get_permissions(self):
         if self.action in {"create", "update", "partial_update", "destroy"}:
-            return [IsAuthenticated(), IsApprovedProfile(), IsAdminOrModerator()]
+            return [
+                IsAuthenticated(),
+                IsApprovedProfile(),
+                IsStaffOrAdminOrModerator(),
+            ]
         return super().get_permissions()
 
     def perform_create(self, serializer):
@@ -282,6 +349,18 @@ class NewsCommentViewSet(ApprovedModelViewSet):
             raise PermissionDenied("Cannot comment on unpublished posts.")
         serializer.save(author=profile)
 
+    def perform_update(self, serializer):
+        profile = self.get_profile()
+        if serializer.instance.author != profile and not is_admin_or_moderator(profile):
+            raise PermissionDenied("Cannot update this comment.")
+        serializer.save()
+
+    def perform_destroy(self, instance):
+        profile = self.get_profile()
+        if instance.author != profile and not is_admin_or_moderator(profile):
+            raise PermissionDenied("Cannot delete this comment.")
+        instance.delete()
+
 
 class NewsLikeViewSet(ApprovedModelViewSet):
     serializer_class = NewsLikeSerializer
@@ -311,7 +390,7 @@ class EventViewSet(ApprovedModelViewSet):
         queryset = Event.objects.select_related("created_by__user").prefetch_related(
             "registrations"
         )
-        if not is_admin_or_moderator(profile):
+        if not is_content_manager(profile):
             queryset = queryset.filter(
                 status__in={Event.Status.LIVE, Event.Status.COMPLETED}
             )
@@ -319,12 +398,21 @@ class EventViewSet(ApprovedModelViewSet):
 
     def get_permissions(self):
         if self.action in {"create", "update", "partial_update", "destroy"}:
-            return [IsAuthenticated(), IsApprovedProfile(), IsAdminOrModerator()]
+            return [
+                IsAuthenticated(),
+                IsApprovedProfile(),
+                IsStaffOrAdminOrModerator(),
+            ]
         return super().get_permissions()
 
     def perform_create(self, serializer):
         profile = self.get_profile()
-        serializer.save(created_by=profile)
+        event = serializer.save(created_by=profile)
+        notify_event_change(event, Notification.Type.EVENT_CREATED)
+
+    def perform_update(self, serializer):
+        event = serializer.save()
+        notify_event_change(event, Notification.Type.EVENT_UPDATED)
 
 
 class EventRegistrationViewSet(ApprovedModelViewSet):
@@ -371,7 +459,7 @@ class JobPostViewSet(ApprovedModelViewSet):
         )
         if is_admin_or_moderator(profile):
             return queryset.order_by("-created_at")
-        if profile and profile.role == Profile.Role.EMPLOYER:
+        if profile and profile.role in {Profile.Role.ALUMNI, Profile.Role.STAFF}:
             return queryset.filter(
                 Q(employer=profile) | Q(status=JobPost.Status.APPROVED)
             ).order_by("-created_at")
@@ -380,12 +468,18 @@ class JobPostViewSet(ApprovedModelViewSet):
     def perform_create(self, serializer):
         profile = self.get_profile()
         if not profile or profile.role not in {
-            Profile.Role.EMPLOYER,
+            Profile.Role.ALUMNI,
+            Profile.Role.STAFF,
             Profile.Role.ADMIN,
             Profile.Role.MODERATOR,
         }:
-            raise PermissionDenied("Only employers can post jobs.")
-        serializer.save(employer=profile)
+            raise PermissionDenied("Only alumni or staff can submit jobs.")
+        status_value = serializer.validated_data.get(
+            "status", JobPost.Status.PENDING
+        )
+        if not is_admin_or_moderator(profile):
+            status_value = JobPost.Status.PENDING
+        serializer.save(employer=profile, status=status_value)
 
     def perform_update(self, serializer):
         profile = self.get_profile()
@@ -705,3 +799,20 @@ class OfferRedemptionViewSet(ApprovedModelViewSet):
         if instance.profile != profile:
             raise PermissionDenied("Cannot delete this redemption.")
         instance.delete()
+
+
+class NotificationViewSet(ApprovedModelViewSet):
+    serializer_class = NotificationSerializer
+    http_method_names = ["get", "patch"]
+
+    def get_queryset(self):
+        profile = self.get_profile()
+        if not profile:
+            return Notification.objects.none()
+        return Notification.objects.filter(profile=profile).order_by("-created_at")
+
+    def perform_update(self, serializer):
+        profile = self.get_profile()
+        if serializer.instance.profile != profile:
+            raise PermissionDenied("Cannot update this notification.")
+        serializer.save()

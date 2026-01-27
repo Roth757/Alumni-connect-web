@@ -12,7 +12,7 @@ export interface User {
   updated_at: string;
 }
 
-export type UserRole = 'admin' | 'moderator' | 'alumni' | 'student';
+export type UserRole = 'admin' | 'moderator' | 'staff' | 'alumni' | 'student';
 
 export interface ApiResponse<T> {
   success: boolean;

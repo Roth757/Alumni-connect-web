@@ -37,7 +37,6 @@ const roleOptions = [
   { value: 'staff', label: 'Faculty/Staff' },
   { value: 'admin', label: 'Admin' },
   { value: 'moderator', label: 'Moderator' },
-  { value: 'employer', label: 'Employer' },
 ];
 
 const statusStyles: Record<string, string> = {

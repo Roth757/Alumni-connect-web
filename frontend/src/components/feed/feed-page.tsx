@@ -217,7 +217,7 @@ export function FeedPage() {
       if (profileResult.status === 'fulfilled') {
         const profileId = profileResult.value.profile?.id ?? null;
         const nextRole =
-          (profileResult.value.user?.role as UserRole | undefined) || null;
+          (profileResult.value.profile?.role as UserRole | undefined) || null;
         setRole(nextRole);
         setViewerProfile(
           profileResult.value.profile?.id

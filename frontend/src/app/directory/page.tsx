@@ -200,13 +200,13 @@ export default function DirectoryPage() {
               </div>
             </SectionCard>
 
-            <SectionCard title="Search tips">
-              <ul className="space-y-2 text-sm text-muted-foreground">
-                <li>Try searching by program or graduation year.</li>
-                <li>Use role keywords like “designer” or “analyst”.</li>
-                <li>Reach out with a short note when you connect.</li>
-              </ul>
-            </SectionCard>
+        <SectionCard title="Search tips">
+          <ul className="space-y-2 text-sm text-muted-foreground">
+            <li>Try searching by program or graduation year.</li>
+            <li>Use occupation keywords like “designer” or “analyst”.</li>
+            <li>Reach out with a short note when you connect.</li>
+          </ul>
+        </SectionCard>
           </div>
         }
       >
@@ -218,7 +218,7 @@ export default function DirectoryPage() {
         <SectionCard title="Search the directory">
           <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSearch}>
             <Input
-              placeholder="Search by name, program, or role"
+              placeholder="Search by name, program, graduation year, or occupation"
               value={search}
               onChange={(event) => setSearch(event.target.value)}
             />

@@ -18,6 +18,7 @@ from .models import (
     NewsComment,
     NewsLike,
     NewsPost,
+    Notification,
     OfferFavorite,
     OfferRedemption,
     Partner,
@@ -32,6 +33,7 @@ admin.site.register(NewsComment)
 admin.site.register(NewsLike)
 admin.site.register(Event)
 admin.site.register(EventRegistration)
+admin.site.register(Notification)
 admin.site.register(JobPost)
 admin.site.register(JobApplication)
 admin.site.register(MentorProfile)

@@ -34,3 +34,17 @@ class IsAdminOrModerator(BasePermission):
         if not profile:
             return False
         return profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+
+
+class IsStaffOrAdminOrModerator(BasePermission):
+    message = "Staff, admin, or moderator access required."
+
+    def has_permission(self, request, view):
+        profile = getattr(request.user, "profile", None)
+        if not profile:
+            return False
+        return profile.role in {
+            Profile.Role.STAFF,
+            Profile.Role.ADMIN,
+            Profile.Role.MODERATOR,
+        }
