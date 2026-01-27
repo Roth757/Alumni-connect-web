@@ -1,5 +1,6 @@
 import { NewsComment, formatName } from '@/lib/feed';
 import { Button } from '@/components/ui/button';
+import { ProfileLink } from '@/components/profile/profile-link';
 
 type CommentSectionProps = {
   comments: NewsComment[];
@@ -24,7 +25,13 @@ export function CommentSection({
         comments.map((comment) => (
           <div key={comment.id} className="text-sm text-muted-foreground">
             <p className="font-medium text-foreground">
-              {formatName(comment.author_detail)}
+              <ProfileLink
+                username={comment.author_detail.user.username}
+                className="font-medium text-foreground"
+                title={formatName(comment.author_detail)}
+              >
+                {formatName(comment.author_detail)}
+              </ProfileLink>
             </p>
             <p>{comment.body}</p>
             <p className="text-xs text-muted-foreground">

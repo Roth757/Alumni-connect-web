@@ -1,6 +1,6 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
@@ -9,6 +9,7 @@ type ArticleComposerModalProps = {
   headerLeft: ReactNode;
   headerCenter?: ReactNode;
   onClose: () => void;
+  onBackdropClick?: () => void;
   actionLeft?: ReactNode;
   actionRight?: ReactNode;
   children: ReactNode;
@@ -23,6 +24,7 @@ export function ArticleComposerModal({
   headerLeft,
   headerCenter,
   onClose,
+  onBackdropClick,
   actionLeft,
   actionRight,
   children,
@@ -32,8 +34,22 @@ export function ArticleComposerModal({
   onMobileDrawerClose,
   className,
 }: ArticleComposerModalProps) {
+  const handleBackdropMouseDown = (event: MouseEvent<HTMLDivElement>) => {
+    if (event.target !== event.currentTarget) {
+      return;
+    }
+    if (onBackdropClick) {
+      onBackdropClick();
+    } else {
+      onClose();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4">
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4"
+      onMouseDown={handleBackdropMouseDown}
+    >
       <div
         className={cn(
           'relative flex h-[85vh] w-full max-w-[860px] flex-col overflow-hidden rounded-2xl bg-white shadow-2xl ring-1 ring-black/10 lg:min-w-[720px]',

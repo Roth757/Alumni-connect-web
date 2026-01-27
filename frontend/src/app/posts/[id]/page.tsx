@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useEditor, EditorContent, type JSONContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
@@ -11,12 +10,13 @@ import LinkExtension from '@tiptap/extension-link';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { PageHeader } from '@/components/ui/page-header';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { extractTextFromTiptap } from '@/lib/article';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc } from '@/lib/identity';
 import {
   deletePost,
   fetchPostDetail,
@@ -176,14 +176,6 @@ export default function PostDetailPage() {
             isAuthor ? (
               post.type === 'article' ? (
                 <div className="flex items-center gap-2">
-                  {post.status === 'draft' ? (
-                    <Link
-                      href={`/articles/${post.id}/edit`}
-                      className={cn(buttonVariants({ variant: 'ghost' }))}
-                    >
-                      Edit draft
-                    </Link>
-                  ) : null}
                   <Button
                     variant="destructive"
                     onClick={handleDelete}
@@ -222,19 +214,27 @@ export default function PostDetailPage() {
         <Card>
           <CardContent className="space-y-4 p-6">
             <div className="flex items-center gap-3">
-              <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
+              <ProfileLink
+                username={post.author_detail.user.username}
+                className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card"
+                title={formatName(post.author_detail)}
+              >
                 <Image
-                  src={post.author_detail.profile_picture_url || '/images/aupp-logo.png'}
+                  src={getAvatarSrc(post.author_detail.profile_picture_url)}
                   alt={formatName(post.author_detail)}
                   width={48}
                   height={48}
                   className="h-full w-full object-cover"
                 />
-              </div>
+              </ProfileLink>
               <div>
-                <p className="text-sm font-semibold text-foreground">
+                <ProfileLink
+                  username={post.author_detail.user.username}
+                  className="text-sm font-semibold text-foreground"
+                  title={formatName(post.author_detail)}
+                >
                   {formatName(post.author_detail)}
-                </p>
+                </ProfileLink>
                 <p className="text-xs text-muted-foreground">{timestamp}</p>
               </div>
             </div>

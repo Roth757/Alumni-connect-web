@@ -1,15 +1,16 @@
-import { useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
-import { Image as ImageIcon, PenSquare, Video, X } from 'lucide-react';
+import { Image as ImageIcon, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
-import { Button, buttonVariants } from '@/components/ui/button';
-import { cn } from '@/lib/utils';
-import { Input } from '@/components/ui/input';
+import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { uploadMedia } from '@/lib/feed';
+import { getAvatarSrc } from '@/lib/identity';
 
 type PostComposerProps = {
+  avatarUrl?: string | null;
+  displayName?: string | null;
   onCreatePost: (payload: {
     text?: string;
     visibility?: 'public' | 'alumni' | 'private';
@@ -22,7 +23,11 @@ type PostComposerProps = {
   }) => Promise<{ ok: boolean; error?: string }>;
 };
 
-export function PostComposer({ onCreatePost }: PostComposerProps) {
+export function PostComposer({
+  onCreatePost,
+  avatarUrl,
+  displayName,
+}: PostComposerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
   const [visibility, setVisibility] = useState<'public' | 'alumni' | 'private'>(
@@ -36,20 +41,25 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
     }>
   >([]);
   const [errorMessage, setErrorMessage] = useState('');
-  const [link, setLink] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
+  const [isConfirmOpen, setIsConfirmOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null);
+  const initialSnapshot = useRef<string>('');
 
   const resetForm = () => {
     setText('');
     setVisibility('alumni');
     setMedia([]);
     setErrorMessage('');
-    setLink('');
   };
 
   const handleClose = () => {
+    if (isDirty) {
+      setIsConfirmOpen(true);
+      return;
+    }
     setIsOpen(false);
     resetForm();
   };
@@ -93,20 +103,21 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
   };
 
   const openWithPicker = () => {
-    setIsOpen(true);
+    if (!isOpen) {
+      handleOpen();
+    }
     setTimeout(() => fileInputRef.current?.click(), 0);
   };
 
   const handleSubmit = async () => {
     setErrorMessage('');
-    if (!text.trim() && !link.trim() && media.length === 0) {
+    if (!text.trim() && media.length === 0) {
       setErrorMessage('Add text or at least one media file.');
       return;
     }
     setIsSubmitting(true);
-    const nextText = [text.trim(), link.trim()].filter(Boolean).join('\n');
     const result = await onCreatePost({
-      text: nextText,
+      text: text.trim(),
       visibility,
       media: media.map((item) => ({
         type: item.type,
@@ -115,11 +126,79 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
     });
     setIsSubmitting(false);
     if (result.ok) {
-      handleClose();
+      setIsOpen(false);
+      resetForm();
     } else if (result.error) {
       setErrorMessage(result.error);
     }
   };
+
+  const currentSnapshot = useMemo(
+    () =>
+      JSON.stringify({
+        text,
+        visibility,
+        media: media.map((item) => item.url),
+      }),
+    [text, visibility, media]
+  );
+
+  const isDirty = useMemo(() => {
+    if (!isOpen) {
+      return false;
+    }
+    return currentSnapshot !== initialSnapshot.current;
+  }, [currentSnapshot, isOpen]);
+
+  const handleOpen = () => {
+    setIsOpen(true);
+    initialSnapshot.current = JSON.stringify({
+      text,
+      visibility,
+      media: media.map((item) => item.url),
+    });
+    setTimeout(() => textareaRef.current?.focus(), 0);
+  };
+
+  const handleDiscard = () => {
+    setIsConfirmOpen(false);
+    setIsOpen(false);
+    resetForm();
+  };
+
+  const handleKeepEditing = () => {
+    setIsConfirmOpen(false);
+  };
+
+  const handleTextareaChange = (event: ChangeEvent<HTMLTextAreaElement>) => {
+    setText(event.target.value);
+    const textarea = event.target;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  };
+
+  useEffect(() => {
+    if (!isOpen || !textareaRef.current) {
+      return;
+    }
+    const textarea = textareaRef.current;
+    textarea.style.height = 'auto';
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }, [isOpen, text]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isConfirmOpen) {
+        event.preventDefault();
+        handleClose();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleClose, isConfirmOpen, isOpen]);
 
   return (
     <>
@@ -128,7 +207,7 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
           <div className="flex items-center gap-3">
             <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
               <Image
-                src="/images/aupp-logo.png"
+                src={getAvatarSrc(avatarUrl)}
                 alt="Profile"
                 width={48}
                 height={48}
@@ -138,49 +217,26 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
             <button
               type="button"
               className="flex-1 rounded-full border border-border px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-slate-400"
-              onClick={() => setIsOpen(true)}
+              onClick={handleOpen}
             >
               Start a post
             </button>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="ghost"
-              className="gap-2 text-muted-foreground"
-              onClick={openWithPicker}
-            >
-              <Video className="h-4 w-4 text-emerald-600" />
-              Video
-            </Button>
-            <Button
-              variant="ghost"
-              className="gap-2 text-muted-foreground"
-              onClick={openWithPicker}
-            >
-              <ImageIcon className="h-4 w-4 text-sky-600" />
-              Photo
-            </Button>
-            <Link
-              href="/articles/new"
-              className={cn(
-                buttonVariants({ variant: 'ghost' }),
-                'gap-2 text-muted-foreground'
-              )}
-            >
-              <PenSquare className="h-4 w-4 text-orange-600" />
-              Write article
-            </Link>
           </div>
         </CardContent>
       </Card>
 
       {isOpen ? (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-2xl rounded-2xl bg-card p-6 shadow-xl">
-            <div className="flex items-center justify-between border-b border-border pb-4">
-              <h2 className="text-lg font-semibold text-foreground">
-                Create a post
-              </h2>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              handleClose();
+            }
+          }}
+        >
+          <div className="w-full max-w-[560px] rounded-2xl bg-white shadow-2xl ring-1 ring-black/10">
+            <div className="flex items-center justify-between border-b border-border/60 px-5 py-4">
+              <h2 className="text-lg font-semibold text-foreground">Create post</h2>
               <button
                 type="button"
                 onClick={handleClose}
@@ -190,57 +246,80 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
               </button>
             </div>
 
-            <div className="space-y-4 pt-4">
-              <textarea
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder="Share an update with the alumni community..."
-                className="min-h-[140px] w-full rounded-xl border border-border bg-background px-4 py-3 text-sm text-foreground outline-none focus:border-primary-500"
-                maxLength={3000}
-              />
-              <Input
-                value={link}
-                onChange={(event) => setLink(event.target.value)}
-                placeholder="Optional link"
-                type="url"
-              />
-
-              {media.length > 0 ? <PostMediaGrid media={media} /> : null}
-
-              <div className="flex flex-wrap items-center gap-3">
-                <Input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*,video/*"
-                  multiple
-                  disabled={isUploading}
-                  onChange={(event) => handleFiles(event.target.files)}
-                />
+            <div className="space-y-4 px-5 py-4">
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-3">
+                  <div className="h-12 w-12 overflow-hidden rounded-full bg-muted">
+                    <Image
+                      src={getAvatarSrc(avatarUrl)}
+                      alt="Profile"
+                      width={48}
+                      height={48}
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {displayName || 'Alumni'}
+                    </p>
+                  </div>
+                </div>
                 <select
                   value={visibility}
                   onChange={(event) =>
                     setVisibility(event.target.value as typeof visibility)
                   }
-                  className="h-10 rounded-xl border border-border bg-background px-3 text-sm"
+                  className="h-8 rounded-full border border-border bg-white px-3 text-xs font-semibold text-foreground"
                 >
                   <option value="public">Public</option>
                   <option value="alumni">Alumni</option>
                   <option value="private">Private</option>
                 </select>
               </div>
+              <textarea
+                value={text}
+                onChange={handleTextareaChange}
+                placeholder={`Whats on your mind, ${displayName || 'there'}?`}
+                ref={textareaRef}
+                className="min-h-[140px] w-full resize-none rounded-xl border border-transparent bg-transparent px-0 py-2 text-base text-foreground outline-none focus:border-transparent"
+                maxLength={3000}
+              />
+
+              {media.length > 0 ? <PostMediaGrid media={media} /> : null}
 
               {errorMessage ? (
                 <p className="text-sm text-red-500">{errorMessage}</p>
               ) : null}
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-border pt-4">
-              <Button variant="ghost" onClick={handleClose}>
-                Cancel
-              </Button>
+            <div className="flex items-center justify-between border-t border-border/60 px-5 py-3">
+              <div className="flex items-center gap-2">
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept="image/*,video/*"
+                  multiple
+                  disabled={isUploading}
+                  onChange={(event) => handleFiles(event.target.files)}
+                  className="hidden"
+                />
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={openWithPicker}
+                  title="Photo/video"
+                  disabled={isUploading}
+                >
+                  <ImageIcon className="h-4 w-4 text-muted-foreground" />
+                </Button>
+              </div>
               <Button
                 onClick={handleSubmit}
-                disabled={isSubmitting || isUploading}
+                disabled={
+                  isSubmitting ||
+                  isUploading ||
+                  (!text.trim() && media.length === 0)
+                }
               >
                 {isSubmitting || isUploading ? 'Posting...' : 'Post'}
               </Button>
@@ -248,6 +327,16 @@ export function PostComposer({ onCreatePost }: PostComposerProps) {
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={isConfirmOpen}
+        title="Discard changes?"
+        description="You have unsent changes. If you leave, they will be lost."
+        cancelLabel="Keep editing"
+        confirmLabel="Discard"
+        onCancel={handleKeepEditing}
+        onConfirm={handleDiscard}
+      />
     </>
   );
 }

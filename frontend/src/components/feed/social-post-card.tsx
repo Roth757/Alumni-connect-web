@@ -4,6 +4,8 @@ import { Card, CardContent } from '@/components/ui/card';
 import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { snippetFromTiptap } from '@/lib/article';
 import { formatName, type SocialPost } from '@/lib/feed';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc } from '@/lib/identity';
 
 type SocialPostCardProps = {
   post: SocialPost;
@@ -18,19 +20,27 @@ export function SocialPostCard({ post }: SocialPostCardProps) {
     <Card>
       <CardContent className="space-y-4 p-4">
         <div className="flex items-center gap-3">
-          <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
+          <ProfileLink
+            username={post.author_detail.user.username}
+            className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card"
+            title={formatName(post.author_detail)}
+          >
             <Image
-              src={post.author_detail.profile_picture_url || '/images/aupp-logo.png'}
+              src={getAvatarSrc(post.author_detail.profile_picture_url)}
               alt={formatName(post.author_detail)}
               width={48}
               height={48}
               className="h-full w-full object-cover"
             />
-          </div>
+          </ProfileLink>
           <div>
-            <p className="text-sm font-semibold text-foreground">
+            <ProfileLink
+              username={post.author_detail.user.username}
+              className="text-sm font-semibold text-foreground"
+              title={formatName(post.author_detail)}
+            >
               {formatName(post.author_detail)}
-            </p>
+            </ProfileLink>
             <p className="text-xs text-muted-foreground">{timestamp}</p>
           </div>
         </div>

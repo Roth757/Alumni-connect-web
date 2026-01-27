@@ -12,13 +12,14 @@ from rest_framework import status
 
 from user.models import Profile
 from .permissions import IsApprovedProfile
-from .models import Post, PostMedia
+from .models import ConnectionRequest, Post, PostMedia
 from .sanitizers import json_size, sanitize_plain_text, sanitize_rich_text, sanitize_url
 from .serializers import (
     ArticleDraftSerializer,
     PostCreateSerializer,
     PostSerializer,
     PostUpdateSerializer,
+    ProfileSerializer,
 )
 
 
@@ -40,6 +41,8 @@ def serialize_profile(profile):
         "contact_email": profile.contact_email,
         "contact_phone": profile.contact_phone,
         "bio": profile.bio,
+        "profile_picture_url": profile.profile_picture_url,
+        "cover_photo_url": profile.cover_photo_url,
         "directory_visibility": profile.directory_visibility,
         "share_email": profile.share_email,
         "share_phone": profile.share_phone,
@@ -246,6 +249,18 @@ def _visibility_filter(profile):
     return base
 
 
+def _is_connected(viewer_profile, target_profile):
+    if not viewer_profile or not target_profile:
+        return False
+    if viewer_profile.id == target_profile.id:
+        return True
+    return ConnectionRequest.objects.filter(
+        Q(from_profile=viewer_profile, to_profile=target_profile)
+        | Q(from_profile=target_profile, to_profile=viewer_profile),
+        status=ConnectionRequest.Status.ACCEPTED,
+    ).exists()
+
+
 def _serialize_post(post, request):
     return PostSerializer(post, context={"request": request}).data
 
@@ -321,22 +336,32 @@ def create_article(request):
     title, content, cover = _sanitize_article_payload(serializer.validated_data)
     visibility = serializer.validated_data.get("visibility", Post.Visibility.ALUMNI)
 
-    if content is not None:
-        content_size = json_size(content)
-        if content_size is None or content_size > MAX_ARTICLE_CONTENT_SIZE:
-            return Response(
-                {"article_content": "Article content is too large."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+    if not title:
+        return Response(
+            {"article_title": "Title is required to publish."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if not content:
+        return Response(
+            {"article_content": "Content is required to publish."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    content_size = json_size(content)
+    if content_size is None or content_size > MAX_ARTICLE_CONTENT_SIZE:
+        return Response(
+            {"article_content": "Article content is too large."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
 
     post = Post.objects.create(
         author=profile,
         type=Post.Type.ARTICLE,
         article_title=title,
-        article_content=content,
+        article_content=sanitize_rich_text(content),
         cover_image_url=cover,
         visibility=visibility,
-        status=Post.Status.DRAFT,
+        status=Post.Status.PUBLISHED,
     )
     post = (
         Post.objects.select_related("author__user")
@@ -647,6 +672,24 @@ def profile_me(request):
             value = request.data.get("graduation_year")
             profile.graduation_year = value or None
 
+        if "profile_picture_url" in request.data:
+            next_url = sanitize_url(request.data.get("profile_picture_url"))
+            if next_url is None and request.data.get("profile_picture_url"):
+                return Response(
+                    {"detail": "Invalid profile picture URL."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            profile.profile_picture_url = next_url or ""
+
+        if "cover_photo_url" in request.data:
+            next_url = sanitize_url(request.data.get("cover_photo_url"))
+            if next_url is None and request.data.get("cover_photo_url"):
+                return Response(
+                    {"detail": "Invalid cover photo URL."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            profile.cover_photo_url = next_url or ""
+
         if "directory_visibility" in request.data:
             visibility = request.data.get("directory_visibility")
             if visibility not in Profile.DirectoryVisibility.values:
@@ -675,6 +718,24 @@ def profile_me(request):
             if get_boolean(request.data.get("privacy_accepted")) and not profile.privacy_policy_accepted_at:
                 profile.privacy_policy_accepted_at = timezone.now()
 
+        if "username" in request.data:
+            next_username = sanitize_plain_text(request.data.get("username")) or ""
+            if not next_username:
+                return Response(
+                    {"detail": "Username cannot be empty."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if (
+                User.objects.filter(username__iexact=next_username)
+                .exclude(id=user.id)
+                .exists()
+            ):
+                return Response(
+                    {"detail": "Username is already in use."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            user.username = next_username
+
         user_fields = {"first_name", "last_name", "email"}
         for field in user_fields:
             if field in request.data:
@@ -693,5 +754,147 @@ def profile_me(request):
                 "last_name": user.last_name,
             },
             "profile": serialize_profile(profile),
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def profile_by_username(request, username):
+    profile = (
+        Profile.objects.select_related("user")
+        .filter(user__username__iexact=username)
+        .first()
+    )
+    if not profile:
+        return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    viewer_profile = _get_profile(request)
+    is_admin = viewer_profile and viewer_profile.role in {
+        Profile.Role.ADMIN,
+        Profile.Role.MODERATOR,
+    }
+    is_self = viewer_profile and viewer_profile.id == profile.id
+
+    if not is_admin and not is_self:
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        if profile.directory_visibility == Profile.DirectoryVisibility.PRIVATE:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    return Response(
+        {
+            "user": {
+                "id": profile.user.id,
+                "username": profile.user.get_username(),
+                "first_name": profile.user.first_name,
+                "last_name": profile.user.last_name,
+            },
+            "profile": ProfileSerializer(profile, context={"request": request}).data,
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def profile_stats(request, profile_id):
+    profile = Profile.objects.filter(id=profile_id).first()
+    if not profile:
+        return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    viewer_profile = _get_profile(request)
+    is_admin = viewer_profile and viewer_profile.role in {
+        Profile.Role.ADMIN,
+        Profile.Role.MODERATOR,
+    }
+    is_self = viewer_profile and viewer_profile.id == profile.id
+    if not is_admin and not is_self:
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        if profile.directory_visibility == Profile.DirectoryVisibility.PRIVATE:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    post_count = Post.objects.filter(author=profile, status=Post.Status.PUBLISHED).count()
+    connections_count = ConnectionRequest.objects.filter(
+        Q(from_profile=profile) | Q(to_profile=profile),
+        status=ConnectionRequest.Status.ACCEPTED,
+    ).count()
+
+    return Response(
+        {
+            "post_count": post_count,
+            "connection_count": connections_count,
+        }
+    )
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def profile_posts(request, profile_id):
+    profile = Profile.objects.select_related("user").filter(id=profile_id).first()
+    if not profile:
+        return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    viewer_profile = _get_profile(request)
+    is_admin = viewer_profile and viewer_profile.role in {
+        Profile.Role.ADMIN,
+        Profile.Role.MODERATOR,
+    }
+    is_self = viewer_profile and viewer_profile.id == profile.id
+    is_connected = _is_connected(viewer_profile, profile)
+
+    if not is_admin and not is_self:
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+        if profile.directory_visibility == Profile.DirectoryVisibility.PRIVATE:
+            return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    queryset = Post.objects.select_related("author__user").prefetch_related("media")
+    queryset = queryset.filter(author=profile)
+
+    if is_self:
+        queryset = queryset.order_by("-created_at")
+    else:
+        queryset = queryset.filter(status=Post.Status.PUBLISHED)
+        if is_connected:
+            queryset = queryset.filter(
+                Q(visibility=Post.Visibility.PUBLIC)
+                | Q(visibility=Post.Visibility.ALUMNI)
+            )
+        else:
+            queryset = queryset.filter(visibility=Post.Visibility.PUBLIC)
+        queryset = queryset.order_by("-created_at")
+
+    return Response([_serialize_post(post, request) for post in queryset])
+
+
+@api_view(["GET"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def connection_status(request, profile_id):
+    viewer_profile = _get_profile(request)
+    if not viewer_profile:
+        return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    if viewer_profile.id == profile_id:
+        return Response({"status": "self"})
+
+    target = Profile.objects.filter(id=profile_id).first()
+    if not target:
+        return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
+
+    connection = ConnectionRequest.objects.filter(
+        Q(from_profile=viewer_profile, to_profile=target)
+        | Q(from_profile=target, to_profile=viewer_profile)
+    ).order_by("-created_at").first()
+
+    if not connection:
+        return Response({"status": "none"})
+
+    direction = "outgoing" if connection.from_profile_id == viewer_profile.id else "incoming"
+    return Response(
+        {
+            "status": connection.status,
+            "direction": direction,
+            "request_id": connection.id,
         }
     )

@@ -5,6 +5,8 @@ import Image from 'next/image';
 import { Globe, Lock, MoreHorizontal, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc } from '@/lib/identity';
 
 const visibilityConfig = {
   public: { label: 'Public', icon: Globe },
@@ -16,6 +18,7 @@ type Visibility = keyof typeof visibilityConfig;
 
 type PostHeaderProps = {
   authorName: string;
+  authorUsername?: string | null;
   avatarUrl?: string | null;
   createdAt: string;
   visibility: Visibility;
@@ -30,6 +33,7 @@ type PostHeaderProps = {
 
 export function PostHeader({
   authorName,
+  authorUsername,
   avatarUrl,
   createdAt,
   visibility,
@@ -77,18 +81,28 @@ export function PostHeader({
   return (
     <div className="flex items-start justify-between gap-3">
       <div className="flex items-start gap-3">
-        <div className="relative h-10 w-10 overflow-hidden rounded-full border border-border bg-muted">
+        <ProfileLink
+          username={authorUsername}
+          className="relative h-10 w-10 overflow-hidden rounded-full border border-border bg-muted"
+          title={authorName}
+        >
           <Image
-            src={avatarUrl || '/images/aupp-logo.png'}
+            src={getAvatarSrc(avatarUrl)}
             alt={authorName}
             fill
             sizes="40px"
             className="object-cover"
           />
-        </div>
+        </ProfileLink>
         <div className="space-y-0.5">
           <div className="flex items-center gap-2">
-            <p className="text-[15px] font-semibold text-foreground">{authorName}</p>
+            <ProfileLink
+              username={authorUsername}
+              className="text-[15px] font-semibold text-foreground"
+              title={authorName}
+            >
+              {authorName}
+            </ProfileLink>
             {showFollow ? (
               <button
                 type="button"

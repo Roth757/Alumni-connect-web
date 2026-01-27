@@ -63,6 +63,8 @@ class Profile(models.Model):
     contact_email = models.EmailField(blank=True)
     contact_phone = models.CharField(max_length=40, blank=True)
     bio = models.TextField(blank=True)
+    profile_picture_url = models.URLField(blank=True, default="")
+    cover_photo_url = models.URLField(blank=True, default="")
     directory_visibility = models.CharField(
         max_length=20,
         choices=DirectoryVisibility.choices,

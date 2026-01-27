@@ -11,6 +11,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
+import { ProfileLink } from '@/components/profile/profile-link';
 import api from '@/lib/api';
 
 type UserSummary = {
@@ -185,9 +186,13 @@ export default function ConnectionsPage() {
                       key={connection.id}
                       className="rounded-lg border border-border p-4"
                     >
-                      <p className="font-medium text-foreground">
+                      <ProfileLink
+                        username={connection.from_profile_detail.user.username}
+                        className="font-medium text-foreground"
+                        title={formatName(connection.from_profile_detail)}
+                      >
                         {formatName(connection.from_profile_detail)}
-                      </p>
+                      </ProfileLink>
                       <p className="text-xs text-muted-foreground">
                         {connection.from_profile_detail.current_occupation ||
                           'Alumni network member'}
@@ -232,9 +237,13 @@ export default function ConnectionsPage() {
                       key={connection.id}
                       className="rounded-lg border border-border p-4"
                     >
-                      <p className="font-medium text-foreground">
+                      <ProfileLink
+                        username={connection.to_profile_detail.user.username}
+                        className="font-medium text-foreground"
+                        title={formatName(connection.to_profile_detail)}
+                      >
                         {formatName(connection.to_profile_detail)}
-                      </p>
+                      </ProfileLink>
                       <p className="text-xs text-muted-foreground">
                         {connection.to_profile_detail.current_occupation ||
                           'Alumni network member'}
@@ -271,9 +280,13 @@ export default function ConnectionsPage() {
                         key={connection.id}
                         className="rounded-lg border border-border p-4"
                       >
-                        <p className="font-medium text-foreground">
+                        <ProfileLink
+                          username={profile.user.username}
+                          className="font-medium text-foreground"
+                          title={formatName(profile)}
+                        >
                           {formatName(profile)}
-                        </p>
+                        </ProfileLink>
                         <p className="text-xs text-muted-foreground">
                           {profile.current_occupation || 'Alumni network member'}
                         </p>

@@ -4,6 +4,7 @@ import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { SectionCard } from '@/components/ui/section-card';
 import { Event, Profile, formatName } from '@/lib/feed';
+import { ProfileLink } from '@/components/profile/profile-link';
 
 type RightPanelProps = {
   upcomingEvents: Event[];
@@ -62,9 +63,13 @@ export function RightPanel({
                 className="flex items-start justify-between gap-3 rounded-lg border border-border p-3"
               >
                 <div>
-                  <p className="text-sm font-medium text-foreground">
+                  <ProfileLink
+                    username={profile.user.username}
+                    className="text-sm font-medium text-foreground"
+                    title={formatName(profile)}
+                  >
                     {formatName(profile)}
-                  </p>
+                  </ProfileLink>
                   <p className="text-xs text-muted-foreground">
                     {profile.current_occupation || 'AUPP alumni'}
                   </p>

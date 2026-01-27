@@ -1,12 +1,13 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { navItems } from '@/components/layout/nav-items';
 import { fetchProfileMe } from '@/lib/feed';
+import { SidebarProfileCompact } from '@/components/layout/sidebar-profile-compact';
+import { getCurrentUserIdentity, type UserIdentity } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -17,12 +18,7 @@ const linkBase =
   'group relative flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
 
 export type LeftSidebarProps = {
-  viewer?: {
-    name: string;
-    roleLabel?: string;
-    currentOccupation?: string;
-    profilePictureUrl?: string;
-  } | null;
+  viewer?: UserIdentity | null;
   role?: UserRole | string | null;
 };
 
@@ -42,27 +38,24 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
 
     const loadProfile = async () => {
       try {
-        const response = await fetchProfileMe();
+        const [identity, response] = await Promise.all([
+          getCurrentUserIdentity(),
+          fetchProfileMe(),
+        ]);
         if (!isActive) {
           return;
         }
-        const firstName = response.user?.first_name || '';
-        const lastName = response.user?.last_name || '';
-        const fullName = `${firstName} ${lastName}`.trim();
-        setViewer({
-          name: fullName || 'AUPP Alumni',
-          roleLabel: response.user?.role
-            ? response.user.role.toUpperCase()
-            : undefined,
-          currentOccupation: response.profile?.current_occupation,
-          profilePictureUrl: response.profile?.profile_picture_url,
-        });
+        setViewer(identity);
         setRole(response.user?.role || null);
       } catch (error) {
         if (isActive) {
           setViewer({
-            name: 'AUPP Alumni',
-            currentOccupation: 'Stay connected with your cohort',
+            id: '',
+            username: null,
+            displayName: 'User',
+            avatarUrl: null,
+            coverUrl: null,
+            bio: null,
           });
         }
       }
@@ -121,30 +114,17 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
   return (
     <div className="space-y-4">
       <Card>
-        <div className="h-14 rounded-t-xl bg-gradient-to-r from-primary-700 via-slate-800 to-primary-700" />
-        <CardContent className="-mt-6 space-y-3 pb-4">
-          <div className="mx-auto h-14 w-14 overflow-hidden rounded-full border-2 border-background bg-card shadow">
-            <Image
-              src={viewer?.profilePictureUrl || '/images/aupp-logo.png'}
-              alt={viewer?.name || 'Profile'}
-              width={56}
-              height={56}
-              className="h-full w-full object-cover"
-            />
-          </div>
-          <div className="text-center">
-            <p className="text-sm font-semibold text-foreground">
-              {viewer?.name || 'AUPP Alumni'}
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {viewer?.currentOccupation || 'Stay connected with your cohort'}
-            </p>
-            {viewer?.roleLabel ? (
-              <p className="mt-1 text-xs font-medium text-primary-700">
-                {viewer.roleLabel}
-              </p>
-            ) : null}
-          </div>
+        <CardContent className="p-3">
+          <SidebarProfileCompact
+            viewer={{
+              name: viewer?.displayName || 'User',
+              username: viewer?.username || undefined,
+              subtitle:
+                viewer?.bio ||
+                (viewer?.username ? `@${viewer.username}` : undefined),
+              profilePictureUrl: viewer?.avatarUrl || undefined,
+            }}
+          />
         </CardContent>
       </Card>
 

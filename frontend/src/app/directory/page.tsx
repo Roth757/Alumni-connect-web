@@ -13,6 +13,7 @@ import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { ProfileLink } from '@/components/profile/profile-link';
 import api from '@/lib/api';
 
 type UserSummary = {
@@ -177,9 +178,13 @@ export default function DirectoryPage() {
                       className="flex items-start justify-between gap-3 rounded-lg border border-border p-3"
                     >
                       <div>
-                        <p className="text-sm font-medium text-foreground">
+                        <ProfileLink
+                          username={profile.user.username}
+                          className="text-sm font-medium text-foreground"
+                          title={formatName(profile)}
+                        >
                           {formatName(profile)}
-                        </p>
+                        </ProfileLink>
                         <p className="text-xs text-muted-foreground">
                           {profile.current_occupation || 'AUPP alumni'}
                         </p>
@@ -248,9 +253,13 @@ export default function DirectoryPage() {
               return (
                 <Card key={profile.id} className="flex flex-col">
                   <CardHeader className="pb-3">
-                    <CardTitle className="text-lg text-primary-800">
-                      {formatName(profile)}
-                    </CardTitle>
+                    <ProfileLink
+                      username={profile.user.username}
+                      className="text-lg text-primary-800"
+                      title={formatName(profile)}
+                    >
+                      <CardTitle>{formatName(profile)}</CardTitle>
+                    </ProfileLink>
                     <p className="text-sm text-muted-foreground">
                       {profile.current_occupation || 'Alumni community member'}
                     </p>

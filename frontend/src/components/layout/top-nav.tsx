@@ -24,7 +24,8 @@ import {
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { fetchProfileMe } from '@/lib/feed';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc, getCurrentUserIdentity, type UserIdentity } from '@/lib/identity';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -59,9 +60,7 @@ export function TopNav({
   const { theme, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
-  const [viewer, setViewer] = useState<{ name: string; profilePictureUrl?: string } | null>(
-    null
-  );
+  const [viewer, setViewer] = useState<UserIdentity | null>(null);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -69,19 +68,20 @@ export function TopNav({
 
     const loadProfile = async () => {
       try {
-        const response = await fetchProfileMe();
+        const identity = await getCurrentUserIdentity();
         if (!isActive) return;
-
-        const firstName = response.user?.first_name || '';
-        const lastName = response.user?.last_name || '';
-        const fullName = `${firstName} ${lastName}`.trim();
-
-        setViewer({
-          name: fullName || 'AUPP Alumni',
-          profilePictureUrl: response.profile?.profile_picture_url,
-        });
+        setViewer(identity);
       } catch {
-        if (isActive) setViewer({ name: 'AUPP Alumni' });
+        if (isActive) {
+          setViewer({
+            id: '',
+            username: null,
+            displayName: 'User',
+            avatarUrl: null,
+            coverUrl: null,
+            bio: null,
+          });
+        }
       }
     };
 
@@ -249,27 +249,32 @@ export function TopNav({
             );
           })}
 
-          <div className="relative" ref={menuRef}>
+          <div className="relative flex items-center gap-1" ref={menuRef}>
+            <ProfileLink
+              username={viewer?.username}
+              className="flex h-10 items-center gap-2 rounded-full border border-border bg-muted/30 px-2 py-1 text-sm font-medium text-foreground transition-colors hover:bg-muted/60"
+              title="View profile"
+            >
+              <span className="relative h-7 w-7 overflow-hidden rounded-full bg-muted">
+                <Image
+                  src={getAvatarSrc(viewer?.avatarUrl)}
+                  alt={viewer?.displayName || 'Profile'}
+                  fill
+                  className="object-cover"
+                />
+              </span>
+              <span className="hidden whitespace-nowrap text-sm sm:inline-flex">
+                {viewer?.displayName?.split(' ')[0] || 'Profile'}
+              </span>
+            </ProfileLink>
             <button
               type="button"
               onClick={() => setIsMenuOpen((prev) => !prev)}
               aria-haspopup="menu"
               aria-expanded={isMenuOpen}
-              className="flex h-10 items-center gap-2 rounded-full border border-border bg-muted/30 px-2 py-1 text-sm font-medium text-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
+              className="flex h-10 w-10 items-center justify-center rounded-full border border-border bg-muted/30 text-muted-foreground transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
             >
-              <span className="relative h-7 w-7 overflow-hidden rounded-full bg-muted">
-                {viewer?.profilePictureUrl ? (
-                  <Image src={viewer.profilePictureUrl} alt={viewer.name} fill className="object-cover" />
-                ) : (
-                  <span className="flex h-full w-full items-center justify-center text-xs font-semibold text-muted-foreground">
-                    {viewer?.name?.[0]?.toUpperCase() ?? 'A'}
-                  </span>
-                )}
-              </span>
-              <span className="hidden whitespace-nowrap text-sm sm:inline-flex">
-                {viewer?.name?.split(' ')[0] || 'Profile'}
-              </span>
-              <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              <ChevronDown className="h-4 w-4" />
             </button>
 
             {isMenuOpen ? (
@@ -277,6 +282,14 @@ export function TopNav({
                 role="menu"
                 className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-background p-2 shadow-lg"
               >
+                <ProfileLink
+                  username={viewer?.username}
+                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent"
+                  title="View profile"
+                >
+                  <UserRound className="h-4 w-4 text-muted-foreground" />
+                  View profile
+                </ProfileLink>
                 <Link
                   href="/settings"
                   role="menuitem"

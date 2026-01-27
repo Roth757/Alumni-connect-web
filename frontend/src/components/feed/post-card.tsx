@@ -147,6 +147,7 @@ export function PostCard({ post, viewerProfileId }: PostCardProps) {
       <div className="space-y-3 p-4">
         <PostHeader
           authorName={authorName}
+          authorUsername={post.author_detail.user.username}
           avatarUrl={post.author_detail.profile_picture_url}
           createdAt={post.created_at}
           visibility={post.visibility}

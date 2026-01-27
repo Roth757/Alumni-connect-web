@@ -12,6 +12,7 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ProfileLink } from '@/components/profile/profile-link';
 import api from '@/lib/api';
 
 type UserSummary = {
@@ -273,7 +274,14 @@ export default function NewsPage() {
                     {post.title}
                   </CardTitle>
                   <p className="text-xs text-muted-foreground">
-                    {formatName(post.author_detail)} -{' '}
+                    <ProfileLink
+                      username={post.author_detail.user.username}
+                      className="font-medium text-foreground"
+                      title={formatName(post.author_detail)}
+                    >
+                      {formatName(post.author_detail)}
+                    </ProfileLink>{' '}
+                    -{' '}
                     {new Date(
                       post.published_at || post.created_at
                     ).toLocaleDateString()}
@@ -308,9 +316,13 @@ export default function NewsPage() {
                       ) : (
                         (commentsByPost[post.id] || []).map((comment) => (
                           <div key={comment.id} className="text-sm text-foreground">
-                            <p className="font-medium text-foreground">
+                            <ProfileLink
+                              username={comment.author_detail.user.username}
+                              className="font-medium text-foreground"
+                              title={formatName(comment.author_detail)}
+                            >
                               {formatName(comment.author_detail)}
-                            </p>
+                            </ProfileLink>
                             <p className="text-muted-foreground">{comment.body}</p>
                             <p className="text-xs text-muted-foreground">
                               {new Date(comment.created_at).toLocaleString()}

@@ -12,12 +12,15 @@ import {
   Users,
 } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 
 type SidebarProps = {
   isAdmin: boolean;
   viewer?: {
     name: string;
+    username?: string;
     roleLabel?: string;
     currentOccupation?: string;
     profilePictureUrl?: string;
@@ -33,19 +36,27 @@ export function Sidebar({ isAdmin, viewer }: SidebarProps) {
       <Card>
         <div className="h-14 rounded-t-xl bg-gradient-to-r from-primary-700 via-slate-800 to-primary-700" />
         <CardContent className="-mt-6 space-y-3 pb-4">
-          <div className="mx-auto h-14 w-14 overflow-hidden rounded-full border-2 border-background bg-card shadow">
+          <ProfileLink
+            username={viewer?.username}
+            className="mx-auto h-14 w-14 overflow-hidden rounded-full border-2 border-background bg-card shadow"
+            title={viewer?.name || 'Profile'}
+          >
             <Image
-              src={viewer?.profilePictureUrl || '/images/aupp-logo.png'}
+              src={getAvatarSrc(viewer?.profilePictureUrl)}
               alt={viewer?.name || 'Profile'}
               width={56}
               height={56}
               className="h-full w-full object-cover"
             />
-          </div>
+          </ProfileLink>
           <div className="text-center">
-            <p className="text-sm font-semibold text-foreground">
+            <ProfileLink
+              username={viewer?.username}
+              className="text-sm font-semibold text-foreground"
+              title={viewer?.name || 'Profile'}
+            >
               {viewer?.name || 'AUPP Alumni'}
-            </p>
+            </ProfileLink>
             <p className="text-xs text-muted-foreground">
               {viewer?.currentOccupation || 'Stay connected with your cohort'}
             </p>

@@ -15,6 +15,7 @@ import {
   fetchFeed,
   fetchProfileMe,
   fetchProfiles,
+  formatName,
   registerForEvent,
   type Event,
   type FeedItem,
@@ -410,8 +411,6 @@ export function FeedPage() {
         }
       >
         <PageHeader
-          title="Alumni home feed"
-          subtitle="See the latest news, events, and announcements from the alumni community."
           actions={
             isAdmin ? (
               <>
@@ -444,7 +443,11 @@ export function FeedPage() {
         ) : (
           <div className="space-y-6">
             <div className="mx-auto w-full max-w-[680px] space-y-6">
-              <PostComposer onCreatePost={handleCreatePost} />
+              <PostComposer
+                onCreatePost={handleCreatePost}
+                avatarUrl={viewerProfile?.profile_picture_url}
+                displayName={viewerProfile ? formatName(viewerProfile) : null}
+              />
               <FeedList
                 items={feedItems}
                 isUpdatingEvent={isUpdatingEvent}

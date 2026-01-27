@@ -5,6 +5,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { CommentSection } from '@/components/feed/comment-section';
 import { PostMediaGrid } from '@/components/feed/post-media-grid';
+import { ProfileLink } from '@/components/profile/profile-link';
+import { getAvatarSrc } from '@/lib/identity';
 
 type NewsCardProps = {
   post: NewsPost;
@@ -42,19 +44,27 @@ export function NewsCard({
       <CardHeader className="space-y-3 pb-3">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3">
-            <div className="relative h-12 w-12 overflow-hidden rounded-full border border-border bg-muted">
+            <ProfileLink
+              username={post.author_detail.user.username}
+              className="relative h-12 w-12 overflow-hidden rounded-full border border-border bg-muted"
+              title={formatName(post.author_detail)}
+            >
               <Image
-                src={post.author_detail.profile_picture_url || '/images/aupp-logo.png'}
+                src={getAvatarSrc(post.author_detail.profile_picture_url)}
                 alt={formatName(post.author_detail)}
                 fill
                 sizes="48px"
                 className="object-cover"
               />
-            </div>
+            </ProfileLink>
             <div>
-              <CardTitle className="text-base text-foreground">
-                {formatName(post.author_detail)}
-              </CardTitle>
+              <ProfileLink
+                username={post.author_detail.user.username}
+                className="text-base text-foreground"
+                title={formatName(post.author_detail)}
+              >
+                <CardTitle>{formatName(post.author_detail)}</CardTitle>
+              </ProfileLink>
               <p className="text-xs text-muted-foreground">
                 {new Date(post.published_at || post.created_at).toLocaleString()}
               </p>

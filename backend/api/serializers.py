@@ -53,6 +53,8 @@ class ProfileSerializer(serializers.ModelSerializer):
             "contact_email",
             "contact_phone",
             "bio",
+            "profile_picture_url",
+            "cover_photo_url",
         )
         read_only_fields = ("role", "approval_status")
 

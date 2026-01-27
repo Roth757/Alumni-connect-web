@@ -13,7 +13,11 @@ export type Profile = {
   program?: string;
   graduation_year?: number | null;
   current_occupation?: string;
+  contact_email?: string;
+  contact_phone?: string;
+  bio?: string;
   profile_picture_url?: string;
+  cover_photo_url?: string;
 };
 
 export type NewsPost = {
@@ -98,6 +102,7 @@ export type ProfileMeResponse = {
     current_occupation?: string;
     location?: string;
     profile_picture_url?: string;
+    cover_photo_url?: string;
   };
   user?: {
     role?: string;
@@ -108,6 +113,16 @@ export type ProfileMeResponse = {
     email?: string;
   };
 };
+
+export type ProfileStats = {
+  post_count: number;
+  connection_count: number;
+};
+
+export type ConnectionStatus =
+  | { status: 'self' }
+  | { status: 'none' }
+  | { status: 'pending' | 'accepted' | 'declined' | 'canceled'; direction: 'incoming' | 'outgoing'; request_id: number };
 
 export const formatName = (profile: Profile) => {
   const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
@@ -171,7 +186,7 @@ export const togglePostLike = async (postId: number, shouldLike: boolean) => {
   await api.delete(`/posts/${postId}/like/`);
 };
 
-export const createArticleDraft = async (payload: {
+export const createArticle = async (payload: {
   article_title?: string;
   article_content?: unknown;
   cover_image_url?: string | null;
@@ -197,11 +212,6 @@ export const updateArticleDraft = async (
 export const publishArticle = async (postId: number) => {
   const response = await api.post(`/articles/${postId}/publish/`);
   return response.data as SocialPost;
-};
-
-export const fetchDraftArticles = async () => {
-  const response = await api.get('/articles/drafts/');
-  return (response.data || []) as SocialPost[];
 };
 
 export const uploadMedia = async (file: File) => {
@@ -264,4 +274,29 @@ export const fetchProfileMe = async () => {
 export const fetchProfiles = async () => {
   const response = await api.get('/profiles/');
   return (response.data || []) as Profile[];
+};
+
+export const fetchProfileByUsername = async (username: string) => {
+  const response = await api.get(`/profiles/username/${encodeURIComponent(username)}/`);
+  return response.data as { user: UserSummary; profile: Profile };
+};
+
+export const fetchProfileById = async (profileId: number) => {
+  const response = await api.get(`/profiles/${profileId}/`);
+  return response.data as Profile;
+};
+
+export const fetchProfileStats = async (profileId: number) => {
+  const response = await api.get(`/profiles/${profileId}/stats/`);
+  return response.data as ProfileStats;
+};
+
+export const fetchProfilePosts = async (profileId: number) => {
+  const response = await api.get(`/profiles/${profileId}/posts/`);
+  return (response.data || []) as SocialPost[];
+};
+
+export const fetchConnectionStatus = async (profileId: number) => {
+  const response = await api.get(`/connections/status/${profileId}/`);
+  return response.data as ConnectionStatus;
 };
