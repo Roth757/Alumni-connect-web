@@ -244,7 +244,7 @@ export default function DirectoryPage() {
             description="Try broadening your keywords or clearing filters."
           />
         ) : (
-          <div className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 ">
             {filteredProfiles.map((profile) => {
               const connection = connections[profile.id];
               const connectionLabel = connection
@@ -265,7 +265,7 @@ export default function DirectoryPage() {
                     </p>
                   </CardHeader>
                   <CardContent className="flex flex-col gap-4">
-                    <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
+                    <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-1">
                       <p>
                         Program:{' '}
                         <span className="font-medium text-foreground">
