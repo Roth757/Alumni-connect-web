@@ -1,9 +1,16 @@
 'use client';
 
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
@@ -149,127 +156,154 @@ export default function DirectoryPage() {
     () => profiles.filter((profile) => profile.id !== myProfileId),
     [profiles, myProfileId]
   );
+  const suggestedProfiles = filteredProfiles.slice(0, 3);
 
   return (
     <AppShell title="Alumni directory">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900">
-            Alumni directory overview
-          </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Search alumni profiles and reach out to grow your professional network.
-          </p>
-        </div>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Suggested connections">
+              <div className="space-y-3">
+                {suggestedProfiles.length === 0 ? (
+                  <EmptyState
+                    title="Suggestions will appear soon"
+                    description="Search for alumni to expand your network."
+                  />
+                ) : (
+                  suggestedProfiles.map((profile) => (
+                    <div
+                      key={profile.id}
+                      className="flex items-start justify-between gap-3 rounded-lg border border-border p-3"
+                    >
+                      <div>
+                        <p className="text-sm font-medium text-foreground">
+                          {formatName(profile)}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {profile.current_occupation || 'AUPP alumni'}
+                        </p>
+                      </div>
+                    </div>
+                  ))
+                )}
+                <Link href="/connections">
+                  <SecondaryButton className="w-full" type="button">
+                    View connections
+                  </SecondaryButton>
+                </Link>
+              </div>
+            </SectionCard>
 
-        <Card className="mb-6">
-          <CardHeader>
-            <CardTitle className="text-lg">Search the directory</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSearch}>
-              <Input
-                placeholder="Search by name, program, or role"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-              <Button
-                type="submit"
-                className="bg-primary-800 hover:bg-primary-900"
-              >
-                Search
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
+            <SectionCard title="Search tips">
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>Try searching by program or graduation year.</li>
+                <li>Use role keywords like “designer” or “analyst”.</li>
+                <li>Reach out with a short note when you connect.</li>
+              </ul>
+            </SectionCard>
+          </div>
+        }
+      >
+        <PageHeader
+          title="Alumni directory overview"
+          subtitle="Search alumni profiles and reach out to grow your professional network."
+        />
+
+        <SectionCard title="Search the directory">
+          <form className="flex flex-col gap-3 sm:flex-row" onSubmit={handleSearch}>
+            <Input
+              placeholder="Search by name, program, or role"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <PrimaryButton type="submit">Search</PrimaryButton>
+          </form>
+        </SectionCard>
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Directory error">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading directory profiles...
-          </div>
+          <SkeletonLoader rows={4} />
         ) : filteredProfiles.length === 0 ? (
-          <Card>
-            <CardContent className="p-6 text-sm text-gray-600">
-              No alumni profiles match your search.
-            </CardContent>
-          </Card>
+          <EmptyState
+            title="No alumni profiles match your search"
+            description="Try broadening your keywords or clearing filters."
+          />
         ) : (
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="space-y-4">
             {filteredProfiles.map((profile) => {
               const connection = connections[profile.id];
               const connectionLabel = connection
                 ? statusLabel[connection.status] || connection.status
                 : '';
               return (
-                <Card key={profile.id} className="flex h-full flex-col">
-                  <CardHeader>
+                <Card key={profile.id} className="flex flex-col">
+                  <CardHeader className="pb-3">
                     <CardTitle className="text-lg text-primary-800">
                       {formatName(profile)}
                     </CardTitle>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-muted-foreground">
                       {profile.current_occupation || 'Alumni community member'}
                     </p>
                   </CardHeader>
-                  <CardContent className="flex h-full flex-col gap-4">
-                    <div className="space-y-1 text-sm text-gray-600">
+                  <CardContent className="flex flex-col gap-4">
+                    <div className="grid gap-2 text-sm text-muted-foreground sm:grid-cols-2">
                       <p>
                         Program:{' '}
-                        <span className="font-medium text-gray-800">
+                        <span className="font-medium text-foreground">
                           {profile.program || 'Not listed'}
                         </span>
                       </p>
                       <p>
                         Graduation:{' '}
-                        <span className="font-medium text-gray-800">
+                        <span className="font-medium text-foreground">
                           {profile.graduation_year || 'Not listed'}
                         </span>
                       </p>
                       <p>
                         Email:{' '}
-                        <span className="font-medium text-gray-800">
+                        <span className="font-medium text-foreground">
                           {profile.contact_email || 'Private'}
                         </span>
                       </p>
                       <p>
                         Phone:{' '}
-                        <span className="font-medium text-gray-800">
+                        <span className="font-medium text-foreground">
                           {profile.contact_phone || 'Private'}
                         </span>
                       </p>
                     </div>
                     <div className="mt-auto flex flex-col gap-2">
                       {connection ? (
-                        <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold uppercase text-gray-600">
+                        <div className="rounded-md border border-border bg-accent px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
                           {connectionLabel}
                           {connection.isIncoming && connection.status === 'pending'
                             ? ' - Incoming'
                             : ''}
                         </div>
                       ) : (
-                        <Button
-                          className="bg-primary-800 hover:bg-primary-900"
+                        <PrimaryButton
                           onClick={() => handleConnect(profile.id)}
                           disabled={isSubmitting === profile.id}
                         >
                           {isSubmitting === profile.id
                             ? 'Sending...'
                             : 'Request connection'}
-                        </Button>
+                        </PrimaryButton>
                       )}
                       {profile.bio ? (
-                        <p className="text-xs text-gray-500">{profile.bio}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {profile.bio}
+                        </p>
                       ) : null}
                     </div>
                   </CardContent>
@@ -278,7 +312,7 @@ export default function DirectoryPage() {
             })}
           </div>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

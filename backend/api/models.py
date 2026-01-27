@@ -1,55 +1,6 @@
-from django.contrib.auth.models import User
 from django.db import models
 
-
-class Profile(models.Model):
-    class Role(models.TextChoices):
-        ALUMNI = "alumni", "Alumni"
-        STUDENT = "student", "Student"
-        STAFF = "staff", "Faculty/Staff"
-        ADMIN = "admin", "Admin"
-        MODERATOR = "moderator", "Moderator"
-        EMPLOYER = "employer", "Employer"
-
-    class ApprovalStatus(models.TextChoices):
-        PENDING = "pending", "Pending"
-        APPROVED = "approved", "Approved"
-        REJECTED = "rejected", "Rejected"
-
-    class DirectoryVisibility(models.TextChoices):
-        PUBLIC = "public", "Public"
-        ALUMNI = "alumni", "Alumni only"
-        PRIVATE = "private", "Private"
-
-    user = models.OneToOneField(User, on_delete=models.CASCADE, related_name="profile")
-    role = models.CharField(max_length=20, choices=Role.choices, default=Role.STUDENT)
-    approval_status = models.CharField(
-        max_length=20, choices=ApprovalStatus.choices, default=ApprovalStatus.PENDING
-    )
-    program = models.CharField(max_length=120, blank=True)
-    graduation_year = models.PositiveSmallIntegerField(null=True, blank=True)
-    current_occupation = models.CharField(max_length=120, blank=True)
-    contact_email = models.EmailField(blank=True)
-    contact_phone = models.CharField(max_length=40, blank=True)
-    bio = models.TextField(blank=True)
-    directory_visibility = models.CharField(
-        max_length=20,
-        choices=DirectoryVisibility.choices,
-        default=DirectoryVisibility.ALUMNI,
-    )
-    share_email = models.BooleanField(default=False)
-    share_phone = models.BooleanField(default=False)
-    allow_messages = models.BooleanField(default=True)
-    notify_email = models.BooleanField(default=True)
-    notify_sms = models.BooleanField(default=False)
-    notify_in_app = models.BooleanField(default=True)
-    terms_accepted_at = models.DateTimeField(null=True, blank=True)
-    privacy_policy_accepted_at = models.DateTimeField(null=True, blank=True)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
-
-    def __str__(self) -> str:
-        return f"{self.user.get_username()} ({self.role})"
+from user.models import Profile
 
 
 class ConnectionRequest(models.Model):

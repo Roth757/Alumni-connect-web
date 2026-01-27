@@ -3,8 +3,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
 
@@ -84,7 +88,9 @@ export default function SettingsPage() {
           notify_sms:
             typeof profile.notify_sms === 'boolean' ? profile.notify_sms : false,
           notify_in_app:
-            typeof profile.notify_in_app === 'boolean' ? profile.notify_in_app : true,
+            typeof profile.notify_in_app === 'boolean'
+              ? profile.notify_in_app
+              : true,
         });
       } catch (error) {
         let message =
@@ -154,54 +160,109 @@ export default function SettingsPage() {
 
   return (
     <AppShell title="Profile settings">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900">
-            Profile and settings
-          </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Keep your alumni profile up to date and control your privacy and
-            notification preferences.
-          </p>
-        </div>
-
-        {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-            {errorMessage}
-          </div>
-        ) : null}
-
-        <form className="space-y-6" onSubmit={handleSubmit}>
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card className="lg:col-span-1">
-              <CardHeader>
-                <CardTitle>Account status</CardTitle>
-                <CardDescription>Verification and consent details</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-3 text-sm text-gray-600">
-                <div className="rounded-lg border border-gray-200 bg-gray-50 p-3">
-                  <p className="text-xs uppercase text-gray-500">Approval status</p>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Account status">
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <div className="rounded-lg border border-border bg-accent p-3">
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Approval status
+                  </p>
                   <p className="mt-1 font-semibold text-primary-800">
                     {approvalStatus || 'Unknown'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase text-gray-500">Terms accepted</p>
-                  <p className="mt-1 text-gray-700">
-                    {termsAcceptedAt ? new Date(termsAcceptedAt).toLocaleDateString() : 'Not recorded'}
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Terms accepted
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {termsAcceptedAt
+                      ? new Date(termsAcceptedAt).toLocaleDateString()
+                      : 'Not recorded'}
                   </p>
                 </div>
                 <div>
-                  <p className="text-xs uppercase text-gray-500">Privacy policy accepted</p>
-                  <p className="mt-1 text-gray-700">
-                    {privacyAcceptedAt ? new Date(privacyAcceptedAt).toLocaleDateString() : 'Not recorded'}
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Privacy policy accepted
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {privacyAcceptedAt
+                      ? new Date(privacyAcceptedAt).toLocaleDateString()
+                      : 'Not recorded'}
+                  </p>
+                </div>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Profile tips">
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>Keep your current occupation up to date.</li>
+                <li>Share contact details if you want more messages.</li>
+                <li>Update your bio to highlight your expertise.</li>
+              </ul>
+            </SectionCard>
+          </div>
+        }
+      >
+        <PageHeader
+          title="Profile and settings"
+          subtitle="Keep your alumni profile up to date and control your privacy and notification preferences."
+        />
+
+        {errorMessage ? (
+          <AlertBanner variant="error" title="Unable to load settings">
+            {errorMessage}
+          </AlertBanner>
+        ) : null}
+
+        {successMessage ? (
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
+        ) : null}
+
+        {isLoading ? (
+          <SkeletonLoader rows={6} />
+        ) : (
+          <form className="space-y-6" onSubmit={handleSubmit}>
+            <SectionCard
+              title="Account status"
+              description="Verification and consent details"
+            >
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <div className="rounded-lg border border-border bg-accent p-3">
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Approval status
+                  </p>
+                  <p className="mt-1 font-semibold text-primary-800">
+                    {approvalStatus || 'Unknown'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Terms accepted
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {termsAcceptedAt
+                      ? new Date(termsAcceptedAt).toLocaleDateString()
+                      : 'Not recorded'}
+                  </p>
+                </div>
+                <div>
+                  <p className="text-xs uppercase text-muted-foreground">
+                    Privacy policy accepted
+                  </p>
+                  <p className="mt-1 text-muted-foreground">
+                    {privacyAcceptedAt
+                      ? new Date(privacyAcceptedAt).toLocaleDateString()
+                      : 'Not recorded'}
                   </p>
                 </div>
                 {!termsAcceptedAt ? (
-                  <label className="flex items-start gap-2 text-xs text-gray-600">
+                  <label className="flex items-start gap-2 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
-                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                       checked={acceptTerms}
                       onChange={(event) => setAcceptTerms(event.target.checked)}
                       disabled={isLoading}
@@ -210,10 +271,10 @@ export default function SettingsPage() {
                   </label>
                 ) : null}
                 {!privacyAcceptedAt ? (
-                  <label className="flex items-start gap-2 text-xs text-gray-600">
+                  <label className="flex items-start gap-2 text-xs text-muted-foreground">
                     <input
                       type="checkbox"
-                      className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                       checked={acceptPrivacy}
                       onChange={(event) => setAcceptPrivacy(event.target.checked)}
                       disabled={isLoading}
@@ -221,18 +282,17 @@ export default function SettingsPage() {
                     <span>I agree to the Privacy Policy.</span>
                   </label>
                 ) : null}
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            <Card className="lg:col-span-2">
-              <CardHeader>
-                <CardTitle>Profile details</CardTitle>
-                <CardDescription>Update your public alumni profile</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4">
+            <SectionCard
+              title="Profile details"
+              description="Update your public alumni profile"
+            >
+              <div className="space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="first_name">
+                    <label className="text-sm font-medium text-foreground" htmlFor="first_name">
                       First name
                     </label>
                     <Input
@@ -243,7 +303,7 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="last_name">
+                    <label className="text-sm font-medium text-foreground" htmlFor="last_name">
                       Last name
                     </label>
                     <Input
@@ -257,7 +317,7 @@ export default function SettingsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="email">
+                    <label className="text-sm font-medium text-foreground" htmlFor="email">
                       Email
                     </label>
                     <Input
@@ -269,7 +329,7 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="program">
+                    <label className="text-sm font-medium text-foreground" htmlFor="program">
                       Program
                     </label>
                     <Input
@@ -283,7 +343,10 @@ export default function SettingsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="graduation_year">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="graduation_year"
+                    >
                       Graduation year
                     </label>
                     <Input
@@ -292,12 +355,17 @@ export default function SettingsPage() {
                       min={1950}
                       max={2100}
                       value={formState.graduation_year}
-                      onChange={(event) => handleChange('graduation_year', event.target.value)}
+                      onChange={(event) =>
+                        handleChange('graduation_year', event.target.value)
+                      }
                       disabled={isLoading}
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="current_occupation">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="current_occupation"
+                    >
                       Current occupation
                     </label>
                     <Input
@@ -313,7 +381,10 @@ export default function SettingsPage() {
 
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="contact_email">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="contact_email"
+                    >
                       Contact email
                     </label>
                     <Input
@@ -327,7 +398,10 @@ export default function SettingsPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700" htmlFor="contact_phone">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="contact_phone"
+                    >
                       Contact phone
                     </label>
                     <Input
@@ -342,7 +416,7 @@ export default function SettingsPage() {
                 </div>
 
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700" htmlFor="bio">
+                  <label className="text-sm font-medium text-foreground" htmlFor="bio">
                     Short bio
                   </label>
                   <textarea
@@ -353,19 +427,19 @@ export default function SettingsPage() {
                     disabled={isLoading}
                   />
                 </div>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </SectionCard>
 
-          <div className="grid gap-6 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Privacy controls</CardTitle>
-                <CardDescription>Manage how others see you</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-gray-700">
+            <SectionCard
+              title="Privacy controls"
+              description="Manage how others see you"
+            >
+              <div className="space-y-4 text-sm text-muted-foreground">
                 <div className="space-y-2">
-                  <label className="text-sm font-medium text-gray-700" htmlFor="directory_visibility">
+                  <label
+                    className="text-sm font-medium text-foreground"
+                    htmlFor="directory_visibility"
+                  >
                     Directory visibility
                   </label>
                   <select
@@ -386,9 +460,11 @@ export default function SettingsPage() {
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.share_email}
-                    onChange={(event) => handleChange('share_email', event.target.checked)}
+                    onChange={(event) =>
+                      handleChange('share_email', event.target.checked)
+                    }
                     disabled={isLoading}
                   />
                   <span>Show my email in the alumni directory.</span>
@@ -396,9 +472,11 @@ export default function SettingsPage() {
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.share_phone}
-                    onChange={(event) => handleChange('share_phone', event.target.checked)}
+                    onChange={(event) =>
+                      handleChange('share_phone', event.target.checked)
+                    }
                     disabled={isLoading}
                   />
                   <span>Show my phone number in the alumni directory.</span>
@@ -406,7 +484,7 @@ export default function SettingsPage() {
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.allow_messages}
                     onChange={(event) =>
                       handleChange('allow_messages', event.target.checked)
@@ -415,21 +493,22 @@ export default function SettingsPage() {
                   />
                   <span>Allow other alumni to message me.</span>
                 </label>
-              </CardContent>
-            </Card>
+              </div>
+            </SectionCard>
 
-            <Card>
-              <CardHeader>
-                <CardTitle>Notifications</CardTitle>
-                <CardDescription>Choose how we keep you updated</CardDescription>
-              </CardHeader>
-              <CardContent className="space-y-4 text-sm text-gray-700">
+            <SectionCard
+              title="Notifications"
+              description="Choose how we keep you updated"
+            >
+              <div className="space-y-4 text-sm text-muted-foreground">
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.notify_email}
-                    onChange={(event) => handleChange('notify_email', event.target.checked)}
+                    onChange={(event) =>
+                      handleChange('notify_email', event.target.checked)
+                    }
                     disabled={isLoading}
                   />
                   <span>Email me about events and alumni news.</span>
@@ -437,9 +516,11 @@ export default function SettingsPage() {
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.notify_sms}
-                    onChange={(event) => handleChange('notify_sms', event.target.checked)}
+                    onChange={(event) =>
+                      handleChange('notify_sms', event.target.checked)
+                    }
                     disabled={isLoading}
                   />
                   <span>Send me SMS alerts for urgent updates.</span>
@@ -447,7 +528,7 @@ export default function SettingsPage() {
                 <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    className="mt-0.5 h-4 w-4 rounded border-gray-300 text-primary-800"
+                    className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                     checked={formState.notify_in_app}
                     onChange={(event) =>
                       handleChange('notify_in_app', event.target.checked)
@@ -456,25 +537,20 @@ export default function SettingsPage() {
                   />
                   <span>Show in-app notifications.</span>
                 </label>
-              </CardContent>
-            </Card>
-          </div>
+              </div>
+            </SectionCard>
 
-          {successMessage ? (
-            <p className="text-sm text-green-700">{successMessage}</p>
-          ) : null}
-
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              className="bg-primary-800 hover:bg-primary-900"
-              disabled={isSaving || isLoading}
-            >
-              {isSaving ? 'Saving...' : 'Save changes'}
-            </Button>
-          </div>
-        </form>
-      </section>
+            <div className="flex justify-end">
+              <PrimaryButton
+                type="submit"
+                disabled={isSaving || isLoading}
+              >
+                {isSaving ? 'Saving...' : 'Save changes'}
+              </PrimaryButton>
+            </div>
+          </form>
+        )}
+      </DashboardLayout>
     </AppShell>
   );
 }

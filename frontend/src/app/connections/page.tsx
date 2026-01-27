@@ -4,8 +4,13 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import api from '@/lib/api';
 
 type UserSummary = {
@@ -112,163 +117,178 @@ export default function ConnectionsPage() {
 
   return (
     <AppShell title="Connections">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">
-              Connection overview
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Respond to requests and keep track of your alumni connections.
-            </p>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Connection summary">
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p>
+                  <span className="font-medium text-foreground">Incoming:</span>{' '}
+                  {incomingRequests.length}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Outgoing:</span>{' '}
+                  {outgoingRequests.length}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Connected:</span>{' '}
+                  {acceptedConnections.length}
+                </p>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Grow your network">
+              <p className="text-sm text-muted-foreground">
+                Browse the alumni directory to discover new connections.
+              </p>
+              <Link href="/directory" className="mt-4 inline-flex">
+                <PrimaryButton>Browse directory</PrimaryButton>
+              </Link>
+            </SectionCard>
           </div>
-          <Link href="/directory">
-            <Button variant="outline">Browse directory</Button>
-          </Link>
-        </div>
+        }
+      >
+        <PageHeader
+          title="Connection overview"
+          subtitle="Respond to requests and keep track of your alumni connections."
+          actions={
+            <Link href="/directory">
+              <SecondaryButton>Browse directory</SecondaryButton>
+            </Link>
+          }
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load connections">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading connection requests...
-          </div>
+          <SkeletonLoader rows={4} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Incoming requests</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {incomingRequests.length === 0 ? (
-                  <p className="text-sm text-gray-500">No new requests.</p>
-                ) : (
-                  incomingRequests.map((connection) => (
+          <div className="space-y-6">
+            <SectionCard title="Incoming requests">
+              {incomingRequests.length === 0 ? (
+                <EmptyState
+                  title="No new requests"
+                  description="New incoming connection requests appear here."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {incomingRequests.map((connection) => (
                     <div
                       key={connection.id}
-                      className="rounded-lg border border-gray-200 p-4"
+                      className="rounded-lg border border-border p-4"
                     >
-                      <p className="font-medium text-gray-900">
+                      <p className="font-medium text-foreground">
                         {formatName(connection.from_profile_detail)}
                       </p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-xs text-muted-foreground">
                         {connection.from_profile_detail.current_occupation ||
                           'Alumni network member'}
                       </p>
                       {connection.message ? (
-                        <p className="mt-2 text-sm text-gray-600">
+                        <p className="mt-2 text-sm text-muted-foreground">
                           "{connection.message}"
                         </p>
                       ) : null}
                       <div className="mt-3 flex flex-wrap gap-2">
-                        <Button
+                        <PrimaryButton
                           size="sm"
-                          className="bg-primary-800 hover:bg-primary-900"
                           onClick={() => updateStatus(connection.id, 'accepted')}
                           disabled={isUpdating === connection.id}
                         >
                           Accept
-                        </Button>
-                        <Button
+                        </PrimaryButton>
+                        <SecondaryButton
                           size="sm"
-                          variant="outline"
                           onClick={() => updateStatus(connection.id, 'declined')}
                           disabled={isUpdating === connection.id}
                         >
                           Decline
-                        </Button>
+                        </SecondaryButton>
                       </div>
                     </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Outgoing requests</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {outgoingRequests.length === 0 ? (
-                  <p className="text-sm text-gray-500">No pending requests.</p>
-                ) : (
-                  outgoingRequests.map((connection) => (
+            <SectionCard title="Outgoing requests">
+              {outgoingRequests.length === 0 ? (
+                <EmptyState
+                  title="No pending requests"
+                  description="Requests you send will appear here."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {outgoingRequests.map((connection) => (
                     <div
                       key={connection.id}
-                      className="rounded-lg border border-gray-200 p-4"
+                      className="rounded-lg border border-border p-4"
                     >
-                      <p className="font-medium text-gray-900">
+                      <p className="font-medium text-foreground">
                         {formatName(connection.to_profile_detail)}
                       </p>
-                      <p className="text-xs text-gray-500">
+                      <p className="text-xs text-muted-foreground">
                         {connection.to_profile_detail.current_occupation ||
                           'Alumni network member'}
                       </p>
                       <div className="mt-3">
-                        <Button
+                        <SecondaryButton
                           size="sm"
-                          variant="outline"
                           onClick={() => updateStatus(connection.id, 'canceled')}
                           disabled={isUpdating === connection.id}
                         >
                           Cancel request
-                        </Button>
+                        </SecondaryButton>
                       </div>
                     </div>
-                  ))
-                )}
-              </CardContent>
-            </Card>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
 
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg">Connected alumni</CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                {acceptedConnections.length === 0 ? (
-                  <p className="text-sm text-gray-500">
-                    No accepted connections yet.
-                  </p>
-                ) : (
-                  acceptedConnections.map((connection) => {
+            <SectionCard title="Connected alumni">
+              {acceptedConnections.length === 0 ? (
+                <EmptyState
+                  title="No accepted connections yet"
+                  description="Start connecting to build your alumni network."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {acceptedConnections.map((connection) => {
                     const profile = connection.is_incoming
                       ? connection.from_profile_detail
                       : connection.to_profile_detail;
                     return (
                       <div
                         key={connection.id}
-                        className="rounded-lg border border-gray-200 p-4"
+                        className="rounded-lg border border-border p-4"
                       >
-                        <p className="font-medium text-gray-900">
+                        <p className="font-medium text-foreground">
                           {formatName(profile)}
                         </p>
-                        <p className="text-xs text-gray-500">
+                        <p className="text-xs text-muted-foreground">
                           {profile.current_occupation || 'Alumni network member'}
                         </p>
                         <Link href="/messages" className="mt-3 inline-flex">
-                          <Button size="sm" variant="outline">
-                            Send message
-                          </Button>
+                          <SecondaryButton size="sm">Send message</SecondaryButton>
                         </Link>
                       </div>
                     );
-                  })
-                )}
-              </CardContent>
-            </Card>
+                  })}
+                </div>
+              )}
+            </SectionCard>
           </div>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

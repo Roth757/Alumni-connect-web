@@ -1,10 +1,15 @@
 'use client';
 
 import { useEffect, useState, type FormEvent } from 'react';
-import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
@@ -40,6 +45,7 @@ export default function JobsPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const activeJob = jobs.find((job) => job.id === activeJobId) || null;
+  const recentApplications = applications.slice(0, 4);
 
   const loadJobs = async () => {
     try {
@@ -111,171 +117,159 @@ export default function JobsPage() {
 
   return (
     <AppShell title="Jobs board">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">
-              Jobs and internships
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Discover career opportunities shared by alumni and partner employers.
-            </p>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Your applications">
+              <div className="space-y-3">
+                {applications.length === 0 ? (
+                  <EmptyState
+                    title="No applications yet"
+                    description="Apply to a role to track it here."
+                  />
+                ) : (
+                  recentApplications.map((application) => (
+                    <div
+                      key={application.id}
+                      className="rounded-lg border border-border p-4"
+                    >
+                      <p className="text-sm font-medium text-foreground">
+                        {application.job_detail?.title || 'Job application'}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Status: {application.status}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Submitted{' '}
+                        {new Date(application.created_at).toLocaleDateString()}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Posting tips">
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p>Share clear role details and include location preferences.</p>
+                <p>Highlight application deadlines to help alumni plan.</p>
+                <SecondaryButton className="w-full" type="button" disabled>
+                  Posting available for approved employers
+                </SecondaryButton>
+              </div>
+            </SectionCard>
           </div>
-          <Link href="/dashboard">
-            <Button variant="outline">Back to dashboard</Button>
-          </Link>
-        </div>
+        }
+      >
+        <PageHeader
+          title="Jobs and internships"
+          subtitle="Discover career opportunities shared by alumni and partner employers."
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load jobs">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading job postings...
-          </div>
+          <SkeletonLoader rows={4} />
+        ) : jobs.length === 0 ? (
+          <EmptyState
+            title="No approved job postings are available right now"
+            description="Check back soon for new alumni opportunities."
+          />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[2fr_1fr]">
+          <SectionCard title="Open roles">
             <div className="space-y-4">
-              {jobs.length === 0 ? (
-                <Card>
-                  <CardContent className="p-6 text-sm text-gray-600">
-                    No approved job postings are available right now.
+              {jobs.map((job) => (
+                <Card key={job.id} className="flex h-full flex-col border-border">
+                  <CardHeader>
+                    <CardTitle className="text-lg text-primary-800">
+                      {job.title}
+                    </CardTitle>
+                    <p className="text-sm text-muted-foreground">
+                      {job.company} - {job.location || 'Location flexible'}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Applications: {job.application_count}
+                    </p>
+                  </CardHeader>
+                  <CardContent className="flex h-full flex-col gap-4">
+                    <p className="text-sm text-muted-foreground">
+                      {job.description}
+                    </p>
+                    <div className="mt-auto">
+                      {job.has_applied ? (
+                        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold uppercase text-emerald-700">
+                          Applied
+                        </div>
+                      ) : job.is_open ? (
+                        <PrimaryButton onClick={() => setActiveJobId(job.id)}>
+                          Apply now
+                        </PrimaryButton>
+                      ) : (
+                        <div className="rounded-md border border-border bg-accent px-3 py-2 text-xs font-semibold uppercase text-muted-foreground">
+                          Closed
+                        </div>
+                      )}
+                    </div>
                   </CardContent>
                 </Card>
-              ) : (
-                jobs.map((job) => (
-                  <Card key={job.id} className="flex h-full flex-col">
-                    <CardHeader>
-                      <CardTitle className="text-lg text-primary-800">
-                        {job.title}
-                      </CardTitle>
-                      <p className="text-sm text-gray-600">
-                        {job.company} - {job.location || 'Location flexible'}
-                      </p>
-                      <p className="text-xs text-gray-500">
-                        Applications: {job.application_count}
-                      </p>
-                    </CardHeader>
-                    <CardContent className="flex h-full flex-col gap-4">
-                      <p className="text-sm text-gray-700">{job.description}</p>
-                      <div className="mt-auto">
-                        {job.has_applied ? (
-                          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold uppercase text-emerald-700">
-                            Applied
-                          </div>
-                        ) : job.is_open ? (
-                          <Button
-                            className="bg-primary-800 hover:bg-primary-900"
-                            onClick={() => setActiveJobId(job.id)}
-                          >
-                            Apply now
-                          </Button>
-                        ) : (
-                          <div className="rounded-md border border-gray-200 bg-gray-50 px-3 py-2 text-xs font-semibold uppercase text-gray-600">
-                            Closed
-                          </div>
-                        )}
-                      </div>
-                    </CardContent>
-                  </Card>
-                ))
-              )}
+              ))}
             </div>
-
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Apply to a role</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  {activeJobId ? (
-                    <form className="space-y-4" onSubmit={handleApply}>
-                      {activeJob ? (
-                        <div className="rounded-lg border border-primary-100 bg-primary-50 p-3 text-sm text-primary-900">
-                          Applying to {activeJob.title} at {activeJob.company}
-                        </div>
-                      ) : null}
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-700">
-                          Resume
-                        </label>
-                        <Input
-                          type="file"
-                          onChange={(event) =>
-                            setResumeFile(event.target.files?.[0] || null)
-                          }
-                          required
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-gray-700">
-                          Cover letter (optional)
-                        </label>
-                        <textarea
-                          className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                          value={coverLetter}
-                          onChange={(event) => setCoverLetter(event.target.value)}
-                        />
-                      </div>
-                      <Button
-                        type="submit"
-                        className="w-full bg-primary-800 hover:bg-primary-900"
-                        disabled={isSubmitting}
-                      >
-                        {isSubmitting ? 'Submitting...' : 'Submit application'}
-                      </Button>
-                    </form>
-                  ) : (
-                    <p className="text-sm text-gray-600">
-                      Select a job posting to begin your application.
-                    </p>
-                  )}
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Your applications</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {applications.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      No applications submitted yet.
-                    </p>
-                  ) : (
-                    applications.map((application) => (
-                      <div
-                        key={application.id}
-                        className="rounded-lg border border-gray-200 p-4"
-                      >
-                        <p className="font-medium text-gray-900">
-                          {application.job_detail?.title || 'Job application'}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          Status: {application.status}
-                        </p>
-                        <p className="text-xs text-gray-500">
-                          Submitted{' '}
-                          {new Date(application.created_at).toLocaleDateString()}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </div>
+          </SectionCard>
         )}
-      </section>
+
+        <SectionCard title="Apply to a role">
+          {activeJobId ? (
+            <form className="space-y-4" onSubmit={handleApply}>
+              {activeJob ? (
+                <AlertBanner variant="info">
+                  Applying to {activeJob.title} at {activeJob.company}
+                </AlertBanner>
+              ) : null}
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">
+                  Resume
+                </label>
+                <Input
+                  type="file"
+                  onChange={(event) =>
+                    setResumeFile(event.target.files?.[0] || null)
+                  }
+                  required
+                />
+              </div>
+              <div className="space-y-2">
+                <label className="text-sm font-medium text-foreground">
+                  Cover letter (optional)
+                </label>
+                <textarea
+                  className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  value={coverLetter}
+                  onChange={(event) => setCoverLetter(event.target.value)}
+                />
+              </div>
+              <PrimaryButton
+                type="submit"
+                className="w-full"
+                disabled={isSubmitting}
+              >
+                {isSubmitting ? 'Submitting...' : 'Submit application'}
+              </PrimaryButton>
+            </form>
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Select a job posting to begin your application.
+            </p>
+          )}
+        </SectionCard>
+      </DashboardLayout>
     </AppShell>
   );
 }

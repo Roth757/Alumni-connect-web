@@ -1,10 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
@@ -138,6 +143,11 @@ export default function MentorshipPage() {
     [requests, myProfileId]
   );
 
+  const suggestedMentors = useMemo(
+    () => mentors.filter((mentor) => mentor.profile !== myProfileId).slice(0, 3),
+    [mentors, myProfileId]
+  );
+
   const handleMentorSave = async () => {
     setIsSaving(true);
     setErrorMessage('');
@@ -217,253 +227,274 @@ export default function MentorshipPage() {
 
   return (
     <AppShell title="Mentorship">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">Mentorship</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Offer guidance or request mentorship from fellow alumni.
-            </p>
-          </div>
-          <Link href="/dashboard">
-            <Button variant="outline">Back to dashboard</Button>
-          </Link>
-        </div>
+      <DashboardLayout
+        rightSidebar={
+          myMentorProfile ? (
+            <SectionCard title="Your mentor profile">
+              <div className="space-y-3 text-sm text-muted-foreground">
+                <p>
+                  <span className="font-medium text-foreground">Expertise:</span>{' '}
+                  {myMentorProfile.expertise || 'General guidance'}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Availability:</span>{' '}
+                  {myMentorProfile.availability || 'Flexible'}
+                </p>
+                <p>
+                  <span className="font-medium text-foreground">Status:</span>{' '}
+                  {myMentorProfile.is_active ? 'Accepting requests' : 'Paused'}
+                </p>
+              </div>
+            </SectionCard>
+          ) : (
+            <SectionCard title="Suggested mentors">
+              <div className="space-y-3">
+                {suggestedMentors.length === 0 ? (
+                  <EmptyState
+                    title="No mentors available"
+                    description="Check back for new mentor profiles."
+                  />
+                ) : (
+                  suggestedMentors.map((mentor) => (
+                    <div
+                      key={mentor.id}
+                      className="rounded-lg border border-border p-3"
+                    >
+                      <p className="text-sm font-medium text-foreground">
+                        {formatName(mentor.profile_detail)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {mentor.profile_detail.current_occupation || 'Alumni mentor'}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </SectionCard>
+          )
+        }
+      >
+        <PageHeader
+          title="Mentorship"
+          subtitle="Offer guidance or request mentorship from fellow alumni."
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load mentorship">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading mentorship profiles...
-          </div>
+          <SkeletonLoader rows={4} />
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[1.2fr_1fr]">
-            <div className="space-y-4">
+          <>
+            <SectionCard title="Mentor profiles">
               {mentors.length === 0 ? (
-                <Card>
-                  <CardContent className="p-6 text-sm text-gray-600">
-                    No mentors are available right now.
-                  </CardContent>
-                </Card>
+                <EmptyState
+                  title="No mentors are available right now"
+                  description="Check back for new mentor profiles."
+                />
               ) : (
-                mentors.map((mentor) => (
-                  <Card key={mentor.id}>
-                    <CardHeader>
-                      <CardTitle className="text-lg text-primary-800">
-                        {formatName(mentor.profile_detail)}
-                      </CardTitle>
-                      <p className="text-sm text-gray-600">
-                        {mentor.profile_detail.current_occupation ||
-                          'Alumni mentor'}
-                      </p>
-                    </CardHeader>
-                    <CardContent className="space-y-3">
-                      <p className="text-sm text-gray-700">
-                        Expertise: {mentor.expertise || 'General guidance'}
-                      </p>
-                      <p className="text-sm text-gray-700">
-                        Availability: {mentor.availability || 'Flexible'}
-                      </p>
-                      <p className="text-sm text-gray-600">
-                        {mentor.bio || 'No mentor bio provided.'}
-                      </p>
-                      {mentor.profile !== myProfileId ? (
-                        <div className="space-y-2">
-                          <textarea
-                            className="min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                            placeholder="Add a short request message"
-                            value={requestMessages[mentor.id] || ''}
-                            onChange={(event) =>
-                              setRequestMessages((prev) => ({
-                                ...prev,
-                                [mentor.id]: event.target.value,
-                              }))
-                            }
-                          />
-                          <Button
-                            className="bg-primary-800 hover:bg-primary-900"
-                            onClick={() => handleRequestMentor(mentor.id)}
-                          >
-                            Request mentorship
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold uppercase text-emerald-700">
-                          This is your mentor profile
-                        </div>
-                      )}
-                    </CardContent>
-                  </Card>
-                ))
-              )}
-            </div>
-
-            <div className="space-y-6">
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Your mentor profile</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-3">
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700">
-                      Expertise
-                    </label>
-                    <Input
-                      value={mentorForm.expertise}
-                      onChange={(event) =>
-                        setMentorForm((prev) => ({
-                          ...prev,
-                          expertise: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700">Bio</label>
-                    <textarea
-                      className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                      value={mentorForm.bio}
-                      onChange={(event) =>
-                        setMentorForm((prev) => ({
-                          ...prev,
-                          bio: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <label className="text-sm font-medium text-gray-700">
-                      Availability
-                    </label>
-                    <Input
-                      value={mentorForm.availability}
-                      onChange={(event) =>
-                        setMentorForm((prev) => ({
-                          ...prev,
-                          availability: event.target.value,
-                        }))
-                      }
-                    />
-                  </div>
-                  <label className="flex items-center gap-2 text-sm text-gray-600">
-                    <input
-                      type="checkbox"
-                      checked={mentorForm.is_active}
-                      onChange={(event) =>
-                        setMentorForm((prev) => ({
-                          ...prev,
-                          is_active: event.target.checked,
-                        }))
-                      }
-                    />
-                    Accept mentorship requests
-                  </label>
-                  <Button
-                    className="w-full bg-primary-800 hover:bg-primary-900"
-                    onClick={handleMentorSave}
-                    disabled={isSaving}
-                  >
-                    {isSaving ? 'Saving...' : 'Save mentor profile'}
-                  </Button>
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Incoming requests</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {incomingRequests.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      No mentorship requests yet.
-                    </p>
-                  ) : (
-                    incomingRequests.map((request) => (
-                      <div
-                        key={request.id}
-                        className="rounded-lg border border-gray-200 p-4"
-                      >
-                        <p className="font-medium text-gray-900">
-                          {formatName(request.mentee_detail)}
+                <div className="space-y-4">
+                  {mentors.map((mentor) => (
+                    <Card key={mentor.id}>
+                      <CardHeader>
+                        <CardTitle className="text-lg text-primary-800">
+                          {formatName(mentor.profile_detail)}
+                        </CardTitle>
+                        <p className="text-sm text-muted-foreground">
+                          {mentor.profile_detail.current_occupation || 'Alumni mentor'}
                         </p>
-                        <p className="text-xs text-gray-500">
-                          Status: {request.status}
+                      </CardHeader>
+                      <CardContent className="space-y-3">
+                        <p className="text-sm text-muted-foreground">
+                          Expertise: {mentor.expertise || 'General guidance'}
                         </p>
-                        {request.message ? (
-                          <p className="mt-2 text-sm text-gray-600">
-                            "{request.message}"
-                          </p>
-                        ) : null}
-                        {request.status === 'pending' ? (
-                          <div className="mt-3 flex flex-wrap gap-2">
-                            <Button
-                              size="sm"
-                              className="bg-primary-800 hover:bg-primary-900"
-                              onClick={() =>
-                                handleRequestStatus(request.id, 'approved')
+                        <p className="text-sm text-muted-foreground">
+                          Availability: {mentor.availability || 'Flexible'}
+                        </p>
+                        <p className="text-sm text-muted-foreground">
+                          {mentor.bio || 'No mentor bio provided.'}
+                        </p>
+                        {mentor.profile !== myProfileId ? (
+                          <div className="space-y-2">
+                            <textarea
+                              className="min-h-[80px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                              placeholder="Add a short request message"
+                              value={requestMessages[mentor.id] || ''}
+                              onChange={(event) =>
+                                setRequestMessages((prev) => ({
+                                  ...prev,
+                                  [mentor.id]: event.target.value,
+                                }))
                               }
-                              disabled={isUpdatingRequest === request.id}
-                            >
-                              Approve
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() =>
-                                handleRequestStatus(request.id, 'declined')
-                              }
-                              disabled={isUpdatingRequest === request.id}
-                            >
-                              Decline
-                            </Button>
+                            />
+                            <PrimaryButton onClick={() => handleRequestMentor(mentor.id)}>
+                              Request mentorship
+                            </PrimaryButton>
                           </div>
-                        ) : null}
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
+                        ) : (
+                          <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold uppercase text-emerald-700">
+                            This is your mentor profile
+                          </div>
+                        )}
+                      </CardContent>
+                    </Card>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
 
-              <Card>
-                <CardHeader>
-                  <CardTitle className="text-lg">Your requests</CardTitle>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {outgoingRequests.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      No mentorship requests sent.
-                    </p>
-                  ) : (
-                    outgoingRequests.map((request) => (
-                      <div
-                        key={request.id}
-                        className="rounded-lg border border-gray-200 p-4"
-                      >
-                        <p className="font-medium text-gray-900">
-                          {formatName(request.mentor_detail.profile_detail)}
+            <SectionCard title="Your mentor profile">
+              <div className="space-y-3">
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Expertise
+                  </label>
+                  <Input
+                    value={mentorForm.expertise}
+                    onChange={(event) =>
+                      setMentorForm((prev) => ({
+                        ...prev,
+                        expertise: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">Bio</label>
+                  <textarea
+                    className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    value={mentorForm.bio}
+                    onChange={(event) =>
+                      setMentorForm((prev) => ({
+                        ...prev,
+                        bio: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <div className="space-y-2">
+                  <label className="text-sm font-medium text-foreground">
+                    Availability
+                  </label>
+                  <Input
+                    value={mentorForm.availability}
+                    onChange={(event) =>
+                      setMentorForm((prev) => ({
+                        ...prev,
+                        availability: event.target.value,
+                      }))
+                    }
+                  />
+                </div>
+                <label className="flex items-center gap-2 text-sm text-muted-foreground">
+                  <input
+                    type="checkbox"
+                    checked={mentorForm.is_active}
+                    onChange={(event) =>
+                      setMentorForm((prev) => ({
+                        ...prev,
+                        is_active: event.target.checked,
+                      }))
+                    }
+                  />
+                  Accept mentorship requests
+                </label>
+                <PrimaryButton
+                  className="w-full"
+                  onClick={handleMentorSave}
+                  disabled={isSaving}
+                >
+                  {isSaving ? 'Saving...' : 'Save mentor profile'}
+                </PrimaryButton>
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Incoming requests">
+              {incomingRequests.length === 0 ? (
+                <EmptyState
+                  title="No mentorship requests yet"
+                  description="When someone requests mentorship, it will appear here."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {incomingRequests.map((request) => (
+                    <div
+                      key={request.id}
+                      className="rounded-lg border border-border p-4"
+                    >
+                      <p className="font-medium text-foreground">
+                        {formatName(request.mentee_detail)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Status: {request.status}
+                      </p>
+                      {request.message ? (
+                        <p className="mt-2 text-sm text-muted-foreground">
+                          "{request.message}"
                         </p>
-                        <p className="text-xs text-gray-500">
-                          Status: {request.status}
-                        </p>
-                      </div>
-                    ))
-                  )}
-                </CardContent>
-              </Card>
-            </div>
-          </div>
+                      ) : null}
+                      {request.status === 'pending' ? (
+                        <div className="mt-3 flex flex-wrap gap-2">
+                          <PrimaryButton
+                            size="sm"
+                            onClick={() =>
+                              handleRequestStatus(request.id, 'approved')
+                            }
+                            disabled={isUpdatingRequest === request.id}
+                          >
+                            Approve
+                          </PrimaryButton>
+                          <SecondaryButton
+                            size="sm"
+                            onClick={() =>
+                              handleRequestStatus(request.id, 'declined')
+                            }
+                            disabled={isUpdatingRequest === request.id}
+                          >
+                            Decline
+                          </SecondaryButton>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard title="Your requests">
+              {outgoingRequests.length === 0 ? (
+                <EmptyState
+                  title="No mentorship requests sent"
+                  description="Find a mentor and request guidance."
+                />
+              ) : (
+                <div className="space-y-4">
+                  {outgoingRequests.map((request) => (
+                    <div
+                      key={request.id}
+                      className="rounded-lg border border-border p-4"
+                    >
+                      <p className="font-medium text-foreground">
+                        {formatName(request.mentor_detail.profile_detail)}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        Status: {request.status}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+          </>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

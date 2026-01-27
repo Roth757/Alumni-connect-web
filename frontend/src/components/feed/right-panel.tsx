@@ -1,7 +1,8 @@
 import Link from 'next/link';
 import { CalendarClock, UserPlus } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { EmptyState } from '@/components/ui/empty-state';
+import { SectionCard } from '@/components/ui/section-card';
 import { Event, Profile, formatName } from '@/lib/feed';
 
 type RightPanelProps = {
@@ -15,15 +16,13 @@ export function RightPanel({
 }: RightPanelProps) {
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Upcoming events</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <SectionCard title="Upcoming events">
+        <div className="space-y-4">
           {upcomingEvents.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              No events scheduled yet.
-            </p>
+            <EmptyState
+              title="No events scheduled yet"
+              description="Check back for reunions, mixers, and alumni updates."
+            />
           ) : (
             upcomingEvents.map((event) => (
               <div
@@ -44,22 +43,18 @@ export function RightPanel({
             ))
           )}
           <Link href="/events">
-            <Button variant="outline" className="w-full">
-              View all events
-            </Button>
+            <SecondaryButton className="w-full">View all events</SecondaryButton>
           </Link>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
 
-      <Card>
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base">Suggested connections</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
+      <SectionCard title="Suggested connections">
+        <div className="space-y-4">
           {suggestedConnections.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              Suggestions will appear once more alumni join.
-            </p>
+            <EmptyState
+              title="Suggestions coming soon"
+              description="We will highlight alumni to connect with."
+            />
           ) : (
             suggestedConnections.map((profile) => (
               <div
@@ -79,12 +74,10 @@ export function RightPanel({
             ))
           )}
           <Link href="/directory">
-            <Button className="w-full bg-primary-800 hover:bg-primary-900">
-              Browse directory
-            </Button>
+            <PrimaryButton className="w-full">Browse directory</PrimaryButton>
           </Link>
-        </CardContent>
-      </Card>
+        </div>
+      </SectionCard>
     </div>
   );
 }

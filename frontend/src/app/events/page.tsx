@@ -4,7 +4,13 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import api from '@/lib/api';
 
@@ -48,6 +54,8 @@ export default function EventsPage() {
   useEffect(() => {
     loadEvents();
   }, []);
+
+  const registeredEvents = events.filter((event) => event.is_registered);
 
   const updateEventState = (eventId: number, isRegistered: boolean) => {
     setEvents((prev) =>
@@ -118,105 +126,133 @@ export default function EventsPage() {
 
   return (
     <AppShell title="Events">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">Events</h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Register for alumni events, reunions, and networking sessions.
-            </p>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Your registrations">
+              <div className="space-y-3">
+                {registeredEvents.length === 0 ? (
+                  <EmptyState
+                    title="No registrations yet"
+                    description="Register for an event to see it here."
+                  />
+                ) : (
+                  registeredEvents.map((event) => (
+                    <div
+                      key={event.id}
+                      className="rounded-lg border border-border p-3"
+                    >
+                      <p className="text-sm font-medium text-foreground">
+                        {event.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {new Date(event.start_at).toLocaleString()}
+                      </p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard title="Event tips">
+              <ul className="space-y-2 text-sm text-muted-foreground">
+                <li>Add events to your calendar after registering.</li>
+                <li>Check location details before you arrive.</li>
+                <li>Invite a classmate to attend with you.</li>
+              </ul>
+            </SectionCard>
           </div>
-          <Link href="/news">
-            <Button variant="outline">Back to news</Button>
-          </Link>
-        </div>
+        }
+      >
+        <PageHeader
+          title="Events"
+          subtitle="Register for alumni events, reunions, and networking sessions."
+          actions={
+            <Link href="/news">
+              <SecondaryButton>Back to news</SecondaryButton>
+            </Link>
+          }
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load events">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading events...
-          </div>
+          <SkeletonLoader rows={4} />
+        ) : events.length === 0 ? (
+          <EmptyState
+            title="No events are scheduled at the moment"
+            description="Check back for upcoming reunions and alumni meetups."
+          />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {events.length === 0 ? (
-              <Card>
-                <CardContent className="p-6 text-sm text-gray-600">
-                  No events are scheduled at the moment.
+          <div className="space-y-4">
+            {events.map((event) => (
+              <Card key={event.id} className="flex h-full flex-col">
+                <CardHeader>
+                  <CardTitle className="text-lg text-primary-800">
+                    {event.title}
+                  </CardTitle>
+                  <p className="text-xs text-muted-foreground">
+                    {new Date(event.start_at).toLocaleString()}
+                    {event.end_at
+                      ? ` - ${new Date(event.end_at).toLocaleString()}`
+                      : ''}
+                  </p>
+                </CardHeader>
+                <CardContent className="flex h-full flex-col gap-4">
+                  <p className="text-sm text-muted-foreground">
+                    {event.description || 'No event description provided.'}
+                  </p>
+                  <div className="text-sm text-muted-foreground">
+                    <p>
+                      Location:{' '}
+                      <span className="font-medium text-foreground">
+                        {event.location || 'AUPP campus'}
+                      </span>
+                    </p>
+                    <p>
+                      Registered:{' '}
+                      <span className="font-medium text-foreground">
+                        {event.registration_count}
+                      </span>
+                    </p>
+                    {event.spots_remaining !== null ? (
+                      <p>
+                        Spots remaining:{' '}
+                        <span className="font-medium text-foreground">
+                          {event.spots_remaining}
+                        </span>
+                      </p>
+                    ) : null}
+                  </div>
+                  <div className="mt-auto">
+                    {event.is_registered ? (
+                      <SecondaryButton
+                        onClick={() => handleCancel(event.id)}
+                        disabled={isUpdating === event.id}
+                      >
+                        {isUpdating === event.id
+                          ? 'Updating...'
+                          : 'Cancel registration'}
+                      </SecondaryButton>
+                    ) : (
+                      <PrimaryButton
+                        onClick={() => handleRegister(event.id)}
+                        disabled={isUpdating === event.id}
+                      >
+                        {isUpdating === event.id ? 'Registering...' : 'Register'}
+                      </PrimaryButton>
+                    )}
+                  </div>
                 </CardContent>
               </Card>
-            ) : (
-              events.map((event) => (
-                <Card key={event.id} className="flex h-full flex-col">
-                  <CardHeader>
-                    <CardTitle className="text-lg text-primary-800">
-                      {event.title}
-                    </CardTitle>
-                    <p className="text-xs text-gray-500">
-                      {new Date(event.start_at).toLocaleString()}
-                      {event.end_at
-                        ? ` - ${new Date(event.end_at).toLocaleString()}`
-                        : ''}
-                    </p>
-                  </CardHeader>
-                  <CardContent className="flex h-full flex-col gap-4">
-                    <p className="text-sm text-gray-700">
-                      {event.description || 'No event description provided.'}
-                    </p>
-                    <div className="text-sm text-gray-600">
-                      <p>
-                        Location:{' '}
-                        <span className="font-medium text-gray-800">
-                          {event.location || 'AUPP campus'}
-                        </span>
-                      </p>
-                      <p>
-                        Registered:{' '}
-                        <span className="font-medium text-gray-800">
-                          {event.registration_count}
-                        </span>
-                      </p>
-                      {event.spots_remaining !== null ? (
-                        <p>
-                          Spots remaining:{' '}
-                          <span className="font-medium text-gray-800">
-                            {event.spots_remaining}
-                          </span>
-                        </p>
-                      ) : null}
-                    </div>
-                    <div className="mt-auto">
-                      {event.is_registered ? (
-                        <Button
-                          variant="outline"
-                          onClick={() => handleCancel(event.id)}
-                          disabled={isUpdating === event.id}
-                        >
-                          {isUpdating === event.id
-                            ? 'Updating...'
-                            : 'Cancel registration'}
-                        </Button>
-                      ) : (
-                        <Button
-                          className="bg-primary-800 hover:bg-primary-900"
-                          onClick={() => handleRegister(event.id)}
-                          disabled={isUpdating === event.id}
-                        >
-                          {isUpdating === event.id ? 'Registering...' : 'Register'}
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
-              ))
-            )}
+            ))}
           </div>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

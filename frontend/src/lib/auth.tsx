@@ -18,11 +18,10 @@ const readToken = () => {
 };
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
-  const [isAuthenticated, setIsAuthenticated] = useState(() =>
-    Boolean(readToken())
-  );
+  const [isAuthenticated, setIsAuthenticated] = useState(false);
 
   useEffect(() => {
+    setIsAuthenticated(Boolean(readToken()));
     const handleStorage = (event: StorageEvent) => {
       if (event.key === 'access_token') {
         setIsAuthenticated(Boolean(event.newValue));

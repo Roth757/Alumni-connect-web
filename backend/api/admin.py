@@ -21,15 +21,7 @@ from .models import (
     OfferFavorite,
     OfferRedemption,
     Partner,
-    Profile,
 )
-
-
-@admin.register(Profile)
-class ProfileAdmin(admin.ModelAdmin):
-    list_display = ("user", "role", "approval_status", "program", "graduation_year")
-    list_filter = ("role", "approval_status")
-    search_fields = ("user__username", "user__email", "program")
 
 
 admin.site.register(ConnectionRequest)

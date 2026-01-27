@@ -4,7 +4,6 @@ import {
   Briefcase,
   GraduationCap,
   HeartHandshake,
-  LayoutDashboard,
   MessagesSquare,
   Newspaper,
   Settings,
@@ -116,17 +115,13 @@ export function Sidebar({ isAdmin, viewer }: SidebarProps) {
             <Tag className="h-4 w-4 text-muted-foreground" />
             Discounts
           </Link>
-          <Link className={linkClasses} href="/dashboard">
-            <LayoutDashboard className="h-4 w-4 text-muted-foreground" />
-            Dashboard
-          </Link>
           <Link className={linkClasses} href="/settings">
             <Settings className="h-4 w-4 text-muted-foreground" />
             Settings
           </Link>
           {isAdmin ? (
             // TODO: Point this to the dedicated admin console route once available.
-            <Link className={linkClasses} href="/dashboard">
+            <Link className={linkClasses} href="/admin">
               <Shield className="h-4 w-4 text-muted-foreground" />
               Admin
             </Link>

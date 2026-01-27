@@ -4,7 +4,11 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { PageHeader } from '@/components/ui/page-header';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import {
   cancelEventRegistration,
   createNewsComment,
@@ -23,7 +27,6 @@ import {
   type Profile,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
-import { Sidebar } from '@/components/feed/sidebar';
 import { RightPanel } from '@/components/feed/right-panel';
 import { PostComposer } from '@/components/feed/post-composer';
 import type { UserRole } from '@/types';
@@ -137,12 +140,6 @@ export function FeedPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
   const [role, setRole] = useState<UserRole | null>(null);
-  const [viewer, setViewer] = useState<{
-    name: string;
-    roleLabel?: string;
-    currentOccupation?: string;
-    profilePictureUrl?: string;
-  } | null>(null);
   const [commentsByPost, setCommentsByPost] = useState<
     Record<number, NewsComment[]>
   >({});
@@ -196,18 +193,8 @@ export function FeedPage() {
         const nextRole =
           (profileResult.value.user?.role as UserRole | undefined) || null;
         setRole(nextRole);
-        const firstName = profileResult.value.user?.first_name || '';
-        const lastName = profileResult.value.user?.last_name || '';
-        const fullName = `${firstName} ${lastName}`.trim();
-        setViewer({
-          name: fullName || 'AUPP Alumni',
-          roleLabel: nextRole ? nextRole.toUpperCase() : undefined,
-          currentOccupation: profileResult.value.profile?.current_occupation,
-          profilePictureUrl: profileResult.value.profile?.profile_picture_url,
-        });
         await loadSuggestedConnections(profileId);
       } else {
-        setViewer(null);
         await loadSuggestedConnections(null);
       }
     } catch (error) {
@@ -390,78 +377,69 @@ export function FeedPage() {
 
   return (
     <AppShell title="Home">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-foreground">
-              Alumni home feed
-            </h2>
-            <p className="mt-2 text-sm text-muted-foreground">
-              See the latest news, events, and announcements from the alumni
-              community.
-            </p>
-          </div>
-          {isAdmin ? (
-            <div className="flex flex-wrap gap-2">
-              {/* TODO: Replace with dedicated admin create routes when available. */}
-              <Link href="/news">
-                <Button variant="outline">Create post</Button>
-              </Link>
-              <Link href="/events">
-                <Button className="bg-primary-800 hover:bg-primary-900">
-                  Create event
-                </Button>
-              </Link>
-            </div>
-          ) : null}
-        </div>
+      <DashboardLayout
+        rightSidebar={
+          <RightPanel
+            upcomingEvents={upcomingEvents}
+            suggestedConnections={suggestedConnections}
+          />
+        }
+      >
+        <PageHeader
+          title="Alumni home feed"
+          subtitle="See the latest news, events, and announcements from the alumni community."
+          actions={
+            isAdmin ? (
+              <>
+                <Link href="/news">
+                  <SecondaryButton>Create post</SecondaryButton>
+                </Link>
+                <Link href="/events">
+                  <PrimaryButton>Create event</PrimaryButton>
+                </Link>
+              </>
+            ) : null
+          }
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load feed">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {noticeMessage ? (
-          <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
-            {noticeMessage}
-          </div>
+          <AlertBanner variant="warning">{noticeMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-border bg-card p-6 text-sm text-muted-foreground">
-            Loading your home feed...
+          <div className="space-y-4">
+            <SkeletonLoader rows={3} />
+            <SkeletonLoader rows={5} />
           </div>
         ) : (
-          <div className="grid gap-6 lg:grid-cols-[260px_minmax(0,1fr)_300px] lg:h-[calc(100vh-240px)] lg:overflow-hidden">
-            <Sidebar isAdmin={isAdmin} viewer={viewer} />
-            <div className="space-y-6 lg:h-full lg:overflow-y-auto lg:pr-3">
-              <PostComposer />
-              <FeedList
-                items={feedItems}
-                commentsByPost={commentsByPost}
-                expandedPosts={expandedPosts}
-                commentDrafts={commentDrafts}
-                isTogglingLike={isTogglingLike}
-                isSubmittingComment={isSubmittingComment}
-                isUpdatingEvent={isUpdatingEvent}
-                onToggleComments={handleToggleComments}
-                onLikeToggle={handleLikeToggle}
-                onDraftChange={(postId, value) =>
-                  setCommentDrafts((prev) => ({ ...prev, [postId]: value }))
-                }
-                onSubmitComment={handleSubmitComment}
-                onRegister={handleRegister}
-                onCancelRegistration={handleCancelRegistration}
-              />
-            </div>
-            <RightPanel
-              upcomingEvents={upcomingEvents}
-              suggestedConnections={suggestedConnections}
+          <div className="space-y-6">
+            <PostComposer />
+            <FeedList
+              items={feedItems}
+              commentsByPost={commentsByPost}
+              expandedPosts={expandedPosts}
+              commentDrafts={commentDrafts}
+              isTogglingLike={isTogglingLike}
+              isSubmittingComment={isSubmittingComment}
+              isUpdatingEvent={isUpdatingEvent}
+              onToggleComments={handleToggleComments}
+              onLikeToggle={handleLikeToggle}
+              onDraftChange={(postId, value) =>
+                setCommentDrafts((prev) => ({ ...prev, [postId]: value }))
+              }
+              onSubmitComment={handleSubmitComment}
+              onRegister={handleRegister}
+              onCancelRegistration={handleCancelRegistration}
             />
           </div>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

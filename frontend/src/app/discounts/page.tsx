@@ -1,10 +1,15 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
-import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import api from '@/lib/api';
 
@@ -107,6 +112,9 @@ export default function DiscountsPage() {
     return map;
   }, [redemptions]);
 
+  const favoriteOffers = offers.filter((offer) => offer.is_favorite).slice(0, 3);
+  const redeemedOffers = offers.filter((offer) => offer.is_redeemed).slice(0, 3);
+
   const handleFavoriteToggle = async (offer: DiscountOffer) => {
     setIsUpdating(offer.id);
     setErrorMessage('');
@@ -173,64 +181,106 @@ export default function DiscountsPage() {
 
   return (
     <AppShell title="Discounts & partners">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-          <div>
-            <h2 className="text-xl font-semibold text-slate-900">
-              Discounts and partners
-            </h2>
-            <p className="mt-2 text-sm text-slate-600">
-              Unlock exclusive offers from alumni partners and local businesses.
-            </p>
+      <DashboardLayout
+        rightSidebar={
+          <div className="space-y-6">
+            <SectionCard title="Saved offers">
+              {favoriteOffers.length === 0 ? (
+                <EmptyState
+                  title="No saved offers"
+                  description="Favorite an offer to keep it handy."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {favoriteOffers.map((offer) => (
+                    <div
+                      key={offer.id}
+                      className="rounded-lg border border-border p-3"
+                    >
+                      <p className="text-sm font-medium text-foreground">
+                        {offer.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {offer.partner_detail?.name || 'Partner offer'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard title="Redeemed offers">
+              {redeemedOffers.length === 0 ? (
+                <EmptyState
+                  title="No redemptions yet"
+                  description="Redeem an offer to track it here."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {redeemedOffers.map((offer) => (
+                    <div
+                      key={offer.id}
+                      className="rounded-lg border border-border p-3"
+                    >
+                      <p className="text-sm font-medium text-foreground">
+                        {offer.title}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {offer.partner_detail?.name || 'Partner offer'}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
           </div>
-          <Link href="/dashboard">
-            <Button variant="outline">Back to dashboard</Button>
-          </Link>
-        </div>
+        }
+      >
+        <PageHeader
+          title="Discounts and partners"
+          subtitle="Unlock exclusive offers from alumni partners and local businesses."
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load offers">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading offers...
-          </div>
+          <SkeletonLoader rows={4} />
+        ) : offers.length === 0 ? (
+          <EmptyState
+            title="No discount offers are available right now"
+            description="Check back soon for new partner perks."
+          />
         ) : (
-          <div className="grid gap-4 lg:grid-cols-2">
-            {offers.length === 0 ? (
-              <Card>
-                <CardContent className="p-6 text-sm text-gray-600">
-                  No discount offers are available right now.
-                </CardContent>
-              </Card>
-            ) : (
-              offers.map((offer) => (
+          <SectionCard title="Available offers">
+            <div className="space-y-4">
+              {offers.map((offer) => (
                 <Card key={offer.id} className="flex h-full flex-col">
                   <CardHeader>
                     <CardTitle className="text-lg text-primary-800">
                       {offer.title}
                     </CardTitle>
-                    <p className="text-sm text-gray-600">
+                    <p className="text-sm text-muted-foreground">
                       {offer.partner_detail?.name || 'Partner offer'}
                     </p>
                   </CardHeader>
                   <CardContent className="flex h-full flex-col gap-4">
-                    <p className="text-sm text-gray-700">
+                    <p className="text-sm text-muted-foreground">
                       {offer.description || 'No offer description available.'}
                     </p>
                     {offer.terms ? (
-                      <p className="text-xs text-gray-500">Terms: {offer.terms}</p>
+                      <p className="text-xs text-muted-foreground">
+                        Terms: {offer.terms}
+                      </p>
                     ) : null}
-                    <div className="text-xs text-gray-500">
+                    <div className="text-xs text-muted-foreground">
                       {offer.valid_from
                         ? `Valid from ${new Date(
                             offer.valid_from
@@ -242,40 +292,33 @@ export default function DiscountsPage() {
                           ).toLocaleDateString()}`
                         : ''}
                     </div>
-                    {offer.code ? (
-                      <div className="rounded-md border border-primary-100 bg-primary-50 px-3 py-2 text-xs font-semibold text-primary-800">
-                        Code: {offer.code}
-                      </div>
-                    ) : null}
                     <div className="mt-auto flex flex-wrap gap-2">
-                      <Button
-                        variant="outline"
+                      <SecondaryButton
                         onClick={() => handleFavoriteToggle(offer)}
                         disabled={isUpdating === offer.id}
                       >
-                        {offer.is_favorite ? 'Unfavorite' : 'Favorite'}
-                      </Button>
-                      {offer.is_redeemed || redemptionMap[offer.id] ? (
+                        {offer.is_favorite ? 'Remove favorite' : 'Save offer'}
+                      </SecondaryButton>
+                      {offer.is_redeemed ? (
                         <div className="rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-semibold uppercase text-emerald-700">
                           Redeemed
                         </div>
                       ) : (
-                        <Button
-                          className="bg-primary-800 hover:bg-primary-900"
+                        <PrimaryButton
                           onClick={() => handleRedeem(offer)}
                           disabled={isUpdating === offer.id}
                         >
                           Redeem
-                        </Button>
+                        </PrimaryButton>
                       )}
                     </div>
                   </CardContent>
                 </Card>
-              ))
-            )}
-          </div>
+              ))}
+            </div>
+          </SectionCard>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }

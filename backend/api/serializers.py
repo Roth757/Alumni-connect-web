@@ -3,6 +3,8 @@ from django.db.models import Sum
 from django.utils import timezone
 from rest_framework import serializers
 
+from user.models import Profile
+
 from .models import (
     ConnectionRequest,
     Conversation,
@@ -24,7 +26,6 @@ from .models import (
     OfferFavorite,
     OfferRedemption,
     Partner,
-    Profile,
 )
 
 

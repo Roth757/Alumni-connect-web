@@ -3,7 +3,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { Button } from '@/components/ui/button';
+import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PrimaryButton } from '@/components/ui/action-button';
+import { AlertBanner } from '@/components/ui/alert-banner';
+import { EmptyState } from '@/components/ui/empty-state';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionCard } from '@/components/ui/section-card';
+import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
@@ -165,6 +171,13 @@ export default function MessagingPage() {
     return names.length ? names.join(', ') : 'Your conversation';
   };
 
+  const activeConversation = conversations.find(
+    (conversation) => conversation.id === activeConversationId
+  );
+  const activeContact = activeConversation?.participants_detail?.find(
+    (participant) => participant.id !== myProfileId
+  );
+
   const handleCreateConversation = async () => {
     if (!recipientId) {
       setErrorMessage('Select someone to start a conversation.');
@@ -221,32 +234,42 @@ export default function MessagingPage() {
 
   return (
     <AppShell title="Messaging hub">
-      <section className="container mx-auto px-4 pb-12">
-        <div className="mb-6">
-          <h2 className="text-xl font-semibold text-slate-900">
-            Conversation overview
-          </h2>
-          <p className="mt-2 text-sm text-slate-600">
-            Connect with alumni directly and keep your conversations organized.
-          </p>
-        </div>
+      <DashboardLayout
+        rightSidebar={
+          <SectionCard title="Contact summary">
+            {activeContact ? (
+              <div className="space-y-2 text-sm text-muted-foreground">
+                <p className="text-base font-semibold text-foreground">
+                  {formatName(activeContact)}
+                </p>
+                <p>{activeContact.current_occupation || 'AUPP alumni'}</p>
+              </div>
+            ) : (
+              <EmptyState
+                title="Select a conversation"
+                description="Choose a conversation to see profile details."
+              />
+            )}
+          </SectionCard>
+        }
+      >
+        <PageHeader
+          title="Conversation overview"
+          subtitle="Connect with alumni directly and keep your conversations organized."
+        />
 
         {errorMessage ? (
-          <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-700">
+          <AlertBanner variant="error" title="Unable to load messages">
             {errorMessage}
-          </div>
+          </AlertBanner>
         ) : null}
 
         {successMessage ? (
-          <div className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
-            {successMessage}
-          </div>
+          <AlertBanner variant="success">{successMessage}</AlertBanner>
         ) : null}
 
         {isLoading ? (
-          <div className="rounded-lg border border-gray-200 bg-white p-6 text-sm text-gray-600">
-            Loading conversations...
-          </div>
+          <SkeletonLoader rows={4} />
         ) : (
           <div className="grid gap-6 lg:grid-cols-[320px_1fr]">
             <Card className="h-fit">
@@ -255,11 +278,11 @@ export default function MessagingPage() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="space-y-2">
-                  <label className="text-xs font-medium uppercase text-gray-500">
+                  <label className="text-xs font-medium uppercase text-muted-foreground">
                     Start a new conversation
                   </label>
                   <select
-                    className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     value={recipientId}
                     onChange={(event) => setRecipientId(event.target.value)}
                   >
@@ -270,37 +293,38 @@ export default function MessagingPage() {
                       </option>
                     ))}
                   </select>
-                  <Button
-                    className="w-full bg-primary-800 hover:bg-primary-900"
+                  <PrimaryButton
+                    className="w-full"
                     onClick={handleCreateConversation}
-                    disabled={isCreating || !recipientId}
+                    disabled={isCreating}
                   >
                     {isCreating ? 'Creating...' : 'Start conversation'}
-                  </Button>
+                  </PrimaryButton>
                 </div>
 
                 <div className="space-y-2">
                   {conversations.length === 0 ? (
-                    <p className="text-sm text-gray-500">
-                      No conversations yet.
-                    </p>
+                    <EmptyState
+                      title="No conversations yet"
+                      description="Start a new conversation to reach an alum."
+                    />
                   ) : (
                     conversations.map((conversation) => (
                       <button
                         key={conversation.id}
-                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition ${
+                        type="button"
+                        className={`w-full rounded-lg border px-3 py-2 text-left text-sm transition-colors ${
                           activeConversationId === conversation.id
                             ? 'border-primary-200 bg-primary-50 text-primary-900'
-                            : 'border-gray-200 bg-white text-gray-700 hover:border-primary-200'
+                            : 'border-border hover:bg-accent'
                         }`}
                         onClick={() => setActiveConversationId(conversation.id)}
-                        type="button"
                       >
                         <p className="font-medium">
                           {conversationLabel(conversation)}
                         </p>
-                        <p className="mt-1 text-xs text-gray-500">
-                          Started{' '}
+                        <p className="text-xs text-muted-foreground">
+                          Updated{' '}
                           {new Date(conversation.created_at).toLocaleDateString()}
                         </p>
                       </button>
@@ -310,61 +334,58 @@ export default function MessagingPage() {
               </CardContent>
             </Card>
 
-            <Card className="flex min-h-[480px] flex-col">
+            <Card className="flex h-full flex-col">
               <CardHeader>
-                <CardTitle className="text-lg">
-                  {activeConversationId
-                    ? 'Conversation'
-                    : 'Select a conversation'}
-                </CardTitle>
+                <CardTitle className="text-lg">Messages</CardTitle>
               </CardHeader>
               <CardContent className="flex h-full flex-col gap-4">
-                <div className="flex-1 space-y-4 overflow-y-auto rounded-lg border border-gray-200 bg-white p-4">
-                  {activeConversationId ? (
-                    messages.length ? (
-                      messages.map((message) => (
-                        <div key={message.id} className="space-y-1">
-                          <p className="text-sm font-medium text-gray-900">
-                            {formatName(message.sender_detail)}
-                          </p>
-                          <p className="text-sm text-gray-700">{message.body}</p>
-                          <p className="text-xs text-gray-400">
-                            {new Date(message.created_at).toLocaleString()}
-                          </p>
-                        </div>
-                      ))
-                    ) : (
-                      <p className="text-sm text-gray-500">
-                        No messages yet. Send the first note.
-                      </p>
-                    )
+                <div className="flex-1 space-y-3 overflow-y-auto">
+                  {messages.length === 0 ? (
+                    <EmptyState
+                      title="No messages yet"
+                      description="Send a message to start the conversation."
+                    />
                   ) : (
-                    <p className="text-sm text-gray-500">
-                      Choose a conversation to see messages.
-                    </p>
+                    messages.map((message) => (
+                      <div
+                        key={message.id}
+                        className={`rounded-lg border p-3 text-sm ${
+                          message.sender === myProfileId
+                            ? 'border-primary-200 bg-primary-50'
+                            : 'border-border bg-card'
+                        }`}
+                      >
+                        <p className="font-medium text-foreground">
+                          {formatName(message.sender_detail)}
+                        </p>
+                        <p className="text-muted-foreground">{message.body}</p>
+                        <p className="text-xs text-muted-foreground">
+                          {new Date(message.created_at).toLocaleString()}
+                        </p>
+                      </div>
+                    ))
                   )}
                 </div>
-
-                <div className="flex flex-col gap-3 sm:flex-row">
+                <div className="space-y-2">
                   <Input
                     placeholder="Write a message..."
                     value={composer}
                     onChange={(event) => setComposer(event.target.value)}
-                    disabled={!activeConversationId}
                   />
-                  <Button
-                    className="bg-primary-800 hover:bg-primary-900"
-                    onClick={handleSendMessage}
-                    disabled={!activeConversationId || isSending}
-                  >
-                    {isSending ? 'Sending...' : 'Send'}
-                  </Button>
+                  <div className="flex justify-end">
+                    <PrimaryButton
+                      onClick={handleSendMessage}
+                      disabled={isSending || !composer.trim()}
+                    >
+                      {isSending ? 'Sending...' : 'Send message'}
+                    </PrimaryButton>
+                  </div>
                 </div>
               </CardContent>
             </Card>
           </div>
         )}
-      </section>
+      </DashboardLayout>
     </AppShell>
   );
 }
