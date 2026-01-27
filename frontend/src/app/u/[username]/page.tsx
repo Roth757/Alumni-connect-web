@@ -172,6 +172,19 @@ export default function ProfilePage() {
     return profileIdentity.id === viewerIdentity.id;
   }, [profileIdentity, viewerIdentity]);
 
+  const viewerInfo = useMemo(() => {
+    if (!viewerIdentity) {
+      return null;
+    }
+    const numericId = Number(viewerIdentity.id);
+    return {
+      id: Number.isNaN(numericId) ? undefined : numericId,
+      name: viewerIdentity.displayName,
+      username: viewerIdentity.username,
+      avatarUrl: viewerIdentity.avatarUrl,
+    };
+  }, [viewerIdentity]);
+
   useEffect(() => {
     if (!profileIdentity || !viewerIdentity) return;
     if (profileIdentity.id === viewerIdentity.id) {
@@ -565,6 +578,7 @@ export default function ProfilePage() {
                     key={post.id}
                     post={post}
                     viewerProfileId={viewerIdentity?.id ? Number(viewerIdentity.id) : undefined}
+                    viewer={viewerInfo}
                   />
                 ))}
               </div>

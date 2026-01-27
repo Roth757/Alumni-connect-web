@@ -67,6 +67,9 @@ urlpatterns = [
     path("connections/status/<int:profile_id>/", views.connection_status, name="connection_status"),
     path("posts/", views.create_post, name="post-create"),
     path("posts/<int:post_id>/", views.post_detail, name="post-detail"),
+    path("posts/<int:post_id>/like/", views.toggle_post_like, name="post-like"),
+    path("posts/<int:post_id>/comments/", views.post_comments, name="post-comments"),
+    path("comments/<int:comment_id>/", views.delete_post_comment, name="post-comment-delete"),
     path("articles/", views.create_article, name="article-create"),
     path("articles/<int:post_id>/", views.update_article, name="article-update"),
     path(

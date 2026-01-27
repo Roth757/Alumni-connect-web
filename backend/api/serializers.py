@@ -25,6 +25,7 @@ from .models import (
     NewsPost,
     Notification,
     Post,
+    PostComment,
     PostMedia,
     OfferFavorite,
     OfferRedemption,
@@ -281,16 +282,65 @@ class PostSerializer(serializers.ModelSerializer):
         return ProfileSerializer(obj.author, context=self.context).data
 
     def get_stats(self, obj):
-        # Placeholder counts until post reactions/comments are implemented.
-        return {"likeCount": 0, "commentCount": 0, "shareCount": 0}
+        like_count = getattr(obj, "like_count", None)
+        comment_count = getattr(obj, "comment_count", None)
+        if like_count is None:
+            like_count = obj.likes.count()
+        if comment_count is None:
+            comment_count = obj.comments.count()
+        return {
+            "likeCount": like_count,
+            "commentCount": comment_count,
+            "shareCount": 0,
+        }
 
     def get_viewer(self, obj):
         request = self.context.get("request")
         profile = getattr(request.user, "profile", None) if request else None
+        liked = False
+        if profile:
+            liked = obj.likes.filter(profile=profile).exists()
         return {
-            "liked": False,
+            "liked": liked,
             "canEdit": bool(profile and obj.author_id == profile.id),
         }
+
+
+class PostCommentSerializer(serializers.ModelSerializer):
+    postId = serializers.IntegerField(source="post_id", read_only=True)
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    author = serializers.SerializerMethodField()
+    canDelete = serializers.SerializerMethodField(method_name="get_can_delete")
+
+    class Meta:
+        model = PostComment
+        fields = ("id", "postId", "content", "createdAt", "author", "canDelete")
+
+    def get_author(self, obj):
+        profile = obj.profile
+        name = f"{profile.user.first_name} {profile.user.last_name}".strip()
+        if not name:
+            name = profile.user.get_username()
+        return {
+            "id": profile.id,
+            "name": name,
+            "avatarUrl": profile.profile_picture_url,
+        }
+
+    def get_can_delete(self, obj):
+        request = self.context.get("request")
+        profile = getattr(request.user, "profile", None) if request else None
+        return bool(profile and obj.profile_id == profile.id)
+
+
+class PostCommentInputSerializer(serializers.Serializer):
+    content = serializers.CharField(max_length=500)
+
+    def validate_content(self, value):
+        trimmed = value.strip()
+        if not trimmed:
+            raise serializers.ValidationError("Comment cannot be empty.")
+        return trimmed
 
 
 class PostMediaInputSerializer(serializers.Serializer):

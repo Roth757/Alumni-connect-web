@@ -22,6 +22,10 @@ from .models import (
     OfferFavorite,
     OfferRedemption,
     Partner,
+    Post,
+    PostComment,
+    PostLike,
+    PostMedia,
 )
 
 
@@ -31,6 +35,10 @@ admin.site.register(Message)
 admin.site.register(NewsPost)
 admin.site.register(NewsComment)
 admin.site.register(NewsLike)
+admin.site.register(Post)
+admin.site.register(PostMedia)
+admin.site.register(PostLike)
+admin.site.register(PostComment)
 admin.site.register(Event)
 admin.site.register(EventRegistration)
 admin.site.register(Notification)

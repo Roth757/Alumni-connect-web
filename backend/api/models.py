@@ -135,6 +135,40 @@ class Post(models.Model):
         ]
 
 
+class PostLike(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="likes")
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="post_likes"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["post", "profile"],
+                name="unique_post_like",
+            )
+        ]
+        indexes = [models.Index(fields=["post"], name="api_postlike_post_idx")]
+
+
+class PostComment(models.Model):
+    post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name="comments")
+    profile = models.ForeignKey(
+        Profile, on_delete=models.CASCADE, related_name="post_comments"
+    )
+    content = models.TextField()
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [
+            models.Index(
+                fields=["post", "created_at"],
+                name="postcomment_post_created_idx",
+            )
+        ]
+
+
 class PostMedia(models.Model):
     class MediaType(models.TextChoices):
         IMAGE = "image", "Image"

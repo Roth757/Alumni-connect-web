@@ -411,6 +411,7 @@ export function FeedPage() {
         }
       >
         <PageHeader
+          title='Feed'
           actions={
             isAdmin ? (
               <>

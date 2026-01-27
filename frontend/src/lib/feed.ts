@@ -55,6 +55,25 @@ export type PostViewer = {
   canEdit: boolean;
 };
 
+export type PostCommentAuthor = {
+  id: number;
+  name: string;
+  avatarUrl?: string | null;
+};
+
+export type PostComment = {
+  id: number | string;
+  postId: number;
+  content: string;
+  createdAt: string;
+  author: PostCommentAuthor;
+  canDelete: boolean;
+  isPending?: boolean;
+  reaction?: 'like' | 'love' | null;
+  replyCount?: number;
+  replies?: PostComment[];
+};
+
 export type SocialPost = {
   id: number;
   type: 'post' | 'article';
@@ -178,12 +197,30 @@ export const deletePost = async (postId: number) => {
   await api.delete(`/posts/${postId}/`);
 };
 
-export const togglePostLike = async (postId: number, shouldLike: boolean) => {
-  if (shouldLike) {
-    await api.post(`/posts/${postId}/like/`);
-    return;
-  }
-  await api.delete(`/posts/${postId}/like/`);
+export const togglePostLike = async (postId: number) => {
+  const response = await api.post(`/posts/${postId}/like/`);
+  return response.data as { likedByMe: boolean; likeCount: number };
+};
+
+export const fetchPostComments = async (postId: number, cursor?: string | number) => {
+  const response = await api.get(`/posts/${postId}/comments/`, {
+    params: cursor ? { cursor } : undefined,
+  });
+  return response.data as {
+    items: PostComment[];
+    nextCursor?: string | null;
+    commentCount: number;
+  };
+};
+
+export const createPostComment = async (postId: number, content: string) => {
+  const response = await api.post(`/posts/${postId}/comments/`, { content });
+  return response.data as { comment: PostComment; commentCount: number };
+};
+
+export const deletePostComment = async (commentId: number) => {
+  const response = await api.delete(`/comments/${commentId}/`);
+  return response.data as { ok: boolean; postId: number; commentCount: number };
 };
 
 export const createArticle = async (payload: {

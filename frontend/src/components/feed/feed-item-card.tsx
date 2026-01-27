@@ -1,4 +1,4 @@
-import { FeedItem, type Profile } from '@/lib/feed';
+import { FeedItem, formatName, type Profile } from '@/lib/feed';
 import { EventCard } from '@/components/feed/event-card';
 import { PostCard } from '@/components/feed/post-card';
 
@@ -28,5 +28,21 @@ export function FeedItemCard({
     );
   }
 
-  return <PostCard post={item.post} viewerProfileId={viewerProfile?.id ?? null} />;
+  const viewer =
+    viewerProfile?.id
+      ? {
+          id: viewerProfile.id,
+          name: formatName(viewerProfile),
+          username: viewerProfile.user.username,
+          avatarUrl: viewerProfile.profile_picture_url,
+        }
+      : null;
+
+  return (
+    <PostCard
+      post={item.post}
+      viewerProfileId={viewerProfile?.id ?? null}
+      viewer={viewer}
+    />
+  );
 }

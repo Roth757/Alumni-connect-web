@@ -1,6 +1,7 @@
 from django.contrib.auth import authenticate
 from django.core.files.storage import default_storage
 from pathlib import Path
+from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.contrib.auth.models import User
 from django.utils import timezone
@@ -12,10 +13,12 @@ from rest_framework import status
 
 from user.models import Profile
 from .permissions import IsApprovedProfile
-from .models import ConnectionRequest, Post, PostMedia
+from .models import ConnectionRequest, Post, PostComment, PostLike, PostMedia
 from .sanitizers import json_size, sanitize_plain_text, sanitize_rich_text, sanitize_url
 from .serializers import (
     ArticleDraftSerializer,
+    PostCommentInputSerializer,
+    PostCommentSerializer,
     PostCreateSerializer,
     PostSerializer,
     PostUpdateSerializer,
@@ -253,6 +256,15 @@ def _visibility_filter(profile):
     return base
 
 
+def _can_view_post(post, profile):
+    is_admin = is_admin_or_moderator(profile)
+    return post.status == Post.Status.PUBLISHED and (
+        post.visibility != Post.Visibility.PRIVATE
+        or post.author_id == profile.id
+        or is_admin
+    )
+
+
 def _is_connected(viewer_profile, target_profile):
     if not viewer_profile or not target_profile:
         return False
@@ -325,7 +337,7 @@ def create_post(request):
 
     post = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .get(id=post.id)
     )
     return Response(_serialize_post(post, request), status=status.HTTP_201_CREATED)
@@ -369,7 +381,7 @@ def create_article(request):
     )
     post = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .get(id=post.id)
     )
     return Response(_serialize_post(post, request), status=status.HTTP_201_CREATED)
@@ -414,7 +426,7 @@ def update_article(request, post_id):
 
     post = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .get(id=post.id)
     )
     return Response(_serialize_post(post, request))
@@ -462,7 +474,7 @@ def publish_article(request, post_id):
 
     post = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .get(id=post.id)
     )
     return Response(_serialize_post(post, request))
@@ -474,7 +486,7 @@ def feed(request):
     profile = _get_profile(request)
     queryset = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .filter(status=Post.Status.PUBLISHED)
         .filter(_visibility_filter(profile))
         .order_by("-created_at")
@@ -513,7 +525,7 @@ def article_drafts(request):
     profile = _get_profile(request)
     queryset = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .filter(author=profile, type=Post.Type.ARTICLE, status=Post.Status.DRAFT)
         .order_by("-updated_at")
     )
@@ -526,7 +538,7 @@ def post_detail(request, post_id):
     profile = _get_profile(request)
     post = (
         Post.objects.select_related("author__user")
-        .prefetch_related("media")
+        .prefetch_related("media", "likes", "comments")
         .filter(id=post_id)
         .first()
     )
@@ -591,6 +603,115 @@ def post_detail(request, post_id):
         post.visibility = serializer.validated_data["visibility"]
     post.save()
     return Response(_serialize_post(post, request))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def toggle_post_like(request, post_id):
+    profile = _get_profile(request)
+    post = Post.objects.filter(id=post_id).first()
+    if not post:
+        return Response({"detail": "Post not found."}, status=status.HTTP_404_NOT_FOUND)
+    if not _can_view_post(post, profile):
+        return Response({"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN)
+
+    try:
+        with transaction.atomic():
+            like, created = PostLike.objects.get_or_create(post=post, profile=profile)
+            if created:
+                liked_by_me = True
+            else:
+                like.delete()
+                liked_by_me = False
+    except IntegrityError:
+        existing = PostLike.objects.filter(post=post, profile=profile)
+        if existing.exists():
+            existing.delete()
+            liked_by_me = False
+        else:
+            PostLike.objects.create(post=post, profile=profile)
+            liked_by_me = True
+
+    like_count = PostLike.objects.filter(post=post).count()
+    return Response({"likedByMe": liked_by_me, "likeCount": like_count})
+
+
+@api_view(["GET", "POST"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def post_comments(request, post_id):
+    profile = _get_profile(request)
+    post = Post.objects.select_related("author").filter(id=post_id).first()
+    if not post:
+        return Response({"detail": "Post not found."}, status=status.HTTP_404_NOT_FOUND)
+    if not _can_view_post(post, profile):
+        return Response({"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN)
+
+    if request.method == "GET":
+        try:
+            cursor = int(request.query_params.get("cursor", 0))
+        except (TypeError, ValueError):
+            cursor = 0
+        cursor = max(cursor, 0)
+        page_size = 20
+        queryset = PostComment.objects.select_related("profile__user").filter(post=post)
+        queryset = queryset.order_by("-created_at", "-id")
+        comment_count = queryset.count()
+        items = list(queryset[cursor : cursor + page_size])
+        next_cursor = cursor + page_size if cursor + page_size < comment_count else None
+        serializer = PostCommentSerializer(
+            items, many=True, context={"request": request}
+        )
+        return Response(
+            {
+                "items": serializer.data,
+                "nextCursor": str(next_cursor) if next_cursor is not None else None,
+                "commentCount": comment_count,
+            }
+        )
+
+    serializer = PostCommentInputSerializer(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    content = sanitize_plain_text(serializer.validated_data["content"]) or ""
+    if not content:
+        return Response(
+            {"content": "Comment cannot be empty."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+    if len(content) > 500:
+        return Response(
+            {"content": "Comment must be 500 characters or less."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    comment = PostComment.objects.create(
+        post=post,
+        profile=profile,
+        content=content,
+    )
+    comment_count = PostComment.objects.filter(post=post).count()
+    comment = PostComment.objects.select_related("profile__user").get(id=comment.id)
+    serialized = PostCommentSerializer(comment, context={"request": request}).data
+    return Response(
+        {"comment": serialized, "commentCount": comment_count},
+        status=status.HTTP_201_CREATED,
+    )
+
+
+@api_view(["DELETE"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def delete_post_comment(request, comment_id):
+    profile = _get_profile(request)
+    comment = PostComment.objects.select_related("post").filter(id=comment_id).first()
+    if not comment:
+        return Response(
+            {"detail": "Comment not found."}, status=status.HTTP_404_NOT_FOUND
+        )
+    if comment.profile_id != profile.id:
+        return Response({"detail": "Not allowed."}, status=status.HTTP_403_FORBIDDEN)
+    post_id = comment.post_id
+    comment.delete()
+    comment_count = PostComment.objects.filter(post_id=post_id).count()
+    return Response({"ok": True, "postId": post_id, "commentCount": comment_count})
 
 
 @api_view(["POST"])
@@ -861,7 +982,9 @@ def profile_posts(request, profile_id):
         if profile.directory_visibility == Profile.DirectoryVisibility.PRIVATE:
             return Response({"detail": "Profile not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    queryset = Post.objects.select_related("author__user").prefetch_related("media")
+    queryset = Post.objects.select_related("author__user").prefetch_related(
+        "media", "likes", "comments"
+    )
     queryset = queryset.filter(author=profile)
 
     if is_self:
