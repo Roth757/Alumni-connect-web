@@ -410,22 +410,6 @@ export function FeedPage() {
           />
         }
       >
-        <PageHeader
-          title='Feed'
-          actions={
-            isAdmin ? (
-              <>
-                <Link href="/news">
-                  <SecondaryButton>Create post</SecondaryButton>
-                </Link>
-                <Link href="/events">
-                  <PrimaryButton>Create event</PrimaryButton>
-                </Link>
-              </>
-            ) : null
-          }
-        />
-
         {errorMessage ? (
           <AlertBanner variant="error" title="Unable to load feed">
             {errorMessage}
@@ -444,18 +428,40 @@ export function FeedPage() {
         ) : (
           <div className="space-y-6">
             <div className="mx-auto w-full max-w-[680px] space-y-6">
-              <PostComposer
-                onCreatePost={handleCreatePost}
-                avatarUrl={viewerProfile?.profile_picture_url}
-                displayName={viewerProfile ? formatName(viewerProfile) : null}
-              />
-              <FeedList
-                items={feedItems}
-                isUpdatingEvent={isUpdatingEvent}
-                onRegister={handleRegister}
-                onCancelRegistration={handleCancelRegistration}
-                viewerProfile={viewerProfile}
-              />
+              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                <PageHeader
+                  title="Feed"
+                  className="sm:flex-col sm:items-start sm:justify-start lg:flex-1"
+                />
+                <div className="w-full ">
+                  <PostComposer
+                    onCreatePost={handleCreatePost}
+                    avatarUrl={viewerProfile?.profile_picture_url}
+                    displayName={viewerProfile ? formatName(viewerProfile) : null}
+                    actions={
+                      isAdmin ? (
+                        <>
+                          <Link href="/news">
+                            <SecondaryButton>Create post</SecondaryButton>
+                          </Link>
+                          <Link href="/events">
+                            <PrimaryButton>Create event</PrimaryButton>
+                          </Link>
+                        </>
+                      ) : null
+                    }
+                  />
+                </div>
+              </div>
+              <div className="max-h-[calc(100vh-240px)] overflow-y-auto pr-2">
+                <FeedList
+                  items={feedItems}
+                  isUpdatingEvent={isUpdatingEvent}
+                  onRegister={handleRegister}
+                  onCancelRegistration={handleCancelRegistration}
+                  viewerProfile={viewerProfile}
+                />
+              </div>
             </div>
           </div>
         )}
