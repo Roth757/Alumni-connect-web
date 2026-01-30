@@ -1,0 +1,150 @@
+from rest_framework import serializers
+
+from users.serializers import ProfileSerializer
+
+from .models import Post, PostComment, PostMedia
+
+
+class PostMediaSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PostMedia
+        fields = ("id", "type", "url", "width", "height", "created_at")
+
+
+class PostSerializer(serializers.ModelSerializer):
+    author_detail = serializers.SerializerMethodField()
+    media = PostMediaSerializer(many=True, read_only=True)
+    stats = serializers.SerializerMethodField()
+    viewer = serializers.SerializerMethodField()
+
+    class Meta:
+        model = Post
+        fields = (
+            "id",
+            "author",
+            "author_detail",
+            "type",
+            "text",
+            "article_title",
+            "article_content",
+            "cover_image_url",
+            "visibility",
+            "status",
+            "media",
+            "stats",
+            "viewer",
+            "created_at",
+            "updated_at",
+        )
+        read_only_fields = ("author", "created_at", "updated_at")
+
+    def get_author_detail(self, obj):
+        return ProfileSerializer(obj.author, context=self.context).data
+
+    def get_stats(self, obj):
+        like_count = getattr(obj, "like_count", None)
+        comment_count = getattr(obj, "comment_count", None)
+        if like_count is None:
+            like_count = obj.likes.count()
+        if comment_count is None:
+            comment_count = obj.comments.count()
+        return {
+            "likeCount": like_count,
+            "commentCount": comment_count,
+            "shareCount": 0,
+        }
+
+    def get_viewer(self, obj):
+        request = self.context.get("request")
+        profile = getattr(request.user, "profile", None) if request else None
+        liked = False
+        if profile:
+            liked = obj.likes.filter(profile=profile).exists()
+        return {
+            "liked": liked,
+            "canEdit": bool(profile and obj.author_id == profile.id),
+        }
+
+
+class PostCommentSerializer(serializers.ModelSerializer):
+    postId = serializers.IntegerField(source="post_id", read_only=True)
+    createdAt = serializers.DateTimeField(source="created_at", read_only=True)
+    author = serializers.SerializerMethodField()
+    canDelete = serializers.SerializerMethodField(method_name="get_can_delete")
+
+    class Meta:
+        model = PostComment
+        fields = ("id", "postId", "content", "createdAt", "author", "canDelete")
+
+    def get_author(self, obj):
+        profile = obj.profile
+        name = f"{profile.user.first_name} {profile.user.last_name}".strip()
+        if not name:
+            name = profile.user.get_username()
+        return {
+            "id": profile.id,
+            "name": name,
+            "avatarUrl": profile.profile_picture_url,
+        }
+
+    def get_can_delete(self, obj):
+        request = self.context.get("request")
+        profile = getattr(request.user, "profile", None) if request else None
+        return bool(profile and obj.profile_id == profile.id)
+
+
+class PostCommentInputSerializer(serializers.Serializer):
+    content = serializers.CharField(max_length=500)
+
+    def validate_content(self, value):
+        trimmed = value.strip()
+        if not trimmed:
+            raise serializers.ValidationError("Comment cannot be empty.")
+        return trimmed
+
+
+class PostMediaInputSerializer(serializers.Serializer):
+    type = serializers.ChoiceField(choices=PostMedia.MediaType.choices)
+    url = serializers.URLField()
+    width = serializers.IntegerField(required=False, allow_null=True)
+    height = serializers.IntegerField(required=False, allow_null=True)
+
+
+class PostCreateSerializer(serializers.Serializer):
+    text = serializers.CharField(required=False, allow_blank=True, max_length=3000)
+    visibility = serializers.ChoiceField(
+        choices=Post.Visibility.choices, default=Post.Visibility.ALUMNI
+    )
+    media = PostMediaInputSerializer(many=True, required=False)
+
+    def validate(self, attrs):
+        text = (attrs.get("text") or "").strip()
+        media = attrs.get("media", [])
+        if not text and not media:
+            raise serializers.ValidationError(
+                {"text": "Add text or at least one media item."}
+            )
+        return attrs
+
+
+class PostUpdateSerializer(serializers.Serializer):
+    text = serializers.CharField(required=False, allow_blank=True, max_length=3000)
+    visibility = serializers.ChoiceField(
+        choices=Post.Visibility.choices, required=False
+    )
+    article_title = serializers.CharField(
+        required=False, allow_blank=True, max_length=150
+    )
+    article_content = serializers.JSONField(required=False, allow_null=True)
+    cover_image_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+
+
+class ArticleDraftSerializer(serializers.Serializer):
+    article_title = serializers.CharField(
+        required=False, allow_blank=True, max_length=150
+    )
+    article_content = serializers.JSONField(required=False, allow_null=True)
+    cover_image_url = serializers.URLField(required=False, allow_blank=True, allow_null=True)
+    visibility = serializers.ChoiceField(
+        choices=Post.Visibility.choices, default=Post.Visibility.ALUMNI
+    )

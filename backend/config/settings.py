@@ -21,7 +21,16 @@ INSTALLED_APPS = [
     "rest_framework",
     "rest_framework.authtoken",
     "corsheaders",
-    "user",
+    "users.apps.UsersConfig",
+    "connections",
+    "messaging",
+    "news",
+    "posts",
+    "events",
+    "jobs",
+    "mentorship",
+    "csr",
+    "partners",
     "api",
 ]
 

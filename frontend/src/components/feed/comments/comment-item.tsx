@@ -25,22 +25,16 @@ type CommentItemProps = {
   comment: PostComment;
   onDelete?: (comment: PostComment) => void;
   isDeleting?: boolean;
-  mockReplies?: PostComment[];
-  mockReplyCount?: number;
-  forceReaction?: 'like' | 'love' | null;
 };
 
 function CommentItemComponent({
   comment,
   onDelete,
   isDeleting,
-  mockReplies,
-  mockReplyCount,
-  forceReaction,
 }: CommentItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const timeAgo = useMemo(() => formatRelativeTime(comment.createdAt), [comment.createdAt]);
-  const reaction = forceReaction ?? comment.reaction;
+  const reaction = comment.reaction;
   const reactionBadge = reaction === 'love' ? '❤️' : reaction === 'like' ? '👍' : null;
 
   return (
@@ -87,8 +81,7 @@ function CommentItemComponent({
           </div>
           <ThreadedReplies
             replies={comment.replies}
-            replyCount={comment.replyCount ?? mockReplyCount}
-            mockReplies={mockReplies}
+            replyCount={comment.replyCount}
           />
         </div>
         {comment.canDelete && onDelete ? (

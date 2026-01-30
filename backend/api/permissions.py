@@ -1,6 +1,6 @@
 from rest_framework.permissions import BasePermission
 
-from user.models import Profile
+from users.models import Profile
 
 
 class IsApprovedProfile(BasePermission):
