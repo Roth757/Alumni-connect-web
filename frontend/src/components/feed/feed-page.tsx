@@ -437,6 +437,7 @@ export function FeedPage() {
                   <PostComposer
                     onCreatePost={handleCreatePost}
                     avatarUrl={viewerProfile?.profile_picture_url}
+                    avatarVersion={viewerProfile?.avatar_version ?? null}
                     displayName={viewerProfile ? formatName(viewerProfile) : null}
                     actions={
                       isAdmin ? (

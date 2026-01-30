@@ -17,6 +17,7 @@ from posts.serializers import PostSerializer
 from .serializers import ProfileSerializer
 
 from .models import Profile
+from .media import ImageValidationError, build_media_url, save_profile_image
 
 
 def is_admin_or_moderator(profile):
@@ -37,7 +38,9 @@ def serialize_profile(profile):
         "contact_phone": profile.contact_phone,
         "bio": profile.bio,
         "profile_picture_url": profile.profile_picture_url,
+        "avatar_version": profile.avatar_version,
         "cover_photo_url": profile.cover_photo_url,
+        "cover_version": profile.cover_version,
         "directory_visibility": profile.directory_visibility,
         "share_email": profile.share_email,
         "share_phone": profile.share_phone,
@@ -47,6 +50,23 @@ def serialize_profile(profile):
         "notify_in_app": profile.notify_in_app,
         "terms_accepted_at": profile.terms_accepted_at,
         "privacy_policy_accepted_at": profile.privacy_policy_accepted_at,
+    }
+
+
+def build_profile_response(user, profile):
+    return {
+        "user": {
+            "id": user.id,
+            "username": user.get_username(),
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+        },
+        "profile": serialize_profile(profile),
+        "avatarUrl": profile.profile_picture_url if profile else "",
+        "avatarVersion": profile.avatar_version if profile else None,
+        "coverUrl": profile.cover_photo_url if profile else "",
+        "coverVersion": profile.cover_version if profile else None,
     }
 
 
@@ -249,6 +269,10 @@ def _serialize_post(post, request):
     return PostSerializer(post, context={"request": request}).data
 
 
+def _get_upload(request, field_name):
+    return request.FILES.get(field_name) or request.FILES.get("file")
+
+
 def _is_connected(viewer_profile, target_profile):
     if not viewer_profile or not target_profile:
         return False
@@ -316,7 +340,10 @@ def profile_me(request):
                     {"detail": "Invalid profile picture URL."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            profile.profile_picture_url = next_url or ""
+            next_url = next_url or ""
+            if profile.profile_picture_url != next_url:
+                profile.avatar_version = (profile.avatar_version or 0) + 1
+            profile.profile_picture_url = next_url
 
         if "cover_photo_url" in request.data:
             next_url = sanitize_url(request.data.get("cover_photo_url"))
@@ -325,7 +352,10 @@ def profile_me(request):
                     {"detail": "Invalid cover photo URL."},
                     status=status.HTTP_400_BAD_REQUEST,
                 )
-            profile.cover_photo_url = next_url or ""
+            next_url = next_url or ""
+            if profile.cover_photo_url != next_url:
+                profile.cover_version = (profile.cover_version or 0) + 1
+            profile.cover_photo_url = next_url
 
         if "directory_visibility" in request.data:
             visibility = request.data.get("directory_visibility")
@@ -381,18 +411,69 @@ def profile_me(request):
         user.save()
         profile.save()
 
-    return Response(
-        {
-            "user": {
-                "id": user.id,
-                "username": user.get_username(),
-                "email": user.email,
-                "first_name": user.first_name,
-                "last_name": user.last_name,
-            },
-            "profile": serialize_profile(profile),
-        }
-    )
+    return Response(build_profile_response(user, profile))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def upload_profile_avatar(request):
+    profile = _get_profile(request)
+    if not profile:
+        return Response(
+            {"detail": "Profile not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    upload = _get_upload(request, "avatar")
+    if not upload:
+        return Response(
+            {"detail": "File is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        path = save_profile_image(upload, profile.id, "avatar", (256, 256))
+    except ImageValidationError as exc:
+        return Response(
+            {"detail": str(exc)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    profile.profile_picture_url = build_media_url(request, path)
+    profile.avatar_version = (profile.avatar_version or 0) + 1
+    profile.save(update_fields=["profile_picture_url", "avatar_version"])
+    return Response(build_profile_response(request.user, profile))
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated, IsApprovedProfile])
+def upload_profile_cover(request):
+    profile = _get_profile(request)
+    if not profile:
+        return Response(
+            {"detail": "Profile not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
+    upload = _get_upload(request, "cover")
+    if not upload:
+        return Response(
+            {"detail": "File is required."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    try:
+        path = save_profile_image(upload, profile.id, "cover", (1500, 500))
+    except ImageValidationError as exc:
+        return Response(
+            {"detail": str(exc)},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    profile.cover_photo_url = build_media_url(request, path)
+    profile.cover_version = (profile.cover_version or 0) + 1
+    profile.save(update_fields=["cover_photo_url", "cover_version"])
+    return Response(build_profile_response(request.user, profile))
 
 
 @api_view(["GET"])

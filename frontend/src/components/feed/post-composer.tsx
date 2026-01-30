@@ -17,6 +17,7 @@ import { getAvatarSrc } from '@/lib/identity';
 
 type PostComposerProps = {
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
   displayName?: string | null;
   actions?: ReactNode;
   onCreatePost: (payload: {
@@ -34,6 +35,7 @@ type PostComposerProps = {
 export function PostComposer({
   onCreatePost,
   avatarUrl,
+  avatarVersion,
   displayName,
   actions,
 }: PostComposerProps) {
@@ -216,7 +218,7 @@ export function PostComposer({
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
               <Image
-                src={getAvatarSrc(avatarUrl)}
+                src={getAvatarSrc(avatarUrl, avatarVersion)}
                 alt="Profile"
                 width={48}
                 height={48}
@@ -265,7 +267,7 @@ export function PostComposer({
                 <div className="flex items-center gap-3">
                   <div className="h-12 w-12 overflow-hidden rounded-full bg-muted">
                     <Image
-                      src={getAvatarSrc(avatarUrl)}
+                      src={getAvatarSrc(avatarUrl, avatarVersion)}
                       alt="Profile"
                       width={48}
                       height={48}

@@ -15,6 +15,8 @@ urlpatterns = [
     path("auth/logout/", views.logout, name="logout"),
     path("auth/me/", views.me, name="me"),
     path("profile/me/", views.profile_me, name="profile_me"),
+    path("profile/me/avatar/", views.upload_profile_avatar, name="profile_avatar"),
+    path("profile/me/cover/", views.upload_profile_cover, name="profile_cover"),
     path(
         "profiles/username/<str:username>/",
         views.profile_by_username,

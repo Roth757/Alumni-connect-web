@@ -30,9 +30,11 @@ class ProfileSerializer(serializers.ModelSerializer):
             "contact_phone",
             "bio",
             "profile_picture_url",
+            "avatar_version",
             "cover_photo_url",
+            "cover_version",
         )
-        read_only_fields = ("role", "approval_status")
+        read_only_fields = ("role", "approval_status", "avatar_version", "cover_version")
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -71,4 +73,4 @@ class ProfileAdminSerializer(ProfileSerializer):
             "terms_accepted_at",
             "privacy_policy_accepted_at",
         )
-        read_only_fields = ()
+        read_only_fields = ("avatar_version", "cover_version")

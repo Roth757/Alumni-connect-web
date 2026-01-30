@@ -25,7 +25,12 @@ import {
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ProfileLink } from '@/components/profile/profile-link';
-import { getAvatarSrc, getCurrentUserIdentity, type UserIdentity } from '@/lib/identity';
+import {
+  getAvatarSrc,
+  getCurrentUserIdentity,
+  subscribeIdentityUpdates,
+  type UserIdentity,
+} from '@/lib/identity';
 import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -78,7 +83,9 @@ export function TopNav({
             username: null,
             displayName: 'User',
             avatarUrl: null,
+            avatarVersion: null,
             coverUrl: null,
+            coverVersion: null,
             bio: null,
           });
         }
@@ -89,6 +96,12 @@ export function TopNav({
     return () => {
       isActive = false;
     };
+  }, []);
+
+  useEffect(() => {
+    return subscribeIdentityUpdates((nextIdentity) => {
+      setViewer(nextIdentity);
+    });
   }, []);
 
   useEffect(() => {
@@ -257,7 +270,7 @@ export function TopNav({
             >
               <span className="relative h-7 w-7 overflow-hidden rounded-full bg-muted">
                 <Image
-                  src={getAvatarSrc(viewer?.avatarUrl)}
+                  src={getAvatarSrc(viewer?.avatarUrl, viewer?.avatarVersion)}
                   alt={viewer?.displayName || 'Profile'}
                   fill
                   className="object-cover"

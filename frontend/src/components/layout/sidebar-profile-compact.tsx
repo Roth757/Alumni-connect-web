@@ -11,6 +11,7 @@ type SidebarProfileCompactProps = {
     username?: string;
     subtitle?: string;
     profilePictureUrl?: string;
+    profilePictureVersion?: number | string | null;
   } | null;
   className?: string;
 };
@@ -30,7 +31,7 @@ export function SidebarProfileCompact({
     >
       <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
         <Image
-          src={getAvatarSrc(viewer?.profilePictureUrl)}
+          src={getAvatarSrc(viewer?.profilePictureUrl, viewer?.profilePictureVersion)}
           alt={viewer?.name || 'Profile'}
           fill
           sizes="40px"

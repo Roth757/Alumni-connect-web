@@ -61,11 +61,15 @@ class PostApiTests(APITestCase):
         self.client.force_authenticate(user=viewer)
         response = self.client.get("/api/v1/feed/")
         self.assertEqual(response.status_code, 200)
-        ids = {item["id"] for item in response.data.get("results", [])}
+        results = response.data.get("results", [])
+        ids = {item["id"] for item in results}
         self.assertIn(public_post.id, ids)
         self.assertIn(alumni_post.id, ids)
         self.assertNotIn(private_post.id, ids)
         self.assertIn(viewer_private.id, ids)
+        if results:
+            author_detail = results[0].get("author_detail", {})
+            self.assertIn("avatar_version", author_detail)
 
     def test_publish_flow(self):
         author = create_user("writer", "writer@example.com")

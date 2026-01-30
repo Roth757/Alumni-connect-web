@@ -41,7 +41,7 @@ function CommentItemComponent({
     <div className="group flex items-start gap-3">
       <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border border-border bg-background">
         <Image
-          src={getAvatarSrc(comment.author.avatarUrl)}
+          src={getAvatarSrc(comment.author.avatarUrl, comment.author.avatarVersion)}
           alt={comment.author.name}
           width={36}
           height={36}

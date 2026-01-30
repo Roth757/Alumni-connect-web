@@ -85,6 +85,7 @@ class PostCommentSerializer(serializers.ModelSerializer):
             "id": profile.id,
             "name": name,
             "avatarUrl": profile.profile_picture_url,
+            "avatarVersion": profile.avatar_version,
         }
 
     def get_can_delete(self, obj):

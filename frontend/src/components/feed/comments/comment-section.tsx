@@ -20,6 +20,7 @@ type ViewerInfo = {
   id?: number;
   name?: string;
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
   username?: string | null;
 };
 
@@ -113,6 +114,7 @@ export function CommentSection({
         id: viewer?.id ?? 0,
         name: viewer?.name || 'You',
         avatarUrl: viewer?.avatarUrl || null,
+        avatarVersion: viewer?.avatarVersion ?? null,
       },
       canDelete: true,
       isPending: true,

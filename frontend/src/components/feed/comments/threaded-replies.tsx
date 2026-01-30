@@ -50,7 +50,7 @@ export function ThreadedReplies({ replies, replyCount }: ThreadedRepliesProps) {
             <div key={reply.id} className="flex items-start gap-3">
               <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full border border-border bg-background">
                 <Image
-                  src={getAvatarSrc(reply.author.avatarUrl)}
+                  src={getAvatarSrc(reply.author.avatarUrl, reply.author.avatarVersion)}
                   alt={reply.author.name}
                   width={28}
                   height={28}

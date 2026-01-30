@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { navItems } from '@/components/layout/nav-items';
 import { fetchProfileMe } from '@/lib/feed';
 import { SidebarProfileCompact } from '@/components/layout/sidebar-profile-compact';
-import { getCurrentUserIdentity, type UserIdentity } from '@/lib/identity';
+import { getCurrentUserIdentity, subscribeIdentityUpdates, type UserIdentity } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -54,7 +54,9 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
             username: null,
             displayName: 'User',
             avatarUrl: null,
+            avatarVersion: null,
             coverUrl: null,
+            coverVersion: null,
             bio: null,
           });
         }
@@ -66,6 +68,15 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
     return () => {
       isActive = false;
     };
+  }, [viewerProp]);
+
+  useEffect(() => {
+    if (viewerProp) {
+      return () => {};
+    }
+    return subscribeIdentityUpdates((nextIdentity) => {
+      setViewer(nextIdentity);
+    });
   }, [viewerProp]);
 
   const isAdmin = isAdminRole(role);
@@ -123,6 +134,7 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
                 viewer?.bio ||
                 (viewer?.username ? `@${viewer.username}` : undefined),
               profilePictureUrl: viewer?.avatarUrl || undefined,
+              profilePictureVersion: viewer?.avatarVersion ?? null,
             }}
           />
         </CardContent>

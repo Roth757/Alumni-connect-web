@@ -11,6 +11,7 @@ type CommentComposerProps = {
     id?: number;
     name?: string;
     avatarUrl?: string | null;
+    avatarVersion?: number | string | null;
   } | null;
   draft: string;
   placeholder: string;
@@ -55,7 +56,7 @@ export function CommentComposer({
     <div className="flex items-start gap-3">
       <div className="relative h-9 w-9 overflow-hidden rounded-full border border-border bg-background">
         <Image
-          src={getAvatarSrc(viewer.avatarUrl)}
+          src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
           alt={viewer.name || 'User'}
           width={36}
           height={36}
