@@ -18,7 +18,7 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   return (
     <section className={cn('w-full px-4 pb-12 md:px-6 xl:px-8', className)}>
-      <div className="grid gap-6 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)_320px] xl:grid-cols-[280px_minmax(0,1fr)_360px]">
+      <div className="grid gap-2 md:grid-cols-[260px_minmax(0,1fr)] lg:grid-cols-[260px_minmax(0,1fr)_320px] xl:grid-cols-[280px_minmax(0,1fr)_360px]">
         <div className="hidden md:block">
           {leftSidebar || <LeftSidebar />}
         </div>
