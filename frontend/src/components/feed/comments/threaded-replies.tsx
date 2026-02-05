@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import Image from 'next/image';
 import { ChevronDown } from 'lucide-react';
 import { getAvatarSrc } from '@/lib/identity';
@@ -9,14 +9,9 @@ import { type PostComment } from '@/lib/feed';
 type ThreadedRepliesProps = {
   replies?: PostComment[];
   replyCount?: number;
-  mockReplies?: PostComment[];
 };
 
-export function ThreadedReplies({
-  replies,
-  replyCount,
-  mockReplies,
-}: ThreadedRepliesProps) {
+export function ThreadedReplies({ replies, replyCount }: ThreadedRepliesProps) {
   const [expanded, setExpanded] = useState(false);
   const [items, setItems] = useState<PostComment[]>(replies ?? []);
 
@@ -24,24 +19,16 @@ export function ThreadedReplies({
     setItems(replies ?? []);
   }, [replies]);
 
-  const fallbackReplies = useMemo(() => mockReplies ?? [], [mockReplies]);
-  const totalCount =
-    replyCount ?? (items.length > 0 ? items.length : fallbackReplies.length);
+  const totalCount = replyCount ?? items.length;
   const hasReplies = totalCount > 0;
 
   if (!hasReplies) {
     return null;
   }
 
-  const firstAuthor =
-    items[0]?.author.name ||
-    fallbackReplies[0]?.author.name ||
-    'Someone';
+  const firstAuthor = items[0]?.author.name || 'Someone';
 
   const handleToggle = () => {
-    if (!expanded && items.length === 0 && fallbackReplies.length > 0) {
-      setItems(fallbackReplies);
-    }
     setExpanded((prev) => !prev);
   };
 
@@ -63,7 +50,7 @@ export function ThreadedReplies({
             <div key={reply.id} className="flex items-start gap-3">
               <div className="relative h-7 w-7 shrink-0 overflow-hidden rounded-full border border-border bg-background">
                 <Image
-                  src={getAvatarSrc(reply.author.avatarUrl)}
+                  src={getAvatarSrc(reply.author.avatarUrl, reply.author.avatarVersion)}
                   alt={reply.author.name}
                   width={28}
                   height={28}

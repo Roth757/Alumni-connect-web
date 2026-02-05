@@ -25,29 +25,23 @@ type CommentItemProps = {
   comment: PostComment;
   onDelete?: (comment: PostComment) => void;
   isDeleting?: boolean;
-  mockReplies?: PostComment[];
-  mockReplyCount?: number;
-  forceReaction?: 'like' | 'love' | null;
 };
 
 function CommentItemComponent({
   comment,
   onDelete,
   isDeleting,
-  mockReplies,
-  mockReplyCount,
-  forceReaction,
 }: CommentItemProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const timeAgo = useMemo(() => formatRelativeTime(comment.createdAt), [comment.createdAt]);
-  const reaction = forceReaction ?? comment.reaction;
+  const reaction = comment.reaction;
   const reactionBadge = reaction === 'love' ? '❤️' : reaction === 'like' ? '👍' : null;
 
   return (
     <div className="group flex items-start gap-3">
       <div className="relative h-9 w-9 shrink-0 overflow-hidden rounded-full border border-border bg-background">
         <Image
-          src={getAvatarSrc(comment.author.avatarUrl)}
+          src={getAvatarSrc(comment.author.avatarUrl, comment.author.avatarVersion)}
           alt={comment.author.name}
           width={36}
           height={36}
@@ -87,8 +81,7 @@ function CommentItemComponent({
           </div>
           <ThreadedReplies
             replies={comment.replies}
-            replyCount={comment.replyCount ?? mockReplyCount}
-            mockReplies={mockReplies}
+            replyCount={comment.replyCount}
           />
         </div>
         {comment.canDelete && onDelete ? (

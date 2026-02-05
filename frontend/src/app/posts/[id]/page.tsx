@@ -92,6 +92,7 @@ export default function PostDetailPage() {
             current_occupation: profileResult.profile.current_occupation || undefined,
             profile_picture_url:
               profileResult.profile.profile_picture_url || undefined,
+            avatar_version: profileResult.profile.avatar_version ?? null,
           });
         }
         setEditText(postResult.text || '');
@@ -220,7 +221,10 @@ export default function PostDetailPage() {
                 title={formatName(post.author_detail)}
               >
                 <Image
-                  src={getAvatarSrc(post.author_detail.profile_picture_url)}
+                  src={getAvatarSrc(
+                    post.author_detail.profile_picture_url,
+                    post.author_detail.avatar_version
+                  )}
                   alt={formatName(post.author_detail)}
                   width={48}
                   height={48}

@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import {
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react';
 import Image from 'next/image';
 import { Image as ImageIcon, X } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
@@ -10,7 +17,9 @@ import { getAvatarSrc } from '@/lib/identity';
 
 type PostComposerProps = {
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
   displayName?: string | null;
+  actions?: ReactNode;
   onCreatePost: (payload: {
     text?: string;
     visibility?: 'public' | 'alumni' | 'private';
@@ -26,7 +35,9 @@ type PostComposerProps = {
 export function PostComposer({
   onCreatePost,
   avatarUrl,
+  avatarVersion,
   displayName,
+  actions,
 }: PostComposerProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [text, setText] = useState('');
@@ -204,10 +215,10 @@ export function PostComposer({
     <>
       <Card>
         <CardContent className="space-y-4 p-4">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
             <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
               <Image
-                src={getAvatarSrc(avatarUrl)}
+                src={getAvatarSrc(avatarUrl, avatarVersion)}
                 alt="Profile"
                 width={48}
                 height={48}
@@ -216,11 +227,16 @@ export function PostComposer({
             </div>
             <button
               type="button"
-              className="flex-1 rounded-full border border-border px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-slate-400"
+              className="w-full rounded-full border border-border px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-slate-400 sm:flex-1"
               onClick={handleOpen}
             >
               Start a post
             </button>
+            {actions ? (
+              <div className="flex items-center gap-2 sm:shrink-0">
+                {actions}
+              </div>
+            ) : null}
           </div>
         </CardContent>
       </Card>
@@ -251,7 +267,7 @@ export function PostComposer({
                 <div className="flex items-center gap-3">
                   <div className="h-12 w-12 overflow-hidden rounded-full bg-muted">
                     <Image
-                      src={getAvatarSrc(avatarUrl)}
+                      src={getAvatarSrc(avatarUrl, avatarVersion)}
                       alt="Profile"
                       width={48}
                       height={48}

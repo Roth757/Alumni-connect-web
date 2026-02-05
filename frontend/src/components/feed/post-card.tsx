@@ -38,6 +38,7 @@ type PostCardProps = {
     name?: string;
     username?: string | null;
     avatarUrl?: string | null;
+    avatarVersion?: number | string | null;
   } | null;
 };
 
@@ -61,6 +62,7 @@ export function PostCard({ post, viewerProfileId, viewer }: PostCardProps) {
           authorName={authorName}
           authorUsername={post.author_detail.user.username}
           avatarUrl={post.author_detail.profile_picture_url}
+          avatarVersion={post.author_detail.avatar_version}
           createdAt={post.created_at}
           visibility={post.visibility}
           canEdit={canEdit}

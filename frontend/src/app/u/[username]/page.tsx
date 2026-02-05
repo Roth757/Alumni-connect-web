@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -17,9 +17,11 @@ import { PostCard } from '@/components/feed/post-card';
 import api from '@/lib/api';
 import {
   assertSameIdentity,
+  broadcastIdentityUpdate,
   getAvatarSrc,
   getCurrentUserIdentity,
   getUserIdentityByUsername,
+  withImageVersion,
   type UserIdentity,
 } from '@/lib/identity';
 import {
@@ -29,7 +31,8 @@ import {
   fetchProfilePosts,
   fetchProfileStats,
   formatName,
-  uploadMedia,
+  uploadProfileAvatar,
+  uploadProfileCover,
   type ConnectionStatus,
   type Profile,
   type ProfileStats,
@@ -56,6 +59,13 @@ const tabLabels: { key: TabKey; label: string }[] = [
   { key: 'photos', label: 'Photos' },
 ];
 
+const PROFILE_UPLOAD_MAX_MB = Number(process.env.NEXT_PUBLIC_PROFILE_PHOTO_MAX_MB || 5);
+const PROFILE_UPLOAD_MAX_MB_SAFE = Number.isFinite(PROFILE_UPLOAD_MAX_MB)
+  ? PROFILE_UPLOAD_MAX_MB
+  : 5;
+const PROFILE_UPLOAD_MAX_BYTES = PROFILE_UPLOAD_MAX_MB_SAFE * 1024 * 1024;
+const PROFILE_UPLOAD_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
+
 export default function ProfilePage() {
   const params = useParams();
   const router = useRouter();
@@ -72,6 +82,8 @@ export default function ProfilePage() {
   const [isUpdatingConnection, setIsUpdatingConnection] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [showEdit, setShowEdit] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
+  const coverInputRef = useRef<HTMLInputElement | null>(null);
 
   const [editState, setEditState] = useState({
     first_name: '',
@@ -89,6 +101,8 @@ export default function ProfilePage() {
   const [isSavingProfile, setIsSavingProfile] = useState(false);
   const [isUploadingAvatar, setIsUploadingAvatar] = useState(false);
   const [isUploadingCover, setIsUploadingCover] = useState(false);
+  const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
+  const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
 
   const loadProfile = async () => {
     if (!username) {
@@ -167,6 +181,22 @@ export default function ProfilePage() {
     loadProfile();
   }, [username]);
 
+  useEffect(() => {
+    return () => {
+      if (avatarPreviewUrl) {
+        URL.revokeObjectURL(avatarPreviewUrl);
+      }
+    };
+  }, [avatarPreviewUrl]);
+
+  useEffect(() => {
+    return () => {
+      if (coverPreviewUrl) {
+        URL.revokeObjectURL(coverPreviewUrl);
+      }
+    };
+  }, [coverPreviewUrl]);
+
   const isSelf = useMemo(() => {
     if (!profileIdentity || !viewerIdentity) return false;
     return profileIdentity.id === viewerIdentity.id;
@@ -182,6 +212,7 @@ export default function ProfilePage() {
       name: viewerIdentity.displayName,
       username: viewerIdentity.username,
       avatarUrl: viewerIdentity.avatarUrl,
+      avatarVersion: viewerIdentity.avatarVersion,
     };
   }, [viewerIdentity]);
 
@@ -304,6 +335,101 @@ export default function ProfilePage() {
     }
   };
 
+  const validateProfileUpload = (file: File) => {
+    if (!PROFILE_UPLOAD_TYPES.includes(file.type)) {
+      return 'Only JPG, PNG, or WebP images are allowed.';
+    }
+    if (file.size > PROFILE_UPLOAD_MAX_BYTES) {
+      return `Image must be smaller than ${PROFILE_UPLOAD_MAX_MB_SAFE}MB.`;
+    }
+    return '';
+  };
+
+  const applyAvatarUpdate = (nextUrl: string, nextVersion?: number | null) => {
+    const resolvedVersion = nextVersion ?? profileData?.profile.avatar_version ?? null;
+    setEditState((prev) => ({ ...prev, profile_picture_url: nextUrl }));
+    setProfileData((prev) =>
+      prev
+        ? {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              profile_picture_url: nextUrl,
+              avatar_version: resolvedVersion,
+            },
+          }
+        : prev
+    );
+    setProfileIdentity((prev) =>
+      prev ? { ...prev, avatarUrl: nextUrl, avatarVersion: resolvedVersion } : prev
+    );
+    setViewerIdentity((prev) =>
+      prev ? { ...prev, avatarUrl: nextUrl, avatarVersion: resolvedVersion } : prev
+    );
+    const nextIdentity = viewerIdentity ?? profileIdentity;
+    if (nextIdentity) {
+      broadcastIdentityUpdate({
+        ...nextIdentity,
+        avatarUrl: nextUrl,
+        avatarVersion: resolvedVersion,
+      });
+    }
+    if (profileData?.profile.id) {
+      setPosts((prev) =>
+        prev.map((post) =>
+          post.author_detail.id === profileData.profile.id
+            ? {
+                ...post,
+                author_detail: {
+                  ...post.author_detail,
+                  profile_picture_url: nextUrl,
+                  avatar_version: resolvedVersion,
+                },
+              }
+            : post
+        )
+      );
+    }
+  };
+
+  const applyCoverUpdate = (nextUrl: string, nextVersion?: number | null) => {
+    const resolvedVersion = nextVersion ?? profileData?.profile.cover_version ?? null;
+    setEditState((prev) => ({ ...prev, cover_photo_url: nextUrl }));
+    setProfileData((prev) =>
+      prev
+        ? {
+            ...prev,
+            profile: {
+              ...prev.profile,
+              cover_photo_url: nextUrl,
+              cover_version: resolvedVersion,
+            },
+          }
+        : prev
+    );
+    setProfileIdentity((prev) =>
+      prev ? { ...prev, coverUrl: nextUrl, coverVersion: resolvedVersion } : prev
+    );
+    setViewerIdentity((prev) =>
+      prev ? { ...prev, coverUrl: nextUrl, coverVersion: resolvedVersion } : prev
+    );
+    const nextIdentity = viewerIdentity ?? profileIdentity;
+    if (nextIdentity) {
+      broadcastIdentityUpdate({
+        ...nextIdentity,
+        coverUrl: nextUrl,
+        coverVersion: resolvedVersion,
+      });
+    }
+  };
+
+  const getUploadErrorMessage = (error: unknown, fallback: string) => {
+    if (axios.isAxiosError(error)) {
+      return error.response?.data?.detail || error.response?.data?.error || fallback;
+    }
+    return fallback;
+  };
+
   const handleSaveProfile = async () => {
     setIsSavingProfile(true);
     setErrorMessage('');
@@ -340,12 +466,28 @@ export default function ProfilePage() {
 
   const handleAvatarUpload = async (file: File | null) => {
     if (!file) return;
+    const validationError = validateProfileUpload(file);
+    if (validationError) {
+      setErrorMessage(validationError);
+      return;
+    }
+
+    setErrorMessage('');
+    const previewUrl = URL.createObjectURL(file);
+    setAvatarPreviewUrl(previewUrl);
     setIsUploadingAvatar(true);
     try {
-      const result = await uploadMedia(file);
-      setEditState((prev) => ({ ...prev, profile_picture_url: result.url }));
-    } catch {
-      setErrorMessage('Unable to upload the profile image.');
+      const result = await uploadProfileAvatar(file);
+      const nextUrl = result.profile?.profile_picture_url || result.avatarUrl || '';
+      const nextVersion = result.profile?.avatar_version ?? result.avatarVersion ?? null;
+      if (nextUrl) {
+        applyAvatarUpdate(nextUrl, nextVersion);
+        router.refresh();
+      }
+      setAvatarPreviewUrl(null);
+    } catch (error) {
+      setErrorMessage(getUploadErrorMessage(error, 'Unable to upload the profile image.'));
+      setAvatarPreviewUrl(null);
     } finally {
       setIsUploadingAvatar(false);
     }
@@ -353,15 +495,43 @@ export default function ProfilePage() {
 
   const handleCoverUpload = async (file: File | null) => {
     if (!file) return;
+    const validationError = validateProfileUpload(file);
+    if (validationError) {
+      setErrorMessage(validationError);
+      return;
+    }
+
+    setErrorMessage('');
+    const previewUrl = URL.createObjectURL(file);
+    setCoverPreviewUrl(previewUrl);
     setIsUploadingCover(true);
     try {
-      const result = await uploadMedia(file);
-      setEditState((prev) => ({ ...prev, cover_photo_url: result.url }));
-    } catch {
-      setErrorMessage('Unable to upload the cover image.');
+      const result = await uploadProfileCover(file);
+      const nextUrl = result.profile?.cover_photo_url || result.coverUrl || '';
+      const nextVersion = result.profile?.cover_version ?? result.coverVersion ?? null;
+      if (nextUrl) {
+        applyCoverUpdate(nextUrl, nextVersion);
+        router.refresh();
+      }
+      setCoverPreviewUrl(null);
+    } catch (error) {
+      setErrorMessage(getUploadErrorMessage(error, 'Unable to upload the cover image.'));
+      setCoverPreviewUrl(null);
     } finally {
       setIsUploadingCover(false);
     }
+  };
+
+  const handleAvatarFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
+    await handleAvatarUpload(file);
+    event.target.value = '';
+  };
+
+  const handleCoverFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0] || null;
+    await handleCoverUpload(file);
+    event.target.value = '';
   };
 
   const mediaItems = useMemo(() => {
@@ -406,7 +576,27 @@ export default function ProfilePage() {
 
   const displayName = profileIdentity?.displayName || formatName(profileData.profile);
   const handleLabel = profileIdentity?.username ? `@${profileIdentity.username}` : null;
-  const coverUrl = profileIdentity?.coverUrl || profileData.profile.cover_photo_url;
+  const avatarVersion =
+    profileIdentity?.avatarVersion ?? profileData.profile.avatar_version ?? null;
+  const coverVersion =
+    profileIdentity?.coverVersion ?? profileData.profile.cover_version ?? null;
+  const coverUrl = coverPreviewUrl
+    ? coverPreviewUrl
+    : withImageVersion(
+        profileIdentity?.coverUrl || profileData.profile.cover_photo_url,
+        coverVersion
+      );
+  const avatarUrl = avatarPreviewUrl
+    ? avatarPreviewUrl
+    : getAvatarSrc(
+        profileIdentity?.avatarUrl || profileData.profile.profile_picture_url,
+        avatarVersion
+      );
+  const editAvatarUrl =
+    avatarPreviewUrl ||
+    withImageVersion(editState.profile_picture_url, avatarVersion);
+  const editCoverUrl =
+    coverPreviewUrl || withImageVersion(editState.cover_photo_url, coverVersion);
 
   return (
     <AppShell title={`${displayName} profile`}>
@@ -448,18 +638,58 @@ export default function ProfilePage() {
             {coverUrl ? (
               <Image src={coverUrl} alt="Profile cover" fill className="object-cover" />
             ) : null}
+            {isSelf ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => coverInputRef.current?.click()}
+                  disabled={isUploadingCover}
+                  className="absolute right-3 top-3 rounded-full bg-black/60 px-3 py-1 text-xs font-semibold text-white backdrop-blur transition hover:bg-black/70 disabled:cursor-not-allowed"
+                >
+                  {isUploadingCover ? 'Uploading...' : 'Change cover'}
+                </button>
+                <input
+                  ref={coverInputRef}
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleCoverFileChange}
+                  className="hidden"
+                  disabled={isUploadingCover}
+                />
+              </>
+            ) : null}
           </div>
           <CardContent className="relative -mt-12 space-y-4 pb-6">
             <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
               <div className="flex flex-col gap-3 md:flex-row md:items-end">
-                <div className="h-24 w-24 overflow-hidden rounded-full border-4 border-background bg-card shadow">
+                <div className="relative h-24 w-24 overflow-hidden rounded-full border-4 border-background bg-card shadow">
                   <Image
-                    src={getAvatarSrc(profileIdentity?.avatarUrl || profileData.profile.profile_picture_url)}
+                    src={avatarUrl}
                     alt={displayName}
                     width={96}
                     height={96}
                     className="h-full w-full object-cover"
                   />
+                  {isSelf ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => avatarInputRef.current?.click()}
+                        disabled={isUploadingAvatar}
+                        className="absolute inset-0 flex items-center justify-center bg-black/50 text-xs font-semibold text-white opacity-0 transition hover:opacity-100 disabled:cursor-not-allowed"
+                      >
+                        {isUploadingAvatar ? 'Uploading...' : 'Change'}
+                      </button>
+                      <input
+                        ref={avatarInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        onChange={handleAvatarFileChange}
+                        className="hidden"
+                        disabled={isUploadingAvatar}
+                      />
+                    </>
+                  ) : null}
                 </div>
                 <div>
                   <p className="text-2xl font-semibold text-foreground">
@@ -563,6 +793,9 @@ export default function ProfilePage() {
               <PostComposer
                 onCreatePost={handleCreatePost}
                 avatarUrl={profileIdentity?.avatarUrl || profileData.profile.profile_picture_url}
+                avatarVersion={
+                  profileIdentity?.avatarVersion ?? profileData.profile.avatar_version ?? null
+                }
                 displayName={profileIdentity?.displayName || formatName(profileData.profile)}
               />
             ) : null}
@@ -786,13 +1019,13 @@ export default function ProfilePage() {
                   <div className="flex items-center gap-3">
                     <input
                       type="file"
-                      accept="image/*"
-                      onChange={(event) => handleAvatarUpload(event.target.files?.[0] || null)}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleAvatarFileChange}
                       disabled={isUploadingAvatar}
                     />
-                    {editState.profile_picture_url ? (
+                    {editAvatarUrl ? (
                       <Image
-                        src={editState.profile_picture_url}
+                        src={editAvatarUrl}
                         alt="Profile preview"
                         width={48}
                         height={48}
@@ -808,13 +1041,13 @@ export default function ProfilePage() {
                   <div className="flex items-center gap-3">
                     <input
                       type="file"
-                      accept="image/*"
-                      onChange={(event) => handleCoverUpload(event.target.files?.[0] || null)}
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={handleCoverFileChange}
                       disabled={isUploadingCover}
                     />
-                    {editState.cover_photo_url ? (
+                    {editCoverUrl ? (
                       <Image
-                        src={editState.cover_photo_url}
+                        src={editCoverUrl}
                         alt="Cover preview"
                         width={120}
                         height={60}

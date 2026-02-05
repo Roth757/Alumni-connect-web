@@ -20,6 +20,7 @@ type ViewerInfo = {
   id?: number;
   name?: string;
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
   username?: string | null;
 };
 
@@ -113,6 +114,7 @@ export function CommentSection({
         id: viewer?.id ?? 0,
         name: viewer?.name || 'You',
         avatarUrl: viewer?.avatarUrl || null,
+        avatarVersion: viewer?.avatarVersion ?? null,
       },
       canDelete: true,
       isPending: true,
@@ -157,29 +159,6 @@ export function CommentSection({
     }
   };
 
-  const mockReplyTargetId = useMemo(
-    () => (sortedComments.length > 0 ? sortedComments[0].id : null),
-    [sortedComments]
-  );
-  const mockReactionForId = mockReplyTargetId;
-  const mockReplies = useMemo<PostComment[] | undefined>(() => {
-    if (!mockReplyTargetId) return undefined;
-    return [
-      {
-        id: `reply-${mockReplyTargetId}`,
-        postId,
-        content: 'Thanks for sharing this!',
-        createdAt: new Date().toISOString(),
-        author: {
-          id: viewer?.id ?? 0,
-          name: viewer?.name || 'Alumni',
-          avatarUrl: viewer?.avatarUrl || null,
-        },
-        canDelete: false,
-      },
-    ];
-  }, [mockReplyTargetId, postId, viewer]);
-
   if (!isOpen) {
     return null;
   }
@@ -210,11 +189,6 @@ export function CommentSection({
               comments={sortedComments}
               onDelete={handleDelete}
               isDeletingId={isDeletingId}
-              mockRepliesForId={mockReplyTargetId}
-              mockReplies={mockReplies}
-              mockReplyCount={mockReplies ? mockReplies.length : undefined}
-              mockReactionForId={mockReactionForId}
-              mockReaction="love"
             />
           )}
         </div>

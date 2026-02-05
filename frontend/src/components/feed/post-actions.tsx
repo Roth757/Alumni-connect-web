@@ -12,6 +12,7 @@ type ViewerInfo = {
   name?: string;
   username?: string | null;
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
 };
 
 type PostActionsProps = {

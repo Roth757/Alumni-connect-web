@@ -26,7 +26,10 @@ export function SocialPostCard({ post }: SocialPostCardProps) {
             title={formatName(post.author_detail)}
           >
             <Image
-              src={getAvatarSrc(post.author_detail.profile_picture_url)}
+              src={getAvatarSrc(
+                post.author_detail.profile_picture_url,
+                post.author_detail.avatar_version
+              )}
               alt={formatName(post.author_detail)}
               width={48}
               height={48}

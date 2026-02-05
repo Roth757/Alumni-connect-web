@@ -20,6 +20,7 @@ type PostHeaderProps = {
   authorName: string;
   authorUsername?: string | null;
   avatarUrl?: string | null;
+  avatarVersion?: number | string | null;
   createdAt: string;
   visibility: Visibility;
   canEdit: boolean;
@@ -35,6 +36,7 @@ export function PostHeader({
   authorName,
   authorUsername,
   avatarUrl,
+  avatarVersion,
   createdAt,
   visibility,
   canEdit,
@@ -87,7 +89,7 @@ export function PostHeader({
           title={authorName}
         >
           <Image
-            src={getAvatarSrc(avatarUrl)}
+            src={getAvatarSrc(avatarUrl, avatarVersion)}
             alt={authorName}
             fill
             sizes="40px"

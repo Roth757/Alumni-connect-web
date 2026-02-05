@@ -35,6 +35,7 @@ export function FeedItemCard({
           name: formatName(viewerProfile),
           username: viewerProfile.user.username,
           avatarUrl: viewerProfile.profile_picture_url,
+          avatarVersion: viewerProfile.avatar_version ?? null,
         }
       : null;
 

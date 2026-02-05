@@ -17,7 +17,9 @@ export type Profile = {
   contact_phone?: string;
   bio?: string;
   profile_picture_url?: string;
+  avatar_version?: number | null;
   cover_photo_url?: string;
+  cover_version?: number | null;
 };
 
 export type NewsPost = {
@@ -59,6 +61,7 @@ export type PostCommentAuthor = {
   id: number;
   name: string;
   avatarUrl?: string | null;
+  avatarVersion?: number | null;
 };
 
 export type PostComment = {
@@ -122,7 +125,9 @@ export type ProfileMeResponse = {
     current_occupation?: string;
     location?: string;
     profile_picture_url?: string;
+    avatar_version?: number | null;
     cover_photo_url?: string;
+    cover_version?: number | null;
   };
   user?: {
     id?: number;
@@ -131,6 +136,15 @@ export type ProfileMeResponse = {
     last_name?: string;
     email?: string;
   };
+};
+
+export type ProfilePhotoUploadResponse = {
+  user?: ProfileMeResponse['user'];
+  profile?: ProfileMeResponse['profile'];
+  avatarUrl?: string | null;
+  avatarVersion?: number | null;
+  coverUrl?: string | null;
+  coverVersion?: number | null;
 };
 
 export type ProfileStats = {
@@ -258,6 +272,24 @@ export const uploadMedia = async (file: File) => {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
   return response.data as { url: string; content_type: string };
+};
+
+export const uploadProfileAvatar = async (file: File) => {
+  const formData = new FormData();
+  formData.append('avatar', file);
+  const response = await api.post('/profile/me/avatar/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data as ProfilePhotoUploadResponse;
+};
+
+export const uploadProfileCover = async (file: File) => {
+  const formData = new FormData();
+  formData.append('cover', file);
+  const response = await api.post('/profile/me/cover/', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
+  return response.data as ProfilePhotoUploadResponse;
 };
 
 export const fetchNewsComments = async (postId: number) => {

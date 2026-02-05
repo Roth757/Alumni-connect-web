@@ -2,7 +2,7 @@ from django.contrib.auth.models import User
 from rest_framework.test import APIClient, APITestCase
 
 from api.models import ConnectionRequest
-from user.models import Profile
+from users.models import Profile
 
 
 def create_user(username, email, graduation_year=2020):

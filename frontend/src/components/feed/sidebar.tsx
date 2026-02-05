@@ -24,6 +24,7 @@ type SidebarProps = {
     roleLabel?: string;
     currentOccupation?: string;
     profilePictureUrl?: string;
+    profilePictureVersion?: number | string | null;
   } | null;
 };
 
@@ -42,7 +43,7 @@ export function Sidebar({ isAdmin, viewer }: SidebarProps) {
             title={viewer?.name || 'Profile'}
           >
             <Image
-              src={getAvatarSrc(viewer?.profilePictureUrl)}
+              src={getAvatarSrc(viewer?.profilePictureUrl, viewer?.profilePictureVersion)}
               alt={viewer?.name || 'Profile'}
               width={56}
               height={56}
