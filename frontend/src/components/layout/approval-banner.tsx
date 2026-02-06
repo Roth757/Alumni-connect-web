@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import api from '@/lib/api';
+import { fetchProfileMe } from '@/lib/feed';
 
 export function ApprovalBanner() {
   const [status, setStatus] = useState<string | null>(null);
@@ -12,11 +12,11 @@ export function ApprovalBanner() {
 
     const loadStatus = async () => {
       try {
-        const response = await api.get('/profile/me/');
+        const response = await fetchProfileMe();
         if (!isActive) {
           return;
         }
-        const nextStatus = response.data?.profile?.approval_status || null;
+        const nextStatus = response.profile?.approval_status || null;
         setStatus(nextStatus);
       } catch (error) {
         // Ignore approval lookup errors.

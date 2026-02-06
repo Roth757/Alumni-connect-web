@@ -7,7 +7,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { navItems } from '@/components/layout/nav-items';
 import { fetchProfileMe } from '@/lib/feed';
 import { SidebarProfileCompact } from '@/components/layout/sidebar-profile-compact';
-import { getCurrentUserIdentity, subscribeIdentityUpdates, type UserIdentity } from '@/lib/identity';
+import { subscribeIdentityUpdates, type UserIdentity } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
 
@@ -38,14 +38,24 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
 
     const loadProfile = async () => {
       try {
-        const [identity, response] = await Promise.all([
-          getCurrentUserIdentity(),
-          fetchProfileMe(),
-        ]);
+        const response = await fetchProfileMe();
         if (!isActive) {
           return;
         }
-        setViewer(identity);
+        const user = response.user;
+        const profile = response.profile;
+        const username = user?.username || null;
+        const fullName = `${user?.first_name || ''} ${user?.last_name || ''}`.trim();
+        setViewer({
+          id: String(profile?.id || user?.id || ''),
+          username,
+          displayName: fullName || username || 'User',
+          avatarUrl: profile?.profile_picture_url || null,
+          avatarVersion: profile?.avatar_version ?? null,
+          coverUrl: profile?.cover_photo_url || null,
+          coverVersion: profile?.cover_version ?? null,
+          bio: null,
+        });
         setRole(response.profile?.role || null);
       } catch (error) {
         if (isActive) {

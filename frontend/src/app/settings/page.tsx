@@ -11,6 +11,7 @@ import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
+import { clearProfileMeCache } from '@/lib/feed';
 
 const initialFormState = {
   first_name: '',
@@ -140,6 +141,7 @@ export default function SettingsPage() {
         payload.privacy_accepted = true;
       }
       const response = await api.patch('/profile/me/', payload);
+      clearProfileMeCache();
       const profile = response.data?.profile || {};
       setTermsAcceptedAt(profile.terms_accepted_at || '');
       setPrivacyAcceptedAt(profile.privacy_policy_accepted_at || '');

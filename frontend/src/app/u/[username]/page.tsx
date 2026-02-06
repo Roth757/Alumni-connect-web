@@ -25,6 +25,7 @@ import {
   type UserIdentity,
 } from '@/lib/identity';
 import {
+  clearProfileMeCache,
   createPost,
   fetchConnectionStatus,
   fetchProfileByUsername,
@@ -448,6 +449,7 @@ export default function ProfilePage() {
         cover_photo_url: editState.cover_photo_url,
       };
       await api.patch('/profile/me/', payload);
+      clearProfileMeCache();
       setShowEdit(false);
       await loadProfile();
       if (viewerIdentity?.username && payload.username !== viewerIdentity.username) {

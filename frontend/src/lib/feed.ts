@@ -122,6 +122,7 @@ export type ProfileMeResponse = {
   profile?: {
     id?: number;
     role?: string;
+    approval_status?: string;
     current_occupation?: string;
     location?: string;
     profile_picture_url?: string;
@@ -156,6 +157,17 @@ export type ConnectionStatus =
   | { status: 'self' }
   | { status: 'none' }
   | { status: 'pending' | 'accepted' | 'declined' | 'canceled'; direction: 'incoming' | 'outgoing'; request_id: number };
+
+const PROFILE_ME_CACHE_TTL_MS = 30_000;
+let profileMeCache: ProfileMeResponse | null = null;
+let profileMeCacheExpiresAt = 0;
+let profileMeInFlight: Promise<ProfileMeResponse> | null = null;
+
+export const clearProfileMeCache = () => {
+  profileMeCache = null;
+  profileMeCacheExpiresAt = 0;
+  profileMeInFlight = null;
+};
 
 export const formatName = (profile: Profile) => {
   const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
@@ -280,6 +292,7 @@ export const uploadProfileAvatar = async (file: File) => {
   const response = await api.post('/profile/me/avatar/', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
+  clearProfileMeCache();
   return response.data as ProfilePhotoUploadResponse;
 };
 
@@ -289,6 +302,7 @@ export const uploadProfileCover = async (file: File) => {
   const response = await api.post('/profile/me/cover/', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
+  clearProfileMeCache();
   return response.data as ProfilePhotoUploadResponse;
 };
 
@@ -335,9 +349,31 @@ export const cancelEventRegistration = async (eventId: number) => {
   }
 };
 
-export const fetchProfileMe = async () => {
-  const response = await api.get('/profile/me/');
-  return (response.data || {}) as ProfileMeResponse;
+export const fetchProfileMe = async (options?: { force?: boolean }) => {
+  const force = Boolean(options?.force);
+  const now = Date.now();
+
+  if (!force && profileMeCache && now < profileMeCacheExpiresAt) {
+    return profileMeCache;
+  }
+
+  if (!force && profileMeInFlight) {
+    return profileMeInFlight;
+  }
+
+  profileMeInFlight = api
+    .get('/profile/me/')
+    .then((response) => {
+      const data = (response.data || {}) as ProfileMeResponse;
+      profileMeCache = data;
+      profileMeCacheExpiresAt = Date.now() + PROFILE_ME_CACHE_TTL_MS;
+      return data;
+    })
+    .finally(() => {
+      profileMeInFlight = null;
+    });
+
+  return profileMeInFlight;
 };
 
 export const fetchProfiles = async () => {
