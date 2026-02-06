@@ -7,7 +7,13 @@ from mentorship.views import (
     MentorshipFeedbackViewSet,
     MentorshipRequestViewSet,
 )
-from messaging.views import ConversationViewSet, MessageViewSet
+from messaging.views import (
+    ConversationViewSet,
+    MessageReportViewSet,
+    MessageViewSet,
+    ModerationAssignmentViewSet,
+    ProfileBlockViewSet,
+)
 from news.views import NewsCommentViewSet, NewsLikeViewSet, NewsPostViewSet
 from partners.views import (
     DiscountOfferViewSet,
@@ -22,6 +28,9 @@ __all__ = [
     "ConnectionRequestViewSet",
     "ConversationViewSet",
     "MessageViewSet",
+    "ProfileBlockViewSet",
+    "MessageReportViewSet",
+    "ModerationAssignmentViewSet",
     "NewsPostViewSet",
     "NewsCommentViewSet",
     "NewsLikeViewSet",

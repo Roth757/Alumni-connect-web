@@ -48,3 +48,14 @@ next-env.d.ts
 #Ignore env
 frontend/.next/
 backend/.venv/
+
+# python bytecode
+__pycache__/
+*.py[cod]
+
+# local db files
+backend/db.sqlite3
+backend/*.sqlite3
+
+# user-uploaded media
+backend/media/

@@ -2,7 +2,7 @@ from django.db.models import Q
 from rest_framework import viewsets
 from rest_framework.permissions import IsAuthenticated
 
-from connections.models import ConnectionRequest
+from connections.models import Connection, ConnectionRequest
 from events.models import Notification
 from users.models import Profile
 
@@ -25,6 +25,13 @@ def is_connected(profile, other):
     if not profile or not other:
         return False
     if profile.id == other.id:
+        return True
+    profile_a_id = min(profile.id, other.id)
+    profile_b_id = max(profile.id, other.id)
+    has_active_connection = Connection.objects.filter(
+        profile_a_id=profile_a_id, profile_b_id=profile_b_id, is_active=True
+    ).exists()
+    if has_active_connection:
         return True
     return ConnectionRequest.objects.filter(
         Q(from_profile=profile, to_profile=other)

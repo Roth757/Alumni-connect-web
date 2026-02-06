@@ -15,7 +15,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
-import api from '@/lib/api';
+import { chatApi } from '@/lib/chat-api';
 import { useAuth } from '@/lib/auth';
 
 export default function LoginPage() {
@@ -35,8 +35,8 @@ export default function LoginPage() {
       const payload = identifier.includes('@')
         ? { email: identifier, password }
         : { username: identifier, password };
-      const response = await api.post('/auth/login/', payload);
-      const token = response.data?.token;
+      const response = await chatApi.post('/auth/login', payload);
+      const token = response.data?.access;
 
       if (!token) {
         throw new Error('Missing token');
