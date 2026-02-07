@@ -437,7 +437,7 @@ export default function MentorshipPage() {
                       </p>
                       {request.message ? (
                         <p className="mt-2 text-sm text-muted-foreground">
-                          "{request.message}"
+                          &ldquo;{request.message}&rdquo;
                         </p>
                       ) : null}
                       {request.status === 'pending' ? (

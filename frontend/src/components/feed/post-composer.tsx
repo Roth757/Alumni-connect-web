@@ -97,7 +97,7 @@ export function PostComposer({
           const result = await uploadMedia(file);
           return {
             id: `${file.name}-${Date.now()}`,
-            type: file.type.startsWith('video') ? 'video' : 'image',
+            type: (file.type.startsWith('video') ? 'video' : 'image') as 'image' | 'video',
             url: result.url,
           };
         })

@@ -114,7 +114,7 @@ export function CommentSection({
         id: viewer?.id ?? 0,
         name: viewer?.name || 'You',
         avatarUrl: viewer?.avatarUrl || null,
-        avatarVersion: viewer?.avatarVersion ?? null,
+        avatarVersion: typeof viewer?.avatarVersion === 'number' ? viewer.avatarVersion : null,
       },
       canDelete: true,
       isPending: true,

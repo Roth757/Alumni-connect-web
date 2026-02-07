@@ -104,7 +104,7 @@ export default function DiscountsPage() {
     return map;
   }, [favorites]);
 
-  const redemptionMap = useMemo(() => {
+  const _redemptionMap = useMemo(() => {
     const map: Record<number, number> = {};
     redemptions.forEach((redemption) => {
       map[redemption.offer] = redemption.id;

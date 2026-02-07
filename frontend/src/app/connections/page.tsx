@@ -199,7 +199,7 @@ export default function ConnectionsPage() {
                       </p>
                       {connection.message ? (
                         <p className="mt-2 text-sm text-muted-foreground">
-                          "{connection.message}"
+                          &ldquo;{connection.message}&rdquo;
                         </p>
                       ) : null}
                       <div className="mt-3 flex flex-wrap gap-2">

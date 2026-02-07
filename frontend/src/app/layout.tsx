@@ -6,6 +6,8 @@ import { Providers } from './providers';
 const spaceGrotesk = Space_Grotesk({
   subsets: ['latin'],
   variable: '--font-space-grotesk',
+  display: 'swap',
+  preload: true,
 });
 
 export const metadata: Metadata = {
@@ -35,6 +37,9 @@ export default function RootLayout({
 }) {
   return (
     <html lang="en" suppressHydrationWarning>
+      <head>
+        <link rel="preload" href="/images/aupp-logo.png" as="image" />
+      </head>
       <body className={`${spaceGrotesk.variable} font-sans antialiased`}>
         <Providers>{children}</Providers>
       </body>

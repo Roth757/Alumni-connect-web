@@ -78,7 +78,7 @@ const mapProfileIdentity = (
     avatarVersion: profile?.avatar_version ?? null,
     coverUrl: profile?.cover_photo_url || null,
     coverVersion: profile?.cover_version ?? null,
-    bio: profile?.bio || null,
+    bio: (profile as Profile | null | undefined)?.bio || null,
   };
 };
 

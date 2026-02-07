@@ -27,6 +27,7 @@ export default function Home() {
               alt="American University of Phnom Penh"
               width={120}
               height={120}
+              priority
               className="h-28 w-28 rounded-full bg-white p-2 shadow-lg sm:h-32 sm:w-32"
             />
           </div>
@@ -197,6 +198,7 @@ export default function Home() {
                     alt="AUPP"
                     width={80}
                     height={80}
+                    loading="lazy"
                     className="mb-4 h-20 w-20 rounded-full bg-white p-1"
                   />
                   <h3 className="text-2xl font-bold">AUPP Alumni Network</h3>
@@ -241,6 +243,7 @@ export default function Home() {
                   alt="AUPP Logo"
                   width={44}
                   height={44}
+                  loading="lazy"
                   className="h-11 w-11 rounded-full bg-white p-0.5"
                 />
                 <div className="flex flex-col">

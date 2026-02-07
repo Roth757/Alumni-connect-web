@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useState } from 'react';
+import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
@@ -23,9 +24,17 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
-import { RightPanel } from '@/components/feed/right-panel';
-import { PostComposer } from '@/components/feed/post-composer';
 import type { UserRole } from '@/types';
+
+// Lazy load heavy components to reduce initial bundle
+const PostComposer = dynamic(
+  () => import('@/components/feed/post-composer').then((mod) => ({ default: mod.PostComposer })),
+  { ssr: false }
+);
+const RightPanel = dynamic(
+  () => import('@/components/feed/right-panel').then((mod) => ({ default: mod.RightPanel })),
+  { ssr: false }
+);
 
 const mockPosts: SocialPost[] = [
   {
@@ -198,48 +207,43 @@ export function FeedPage() {
     setNoticeMessage('');
 
     try {
-      const [feedResult, profileResult] = await Promise.allSettled([
-        fetchFeed(),
-        fetchProfileMe(),
-      ]);
-
-      if (feedResult.status === 'fulfilled') {
-        setPosts(feedResult.value.posts);
-        setEvents(feedResult.value.events);
-      } else {
-        setPosts(mockPosts);
-        setEvents(mockEvents);
-        setNoticeMessage(
-          'Showing sample feed items until the feed endpoints are available.'
-        );
-      }
-
-      if (profileResult.status === 'fulfilled') {
-        const profileId = profileResult.value.profile?.id ?? null;
-        const nextRole =
-          (profileResult.value.profile?.role as UserRole | undefined) || null;
-        setRole(nextRole);
-        setViewerProfile(
-          profileResult.value.profile?.id
-            ? {
-                id: profileResult.value.profile.id,
-                user: {
-                  id: profileResult.value.user?.id ?? 0,
-                  username: profileResult.value.user?.username || 'alumni',
-                  first_name: profileResult.value.user?.first_name || '',
-                  last_name: profileResult.value.user?.last_name || '',
-                },
-                current_occupation:
-                  profileResult.value.profile.current_occupation || undefined,
-                profile_picture_url:
-                  profileResult.value.profile.profile_picture_url || undefined,
-              }
-            : null
-        );
-        await loadSuggestedConnections(profileId);
-      } else {
-        await loadSuggestedConnections(null);
-      }
+      // Load feed first to unblock initial render
+      const feedResult = await fetchFeed();
+      setPosts(feedResult.posts);
+      setEvents(feedResult.events);
+      setIsLoading(false); // Stop loading spinner once feed is ready
+      
+      // Defer profile load until after initial render
+      setTimeout(async () => {
+        try {
+          const profileResult = await fetchProfileMe();
+          const profileId = profileResult.profile?.id ?? null;
+          const nextRole =
+            (profileResult.profile?.role as UserRole | undefined) || null;
+          setRole(nextRole);
+          setViewerProfile(
+            profileResult.profile?.id
+              ? {
+                  id: profileResult.profile.id,
+                  user: {
+                    id: profileResult.user?.id ?? 0,
+                    username: profileResult.user?.username || 'alumni',
+                    first_name: profileResult.user?.first_name || '',
+                    last_name: profileResult.user?.last_name || '',
+                  },
+                  current_occupation:
+                    profileResult.profile.current_occupation || undefined,
+                  profile_picture_url:
+                    profileResult.profile.profile_picture_url || undefined,
+                }
+              : null
+          );
+          await loadSuggestedConnections(profileId);
+        } catch (error) {
+          // Profile load is non-critical, fail silently
+          await loadSuggestedConnections(null);
+        }
+      }, 0);
     } catch (error) {
       let message = 'Unable to load the home feed.';
       if (axios.isAxiosError(error)) {
@@ -247,7 +251,11 @@ export function FeedPage() {
           error.response?.data?.detail || error.response?.data?.error || message;
       }
       setErrorMessage(message);
-    } finally {
+      setPosts(mockPosts);
+      setEvents(mockEvents);
+      setNoticeMessage(
+        'Showing sample feed items until the feed endpoints are available.'
+      );
       setIsLoading(false);
     }
   };

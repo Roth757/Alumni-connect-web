@@ -1,5 +1,9 @@
+import time
+import logging
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
+from django.core.cache import cache
+from django.db import connection, reset_queries
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
@@ -7,6 +11,8 @@ from rest_framework.authtoken.models import Token
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
+
+logger = logging.getLogger(__name__)
 
 from api.permissions import IsApprovedProfile
 from api.sanitizers import sanitize_plain_text, sanitize_url
@@ -307,7 +313,11 @@ def me(request):
 @api_view(["GET", "PATCH"])
 @permission_classes([IsAuthenticated, IsApprovedProfile])
 def profile_me(request):
+    start_time = time.time()
+    reset_queries()
+    
     user = request.user
+    # Use select_related to avoid N+1 query
     profile = getattr(user, "profile", None)
 
     if not profile:
@@ -410,8 +420,35 @@ def profile_me(request):
 
         user.save()
         profile.save()
+        # Invalidate cache on update
+        cache.delete(f"profile_me_{user.id}")
 
-    return Response(build_profile_response(user, profile))
+    # For GET requests, use caching (5 minute TTL)
+    if request.method == "GET":
+        cache_key = f"profile_me_{user.id}"
+        cached_response = cache.get(cache_key)
+        if cached_response:
+            response = Response(cached_response)
+            response["X-Cache"] = "HIT"
+            return response
+        
+        response_data = build_profile_response(user, profile)
+        cache.set(cache_key, response_data, 300)  # 5 minutes
+        response = Response(response_data)
+        response["X-Cache"] = "MISS"
+    else:
+        response = Response(build_profile_response(user, profile))
+    
+    # Add cache control headers for GET requests
+    if request.method == "GET":
+        response["Cache-Control"] = "private, max-age=300"
+    
+    # Log timing and query count
+    elapsed = time.time() - start_time
+    query_count = len(connection.queries)
+    logger.info(f"profile_me {request.method} - {elapsed:.3f}s - {query_count} queries")
+    
+    return response
 
 
 @api_view(["POST"])

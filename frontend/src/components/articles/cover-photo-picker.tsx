@@ -39,7 +39,7 @@ export function CoverPhotoPicker({
     event.target.value = '';
   };
 
-  const handleDrop = (event: React.DragEvent<HTMLDivElement>) => {
+  const handleDrop = (event: React.DragEvent<HTMLElement>) => {
     if (readOnly) {
       return;
     }
