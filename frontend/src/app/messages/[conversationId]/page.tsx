@@ -173,7 +173,31 @@ export default function ConversationPage() {
     }
 
     shouldReconnectRef.current = true;
+    const clearReconnectTimer = () => {
+      if (reconnectTimerRef.current) {
+        clearTimeout(reconnectTimerRef.current);
+        reconnectTimerRef.current = null;
+      }
+    };
+
+    const closeSocket = () => {
+      clearReconnectTimer();
+      const socket = socketRef.current;
+      if (
+        socket &&
+        (socket.readyState === WebSocket.OPEN ||
+          socket.readyState === WebSocket.CONNECTING)
+      ) {
+        socket.close(1000, 'Navigation');
+      }
+      socketRef.current = null;
+      setSocketConnected(false);
+    };
+
     const connect = () => {
+      if (!shouldReconnectRef.current || document.visibilityState === 'hidden') {
+        return;
+      }
       const ws = new WebSocket(`${WS_BASE_URL}/${conversationId}/?token=${token}`);
       socketRef.current = ws;
 
@@ -259,17 +283,28 @@ export default function ConversationPage() {
       };
     };
 
+    const handlePageHide = () => {
+      shouldReconnectRef.current = false;
+      closeSocket();
+    };
+
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted) {
+        return;
+      }
+      shouldReconnectRef.current = true;
+      connect();
+    };
+
     connect();
+    window.addEventListener('pagehide', handlePageHide);
+    window.addEventListener('pageshow', handlePageShow);
+
     return () => {
       shouldReconnectRef.current = false;
-      if (reconnectTimerRef.current) {
-        clearTimeout(reconnectTimerRef.current);
-      }
-      if (socketRef.current) {
-        socketRef.current.close();
-      }
-      socketRef.current = null;
-      setSocketConnected(false);
+      window.removeEventListener('pagehide', handlePageHide);
+      window.removeEventListener('pageshow', handlePageShow);
+      closeSocket();
     };
   }, [conversationId, loadConversations, me, mergeIncomingMessage, otherUser?.id]);
 
