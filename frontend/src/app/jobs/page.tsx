@@ -197,6 +197,8 @@ export default function JobsPage() {
   const [isApplyOpen, setIsApplyOpen] = useState(false);
   const [isJobsMenuOpen, setIsJobsMenuOpen] = useState(false);
   const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+  const [openAdvancedAbove, setOpenAdvancedAbove] = useState(false);
   const [showAllApplications, setShowAllApplications] = useState(false);
   const [overflowJobId, setOverflowJobId] = useState<number | null>(null);
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
@@ -206,12 +208,35 @@ export default function JobsPage() {
 
   const searchRef = useRef<HTMLDivElement | null>(null);
   const feedRef = useRef<HTMLDivElement | null>(null);
+  const advancedTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const advancedPanelRef = useRef<HTMLDivElement | null>(null);
+  const advancedMobileSheetRef = useRef<HTMLElement | null>(null);
 
   const selectedJob = useMemo(() => jobs.find((job) => job.id === activeJobId) || null, [jobs, activeJobId]);
 
   const pushToast = useCallback((message: string, tone: 'success' | 'info' | 'error' = 'info') => {
     setToast({ id: Date.now(), message, tone });
   }, []);
+
+  const closeAdvancedPanel = useCallback((returnFocus = true) => {
+    setIsAdvancedOpen(false);
+    if (returnFocus) {
+      window.requestAnimationFrame(() => {
+        advancedTriggerRef.current?.focus();
+      });
+    }
+  }, []);
+
+  const updateAdvancedPlacement = useCallback(() => {
+    if (!isAdvancedOpen || isMobileViewport) return;
+    const triggerRect = advancedTriggerRef.current?.getBoundingClientRect();
+    if (!triggerRect) return;
+
+    const panelHeight = advancedPanelRef.current?.offsetHeight ?? 360;
+    const spaceBelow = window.innerHeight - triggerRect.bottom;
+    const spaceAbove = triggerRect.top;
+    setOpenAdvancedAbove(spaceBelow < panelHeight + 16 && spaceAbove > spaceBelow);
+  }, [isAdvancedOpen, isMobileViewport]);
 
   const loadData = useCallback(async () => {
     setIsLoading(true);
@@ -298,16 +323,85 @@ export default function JobsPage() {
   }, [toast]);
 
   useEffect(() => {
+    const mediaQuery = window.matchMedia('(max-width: 767px)');
+    const syncViewport = () => setIsMobileViewport(mediaQuery.matches);
+    syncViewport();
+    mediaQuery.addEventListener('change', syncViewport);
+    return () => mediaQuery.removeEventListener('change', syncViewport);
+  }, []);
+
+  useEffect(() => {
+    if (!isAdvancedOpen || isMobileViewport) return;
+
+    const schedulePlacement = () => {
+      window.requestAnimationFrame(updateAdvancedPlacement);
+    };
+
+    schedulePlacement();
+    window.addEventListener('resize', schedulePlacement);
+    window.addEventListener('scroll', schedulePlacement, true);
+    return () => {
+      window.removeEventListener('resize', schedulePlacement);
+      window.removeEventListener('scroll', schedulePlacement, true);
+    };
+  }, [isAdvancedOpen, isMobileViewport, updateAdvancedPlacement]);
+
+  useEffect(() => {
+    if (!isAdvancedOpen || isMobileViewport) return;
+    const onPointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (advancedPanelRef.current?.contains(target)) return;
+      if (advancedTriggerRef.current?.contains(target)) return;
+      closeAdvancedPanel();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [closeAdvancedPanel, isAdvancedOpen, isMobileViewport]);
+
+  useEffect(() => {
+    if (!isAdvancedOpen || !isMobileViewport || !advancedMobileSheetRef.current) return;
+
+    const sheet = advancedMobileSheetRef.current;
+    const focusable = Array.from(
+      sheet.querySelectorAll<HTMLElement>(
+        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((element) => !element.hasAttribute('disabled'));
+
+    const first = focusable[0];
+    const last = focusable[focusable.length - 1];
+    first?.focus();
+
+    const onTrap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || focusable.length === 0) return;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last?.focus();
+        return;
+      }
+      if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first?.focus();
+      }
+    };
+
+    sheet.addEventListener('keydown', onTrap);
+    return () => sheet.removeEventListener('keydown', onTrap);
+  }, [isAdvancedOpen, isMobileViewport]);
+
+  useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
       setIsApplyOpen(false);
-      setIsAdvancedOpen(false);
+      if (isAdvancedOpen) {
+        closeAdvancedPanel();
+      }
       setIsJobsMenuOpen(false);
       setOverflowJobId(null);
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [closeAdvancedPanel, isAdvancedOpen]);
 
   const myApplications = useMemo(() => {
     if (viewer.id) return applications.filter((item) => item.applicant === viewer.id);
@@ -621,11 +715,73 @@ export default function JobsPage() {
                       ) : null}
                     </div>
 
-                    <Button type="button" variant="outline" className="h-10 rounded-full border-[#E5E7EB]" aria-label="Open advanced filters" onClick={() => setIsAdvancedOpen(true)}>
-                      <Filter className="mr-2 h-4 w-4" />
-                      Filters
-                      {activeFilterCount ? <span className="ml-2 rounded-full bg-primary-50 px-2 py-0.5 text-xs text-primary-700">{activeFilterCount}</span> : null}
-                    </Button>
+                    <div className="relative">
+                      <Button
+                        ref={advancedTriggerRef}
+                        type="button"
+                        variant="outline"
+                        className="h-10 rounded-full border-[#E5E7EB]"
+                        aria-label="Open advanced filters"
+                        aria-haspopup="dialog"
+                        aria-expanded={isAdvancedOpen}
+                        aria-controls="jobs-advanced-filters-panel"
+                        onClick={() => {
+                          if (isAdvancedOpen) {
+                            closeAdvancedPanel(false);
+                            return;
+                          }
+                          setIsAdvancedOpen(true);
+                        }}
+                      >
+                        <Filter className="mr-2 h-4 w-4" />
+                        Filters
+                        {activeFilterCount ? <span className="ml-2 rounded-full bg-primary-50 px-2 py-0.5 text-xs text-primary-700">{activeFilterCount}</span> : null}
+                      </Button>
+
+                      {isAdvancedOpen && !isMobileViewport ? (
+                        <section
+                          id="jobs-advanced-filters-panel"
+                          ref={advancedPanelRef}
+                          role="dialog"
+                          aria-modal="false"
+                          aria-label="Advanced filters"
+                          className={cn(
+                            'absolute right-0 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.14)]',
+                            openAdvancedAbove ? 'bottom-[calc(100%+8px)]' : 'top-[calc(100%+8px)]'
+                          )}
+                        >
+                          <div className="mb-4 flex items-center justify-between">
+                            <h2 className="text-base font-semibold text-slate-900">Advanced filters</h2>
+                            <Button type="button" variant="ghost" size="icon" aria-label="Close advanced filters" onClick={() => closeAdvancedPanel()}>
+                              <X className="h-4 w-4" />
+                            </Button>
+                          </div>
+
+                          <div className="space-y-3">
+                            {FILTER_LABELS.map((chip) => (
+                              <label key={`desktop-advanced-${chip.key}`} className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700">
+                                <span>{chip.label}</span>
+                                <input type="checkbox" checked={filters[chip.key]} onChange={() => toggleFilter(chip.key)} className="h-4 w-4 accent-[#003366]" />
+                              </label>
+                            ))}
+                          </div>
+
+                          <div className="mt-4 space-y-2">
+                            <label className="text-sm font-medium text-slate-700">Company contains</label>
+                            <Input value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)} placeholder="Type a company name" className="h-10 rounded-xl border-[#E5E7EB]" />
+                          </div>
+
+                          <div className="mt-5 flex gap-2">
+                            <Button type="button" className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900" onClick={() => closeAdvancedPanel()}>
+                              Apply filters
+                            </Button>
+                            <Button type="button" variant="outline" className="h-10 flex-1 rounded-full border-[#E5E7EB]" onClick={clearFilters}>
+                              Reset
+                            </Button>
+                          </div>
+                        </section>
+                      ) : null}
+                    </div>
 
                     <Button type="submit" className="h-10 rounded-full bg-primary-800 text-white hover:bg-primary-900">Search</Button>
                   </form>
@@ -879,29 +1035,45 @@ export default function JobsPage() {
         {leftRail}
       </aside>
 
-      {isAdvancedOpen ? <div className="fixed inset-0 z-50 bg-slate-900/40" role="presentation" onClick={() => setIsAdvancedOpen(false)} /> : null}
-      <section aria-label="Advanced filters" className={cn('fixed z-[60] bg-white p-5 transition-transform inset-x-0 bottom-0 max-h-[78vh] overflow-y-auto rounded-t-2xl border border-[#E5E7EB] xl:bottom-auto xl:right-6 xl:top-20 xl:w-[360px] xl:rounded-xl', isAdvancedOpen ? 'translate-y-0 xl:translate-y-0' : 'translate-y-full xl:translate-y-0 xl:translate-x-[130%]')}>
-        <div className="mb-4 flex items-center justify-between">
-          <h2 className="text-base font-semibold text-slate-900">Advanced filters</h2>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close advanced filters" onClick={() => setIsAdvancedOpen(false)}><X className="h-4 w-4" /></Button>
-        </div>
-        <div className="space-y-3">
-          {FILTER_LABELS.map((chip) => (
-            <label key={`advanced-${chip.key}`} className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700">
-              <span>{chip.label}</span>
-              <input type="checkbox" checked={filters[chip.key]} onChange={() => toggleFilter(chip.key)} className="h-4 w-4 accent-[#003366]" />
-            </label>
-          ))}
-        </div>
-        <div className="mt-4 space-y-2">
-          <label className="text-sm font-medium text-slate-700">Company contains</label>
-          <Input value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)} placeholder="Type a company name" className="h-10 rounded-xl border-[#E5E7EB]" />
-        </div>
-        <div className="mt-5 flex gap-2">
-          <Button type="button" className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900" onClick={() => setIsAdvancedOpen(false)}>Apply filters</Button>
-          <Button type="button" variant="outline" className="h-10 flex-1 rounded-full border-[#E5E7EB]" onClick={clearFilters}>Reset</Button>
-        </div>
-      </section>
+      {isAdvancedOpen && isMobileViewport ? <div className="fixed inset-0 z-50 bg-slate-900/40 md:hidden" role="presentation" onClick={() => closeAdvancedPanel()} /> : null}
+      {isAdvancedOpen && isMobileViewport ? (
+        <section
+          id="jobs-advanced-filters-panel"
+          ref={advancedMobileSheetRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Advanced filters"
+          tabIndex={-1}
+          className="fixed inset-0 z-[60] overflow-y-auto bg-white p-5 md:hidden"
+        >
+          <div className="mb-4 flex items-center justify-between">
+            <h2 className="text-base font-semibold text-slate-900">Advanced filters</h2>
+            <Button type="button" variant="ghost" size="icon" aria-label="Close advanced filters" onClick={() => closeAdvancedPanel()}>
+              <X className="h-4 w-4" />
+            </Button>
+          </div>
+          <div className="space-y-3">
+            {FILTER_LABELS.map((chip) => (
+              <label key={`mobile-advanced-${chip.key}`} className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700">
+                <span>{chip.label}</span>
+                <input type="checkbox" checked={filters[chip.key]} onChange={() => toggleFilter(chip.key)} className="h-4 w-4 accent-[#003366]" />
+              </label>
+            ))}
+          </div>
+          <div className="mt-4 space-y-2">
+            <label className="text-sm font-medium text-slate-700">Company contains</label>
+            <Input value={companyFilter} onChange={(event) => setCompanyFilter(event.target.value)} placeholder="Type a company name" className="h-10 rounded-xl border-[#E5E7EB]" />
+          </div>
+          <div className="mt-5 flex gap-2">
+            <Button type="button" className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900" onClick={() => closeAdvancedPanel()}>
+              Apply filters
+            </Button>
+            <Button type="button" variant="outline" className="h-10 flex-1 rounded-full border-[#E5E7EB]" onClick={clearFilters}>
+              Reset
+            </Button>
+          </div>
+        </section>
+      ) : null}
 
       {isApplyOpen ? <div className="fixed inset-0 z-[70] bg-slate-900/40" role="presentation" onClick={() => setIsApplyOpen(false)} /> : null}
       <aside aria-label="Apply to job" className={cn('fixed inset-y-0 right-0 z-[75] w-full max-w-[540px] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform', isApplyOpen ? 'translate-x-0' : 'translate-x-full')}>
