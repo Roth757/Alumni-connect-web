@@ -145,9 +145,9 @@ export function TopNav({
         <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           type="search"
-          placeholder="Search alumni, jobs, posts..."
+          placeholder="Search alumni, jobs, posts"
           aria-label="Search alumni, jobs, posts"
-          className="h-9 w-full truncate rounded-full border-border/60 bg-muted/40 pl-9 pr-3 text-sm placeholder:truncate focus-visible:ring-primary-500"
+          className="h-10 w-full truncate rounded-full border-border/60 bg-muted/40 pl-9 pr-3 text-sm placeholder:truncate focus-visible:ring-primary-500"
         />
       </div>
     );
