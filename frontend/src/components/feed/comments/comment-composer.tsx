@@ -16,7 +16,7 @@ type CommentComposerProps = {
   draft: string;
   placeholder: string;
   isSubmitting: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: (_value: string) => void;
   onSubmit: () => void;
 };
 

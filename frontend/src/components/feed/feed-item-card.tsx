@@ -5,8 +5,8 @@ import { PostCard } from '@/components/feed/post-card';
 type FeedItemCardProps = {
   item: FeedItem;
   isUpdatingEvent: number | null;
-  onRegister: (eventId: number) => void;
-  onCancelRegistration: (eventId: number) => void;
+  onRegister: (_eventId: number) => void;
+  onCancelRegistration: (_eventId: number) => void;
   viewerProfile?: Profile | null;
 };
 

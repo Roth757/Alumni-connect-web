@@ -6,7 +6,7 @@ type CommentSectionProps = {
   comments: NewsComment[];
   draft: string;
   isSubmitting: boolean;
-  onDraftChange: (value: string) => void;
+  onDraftChange: (_value: string) => void;
   onSubmit: () => void;
 };
 

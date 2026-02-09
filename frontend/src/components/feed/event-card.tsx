@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button';
 type EventCardProps = {
   event: Event;
   isUpdating: number | null;
-  onRegister: (eventId: number) => void;
-  onCancelRegistration: (eventId: number) => void;
+  onRegister: (_eventId: number) => void;
+  onCancelRegistration: (_eventId: number) => void;
 };
 
 export function EventCard({

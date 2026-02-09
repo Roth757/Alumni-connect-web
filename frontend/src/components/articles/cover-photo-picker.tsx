@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 type CoverPhotoPickerProps = {
   coverImageUrl?: string | null;
   isUploading?: boolean;
-  onUpload: (file: File | null) => void;
+  onUpload: (_file: File | null) => void;
   onRemove: () => void;
   readOnly?: boolean;
 };

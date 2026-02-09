@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import axios from 'axios';
@@ -186,7 +186,7 @@ export function FeedPage() {
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
 
-  const loadSuggestedConnections = async (profileId: number | null) => {
+  const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
     try {
       const profiles = await fetchProfiles();
       const filtered = profileId
@@ -199,9 +199,9 @@ export function FeedPage() {
         'Showing sample connections until the directory endpoint is available.'
       );
     }
-  };
+  }, []);
 
-  const loadFeed = async () => {
+  const loadFeed = useCallback(async () => {
     setIsLoading(true);
     setErrorMessage('');
     setNoticeMessage('');
@@ -212,7 +212,7 @@ export function FeedPage() {
       setPosts(feedResult.posts);
       setEvents(feedResult.events);
       setIsLoading(false); // Stop loading spinner once feed is ready
-      
+
       // Defer profile load until after initial render
       setTimeout(async () => {
         try {
@@ -258,11 +258,11 @@ export function FeedPage() {
       );
       setIsLoading(false);
     }
-  };
+  }, [loadSuggestedConnections]);
 
   useEffect(() => {
-    loadFeed();
-  }, []);
+    void loadFeed();
+  }, [loadFeed]);
 
   const feedItems = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];

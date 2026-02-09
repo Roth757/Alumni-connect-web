@@ -5,7 +5,7 @@ import { type PostComment } from '@/lib/feed';
 
 type CommentListProps = {
   comments: PostComment[];
-  onDelete: (comment: PostComment) => void;
+  onDelete: (_comment: PostComment) => void;
   isDeletingId: number | string | null;
 };
 

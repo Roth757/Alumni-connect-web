@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
 import { useParams, useRouter } from 'next/navigation';
 import axios from 'axios';
@@ -105,7 +105,7 @@ export default function ProfilePage() {
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
 
-  const loadProfile = async () => {
+  const loadProfile = useCallback(async () => {
     if (!username) {
       setErrorMessage('Invalid profile username.');
       setIsLoading(false);
@@ -176,11 +176,11 @@ export default function ProfilePage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [username]);
 
   useEffect(() => {
-    loadProfile();
-  }, [username]);
+    void loadProfile();
+  }, [loadProfile]);
 
   useEffect(() => {
     return () => {

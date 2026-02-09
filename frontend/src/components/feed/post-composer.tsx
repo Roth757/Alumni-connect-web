@@ -20,7 +20,7 @@ type PostComposerProps = {
   avatarVersion?: number | string | null;
   displayName?: string | null;
   actions?: ReactNode;
-  onCreatePost: (payload: {
+  onCreatePost: (_payload: {
     text?: string;
     visibility?: 'public' | 'alumni' | 'private';
     media?: Array<{
@@ -204,12 +204,20 @@ export function PostComposer({
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isConfirmOpen) {
         event.preventDefault();
-        handleClose();
+        if (isDirty) {
+          setIsConfirmOpen(true);
+          return;
+        }
+        setIsOpen(false);
+        setText('');
+        setVisibility('alumni');
+        setMedia([]);
+        setErrorMessage('');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [handleClose, isConfirmOpen, isOpen]);
+  }, [isConfirmOpen, isDirty, isOpen]);
 
   return (
     <>

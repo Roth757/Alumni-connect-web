@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 type AuthContextValue = {
   isAuthenticated: boolean;
-  login: (token: string) => void;
+  login: (_token: string) => void;
   logout: () => void;
 };
 

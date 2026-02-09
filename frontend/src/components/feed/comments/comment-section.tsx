@@ -1,6 +1,14 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import { CommentComposer } from '@/components/feed/comments/comment-composer';
 import { CommentList } from '@/components/feed/comments/comment-list';
 import {
@@ -50,20 +58,23 @@ export function CommentSection({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isDeletingId, setIsDeletingId] = useState<number | string | null>(null);
 
-  const loadComments = async (cursor?: string | null) => {
-    setIsLoading(true);
-    setLoadError('');
-    try {
-      const response = await fetchPostComments(postId, cursor ?? undefined);
-      setComments((prev) => (cursor ? [...prev, ...response.items] : response.items));
-      setNextCursor(response.nextCursor ?? null);
-      onCommentCountChange(response.commentCount);
-    } catch (error) {
-      setLoadError('Unable to load comments.');
-    } finally {
-      setIsLoading(false);
-    }
-  };
+  const loadComments = useCallback(
+    async (cursor?: string | null) => {
+      setIsLoading(true);
+      setLoadError('');
+      try {
+        const response = await fetchPostComments(postId, cursor ?? undefined);
+        setComments((prev) => (cursor ? [...prev, ...response.items] : response.items));
+        setNextCursor(response.nextCursor ?? null);
+        onCommentCountChange(response.commentCount);
+      } catch (error) {
+        setLoadError('Unable to load comments.');
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [onCommentCountChange, postId]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -73,7 +84,7 @@ export function CommentSection({
     if (comments.length === 0) {
       void loadComments();
     }
-  }, [isOpen]);
+  }, [comments.length, isOpen, loadComments]);
 
   const sortedComments = useMemo(() => {
     if (sort === 'relevant') {
