@@ -159,3 +159,7 @@ else:
             "BACKEND": "channels.layers.InMemoryChannelLayer",
         }
     }
+
+CSRF_TRUSTED_ORIGINS = [
+    "https://connect.baptistnha.uk",
+]
