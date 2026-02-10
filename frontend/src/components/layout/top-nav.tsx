@@ -273,6 +273,7 @@ export function TopNav({
                   src={getAvatarSrc(viewer?.avatarUrl, viewer?.avatarVersion)}
                   alt={viewer?.displayName || 'Profile'}
                   fill
+                  sizes="28px"
                   className="object-cover"
                 />
               </span>

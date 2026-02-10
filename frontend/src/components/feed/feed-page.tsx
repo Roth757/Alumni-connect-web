@@ -248,7 +248,10 @@ export function FeedPage() {
       let message = 'Unable to load the home feed.';
       if (axios.isAxiosError(error)) {
         message =
-          error.response?.data?.detail || error.response?.data?.error || message;
+          error.response?.data?.detail ||
+          error.response?.data?.error ||
+          error.message ||
+          message;
       }
       setErrorMessage(message);
       setPosts(mockPosts);

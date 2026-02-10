@@ -17,7 +17,23 @@ import {
   MeResponse,
 } from '@/lib/chat-types';
 
-const WS_BASE_URL = process.env.NEXT_PUBLIC_CHAT_WS_URL || 'ws://localhost:8000/ws/chat';
+const DEFAULT_CHAT_WS_BASE_URL = 'wss://connect.baptistnha.uk/ws/chat';
+
+const normalizeChatWsBaseUrl = (rawUrl: string) => {
+  const withWsProtocol = rawUrl
+    .replace(/^https:\/\//, 'wss://')
+    .replace(/^http:\/\//, 'ws://')
+    .replace(/\/$/, '');
+  return withWsProtocol.endsWith('/ws/chat')
+    ? withWsProtocol
+    : `${withWsProtocol}/ws/chat`;
+};
+
+const WS_BASE_URL = normalizeChatWsBaseUrl(
+  process.env.NEXT_PUBLIC_CHAT_WS_URL ||
+    process.env.NEXT_PUBLIC_WS_URL ||
+    DEFAULT_CHAT_WS_BASE_URL
+);
 
 const parseTimestamp = (value: string) => new Date(value).getTime();
 

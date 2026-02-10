@@ -1,7 +1,17 @@
 import axios from 'axios';
 
-const CHAT_API_BASE_URL =
-  process.env.NEXT_PUBLIC_CHAT_API_URL || 'http://localhost:8000/api';
+const DEFAULT_CHAT_API_BASE_PATH = '/api';
+const configuredChatApiUrl =
+  process.env.NEXT_PUBLIC_CHAT_API_URL || DEFAULT_CHAT_API_BASE_PATH;
+const trimmedChatApiUrl = configuredChatApiUrl.replace(/\/$/, '');
+const chatApiPathFromConfig =
+  trimmedChatApiUrl.replace(/^https?:\/\/[^/]+/, '') || DEFAULT_CHAT_API_BASE_PATH;
+const normalizedChatApiPath = chatApiPathFromConfig.startsWith('/')
+  ? chatApiPathFromConfig
+  : `/${chatApiPathFromConfig}`;
+const CHAT_API_BASE_URL = normalizedChatApiPath.endsWith('/api')
+  ? normalizedChatApiPath
+  : `${normalizedChatApiPath}/api`;
 
 export const chatApi = axios.create({
   baseURL: CHAT_API_BASE_URL,
