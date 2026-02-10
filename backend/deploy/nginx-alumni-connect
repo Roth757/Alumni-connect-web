@@ -4,7 +4,7 @@ upstream django {
 
 server {
     listen 80;
-    server_name 192.168.31.163;
+    server_name connect.baptistnha.uk 192.168.31.163;
     client_max_body_size 10M;
 
     # WebSocket support for real-time chat
