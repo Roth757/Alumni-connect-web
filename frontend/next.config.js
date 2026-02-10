@@ -57,16 +57,27 @@ const nextConfig = {
     ],
   },
   async rewrites() {
-    return [
-      {
-        source: '/api/v1/:path*',
-        destination: `${BACKEND_ORIGIN}/api/v1/:path*`,
-      },
-      {
-        source: '/api/:path*',
-        destination: `${BACKEND_ORIGIN}/api/:path*`,
-      },
-    ];
+    return {
+      // Use 'beforeFiles' to ensure rewrites run before Next.js handles the request
+      beforeFiles: [
+        {
+          source: '/api/v1/:path*/',
+          destination: `${BACKEND_ORIGIN}/api/v1/:path*/`,
+        },
+        {
+          source: '/api/v1/:path*',
+          destination: `${BACKEND_ORIGIN}/api/v1/:path*`,
+        },
+        {
+          source: '/api/:path*/',
+          destination: `${BACKEND_ORIGIN}/api/:path*/`,
+        },
+        {
+          source: '/api/:path*',
+          destination: `${BACKEND_ORIGIN}/api/:path*`,
+        },
+      ],
+    };
   },
 };
 

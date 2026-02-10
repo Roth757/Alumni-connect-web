@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 type AuthContextValue = {
   isAuthenticated: boolean;
-  login: (_token: string) => void;
+  login: (_token: string, _refreshToken?: string) => void;
   logout: () => void;
 };
 
@@ -35,15 +35,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const value = useMemo<AuthContextValue>(
     () => ({
       isAuthenticated,
-      login: (token: string) => {
+      login: (token: string, refreshToken?: string) => {
         if (typeof window !== 'undefined') {
           localStorage.setItem('access_token', token);
+          if (refreshToken) {
+            localStorage.setItem('refresh_token', refreshToken);
+          }
         }
         setIsAuthenticated(true);
       },
       logout: () => {
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
         }
         setIsAuthenticated(false);
       },

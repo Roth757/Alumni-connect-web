@@ -30,15 +30,91 @@ chatApi.interceptors.request.use((config) => {
   return config;
 });
 
+let isRefreshingChat = false;
+let failedQueueChat: Array<{
+  resolve: (value?: unknown) => void;
+  reject: (reason?: unknown) => void;
+}> = [];
+
+const processQueueChat = (error: unknown, token: string | null = null) => {
+  failedQueueChat.forEach((prom) => {
+    if (error) {
+      prom.reject(error);
+    } else {
+      prom.resolve(token);
+    }
+  });
+  failedQueueChat = [];
+};
+
 chatApi.interceptors.response.use(
   (response) => response,
-  (error) => {
-    if (error.response?.status === 401 && typeof window !== 'undefined') {
-      localStorage.removeItem('access_token');
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.href = '/login';
+  async (error) => {
+    const originalRequest = error.config;
+
+    if (error.response?.status === 401 && !originalRequest._retry) {
+      if (isRefreshingChat) {
+        return new Promise((resolve, reject) => {
+          failedQueueChat.push({ resolve, reject });
+        })
+          .then((token) => {
+            originalRequest.headers.Authorization = `Bearer ${token}`;
+            return chatApi(originalRequest);
+          })
+          .catch((err) => {
+            return Promise.reject(err);
+          });
+      }
+
+      originalRequest._retry = true;
+      isRefreshingChat = true;
+
+      const refreshToken =
+        typeof window !== 'undefined' ? localStorage.getItem('refresh_token') : null;
+
+      if (!refreshToken) {
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.href = '/login';
+          }
+        }
+        return Promise.reject(error);
+      }
+
+      try {
+        const response = await axios.post(
+          `${CHAT_API_BASE_URL}/auth/token/refresh/`,
+          { refresh: refreshToken },
+          { withCredentials: true }
+        );
+
+        const newAccessToken = response.data.access;
+        if (typeof window !== 'undefined') {
+          localStorage.setItem('access_token', newAccessToken);
+        }
+
+        chatApi.defaults.headers.common.Authorization = `Bearer ${newAccessToken}`;
+        originalRequest.headers.Authorization = `Bearer ${newAccessToken}`;
+
+        processQueueChat(null, newAccessToken);
+        return chatApi(originalRequest);
+      } catch (refreshError) {
+        processQueueChat(refreshError, null);
+        if (typeof window !== 'undefined') {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
+          if (!window.location.pathname.startsWith('/login')) {
+            window.location.href = '/login';
+          }
+        }
+        return Promise.reject(refreshError);
+      } finally {
+        isRefreshingChat = false;
       }
     }
+
     return Promise.reject(error);
   }
 );

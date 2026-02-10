@@ -37,12 +37,13 @@ export default function LoginPage() {
         : { username: identifier, password };
       const response = await chatApi.post('/auth/login', payload);
       const token = response.data?.access;
+      const refreshToken = response.data?.refresh;
 
       if (!token) {
         throw new Error('Missing token');
       }
 
-      login(token);
+      login(token, refreshToken);
       router.push('/home');
     } catch (error) {
       let message = 'Unable to sign in. Check your credentials and try again.';
