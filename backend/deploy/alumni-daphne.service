@@ -1,0 +1,18 @@
+[Unit]
+Description=Alumni Connect Daphne ASGI Server
+After=network.target
+
+[Service]
+Type=simple
+User=zax
+Group=zax
+WorkingDirectory=/home/zax/alumni-connect/backend
+Environment="PATH=/home/zax/alumni-connect/backend/myenv/bin"
+ExecStart=/home/zax/alumni-connect/backend/myenv/bin/daphne -b 0.0.0.0 -p 8000 config.asgi:application
+Restart=always
+RestartSec=3
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
