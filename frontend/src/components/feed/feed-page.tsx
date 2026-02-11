@@ -24,15 +24,12 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
+import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
 
 // Lazy load heavy components to reduce initial bundle
 const PostComposer = dynamic(
-  () => import('@/components/feed/post-composer').then((mod) => ({ default: mod.PostComposer })),
-  { ssr: false }
-);
-const RightPanel = dynamic(
-  () => import('@/components/feed/right-panel').then((mod) => ({ default: mod.RightPanel })),
+  () => import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
   { ssr: false }
 );
 
