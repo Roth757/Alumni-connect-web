@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import axios from 'axios';
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -14,6 +16,8 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { SiteHeader } from '@/components/layout/site-header';
+import { chatApi } from '@/lib/chat-api';
+import { useAuth } from '@/lib/auth';
 import api from '@/lib/api';
 
 const roleOptions = [
@@ -37,11 +41,14 @@ const initialFormState = {
 };
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const { login } = useAuth();
   const [formState, setFormState] = useState(initialFormState);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [showVerificationSteps, setShowVerificationSteps] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   type FormState = typeof initialFormState;
 
@@ -88,6 +95,71 @@ export default function RegisterPage() {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+    setErrorMessage('');
+    setSuccessMessage('');
+    setShowVerificationSteps(false);
+
+    if (!credentialResponse.credential) {
+      setErrorMessage('Unable to sign in with Google. Please try again.');
+      return;
+    }
+
+    if (!formState.terms_accepted || !formState.privacy_accepted) {
+      setErrorMessage('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const payload = {
+        id_token: credentialResponse.credential,
+        username: formState.username || undefined,
+        role: formState.role,
+        program: formState.program,
+        graduation_year: formState.graduation_year
+          ? Number(formState.graduation_year)
+          : undefined,
+        current_occupation: formState.current_occupation,
+        contact_phone: formState.contact_phone,
+        terms_accepted: formState.terms_accepted,
+        privacy_accepted: formState.privacy_accepted,
+      };
+
+      const response = await chatApi.post('/auth/google', payload);
+      const token = response.data?.access;
+      const refreshToken = response.data?.refresh;
+
+      if (!token) {
+        throw new Error('Missing token');
+      }
+
+      login(token, refreshToken);
+      router.push('/home');
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+        if (error.response?.status === 403 && detail?.toLowerCase().includes('pending')) {
+          setSuccessMessage(
+            'Thanks for registering! Your account is pending approval by the alumni office.'
+          );
+          setShowVerificationSteps(true);
+          return;
+        }
+        setErrorMessage(detail || 'Unable to sign in with Google. Please try again.');
+        return;
+      }
+      setErrorMessage('Unable to sign in with Google. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setErrorMessage('Google sign-in failed. Please try again.');
+  };
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f]">
       <SiteHeader variant="glass" />
@@ -118,6 +190,20 @@ export default function RegisterPage() {
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={handleSubmit}>
+                {googleClientId ? (
+                  <div className="space-y-3">
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={handleGoogleError}
+                      width="100%"
+                    />
+                    <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+                      <span className="h-px flex-1 bg-gray-200" />
+                      <span>or</span>
+                      <span className="h-px flex-1 bg-gray-200" />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-gray-700" htmlFor="first_name">

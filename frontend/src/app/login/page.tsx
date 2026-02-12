@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import axios from 'axios';
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { SiteHeader } from '@/components/layout/site-header';
@@ -25,6 +26,7 @@ export default function LoginPage() {
   const [password, setPassword] = useState('');
   const [errorMessage, setErrorMessage] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -57,6 +59,54 @@ export default function LoginPage() {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+    setErrorMessage('');
+
+    if (!credentialResponse.credential) {
+      setErrorMessage('Unable to sign in with Google. Please try again.');
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const response = await chatApi.post('/auth/google', {
+        id_token: credentialResponse.credential,
+      });
+      const token = response.data?.access;
+      const refreshToken = response.data?.refresh;
+
+      if (!token) {
+        throw new Error('Missing token');
+      }
+
+      login(token, refreshToken);
+      router.push('/home');
+    } catch (error) {
+      let message = 'Unable to sign in with Google. Please try again.';
+      if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+        if (
+          typeof detail === 'string' &&
+          (detail.toLowerCase().includes('terms') ||
+            detail.toLowerCase().includes('privacy'))
+        ) {
+          message =
+            'Please register first to accept the Terms and Privacy Policy.';
+        } else {
+          message = detail || error.response?.data?.error || message;
+        }
+      }
+      setErrorMessage(message);
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setErrorMessage('Google sign-in failed. Please try again.');
+  };
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f]">
       <SiteHeader variant="glass" />
@@ -87,6 +137,20 @@ export default function LoginPage() {
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={handleSubmit}>
+                {googleClientId ? (
+                  <div className="space-y-3">
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={handleGoogleError}
+                      width="100%"
+                    />
+                    <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+                      <span className="h-px flex-1 bg-gray-200" />
+                      <span>or</span>
+                      <span className="h-px flex-1 bg-gray-200" />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="space-y-2">
                   <label
                     className="text-sm font-medium text-gray-700"

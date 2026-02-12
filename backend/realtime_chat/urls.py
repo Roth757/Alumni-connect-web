@@ -12,6 +12,7 @@ from .views import (
     ConversationReadView,
     ConversationStartView,
     LoginView,
+    GoogleAuthView,
     MeView,
     RegisterView,
     ReportMessageView,
@@ -22,6 +23,7 @@ from .views import (
 urlpatterns = [
     path("auth/register", RegisterView.as_view()),
     path("auth/login", LoginView.as_view()),
+    path("auth/google", GoogleAuthView.as_view()),
     path("auth/token/refresh/", TokenRefreshView.as_view()),
     path("me", MeView.as_view()),
     path("connections", ConnectionsView.as_view()),
@@ -39,4 +41,3 @@ urlpatterns = [
     path("block/<int:user_id>", BlockDeleteView.as_view()),
     path("messages/<int:message_id>/soft-delete", SoftDeleteMessageView.as_view()),
 ]
-
