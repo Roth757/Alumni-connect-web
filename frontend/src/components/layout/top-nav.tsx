@@ -43,7 +43,7 @@ type TopNavProps = {
 
 const centerNavItems = [
   { label: 'Home', href: '/home', icon: Home, match: ['/home', '/news'] },
-  { label: 'Alumni directory', href: '/directory', icon: Users },
+  { label: 'Alumni directory', href: '/directory', icon: Users, match: ['/directory', '/network'] },
   { label: 'Jobs board', href: '/jobs', icon: Briefcase },
   { label: 'Events', href: '/events', icon: Calendar },
   { label: 'Mentorship', href: '/mentorship', icon: GraduationCap },

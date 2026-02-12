@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { Event } from '@/lib/feed';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
+import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 
 type EventCardProps = {
   event: Event;
@@ -27,34 +27,36 @@ export function EventCard({
     : null;
 
   return (
-    <Card>
-      <CardHeader className="space-y-2">
+    <Card variant="panel">
+      <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <CardTitle className="text-xl text-primary-800">{event.title}</CardTitle>
-          <span className="rounded-full bg-emerald-50 px-2 py-1 text-xs font-semibold text-emerald-700">
+          <CardTitle className="text-[18px] font-semibold text-slate-900">
+            {event.title}
+          </CardTitle>
+          <span className="rounded-full bg-primary-50 px-2 py-1 text-xs font-semibold text-primary-700">
             Event
           </span>
         </div>
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm text-slate-500">
           {event.description || 'Upcoming alumni gathering.'}
         </p>
       </CardHeader>
-      <CardContent className="space-y-4">
-        <div className="grid gap-2 text-sm text-muted-foreground">
+      <CardContent className="space-y-4 pt-0">
+        <div className="grid gap-2 text-sm text-slate-500">
           <p>
-            <span className="font-medium text-foreground">Date:</span> {startDate}
+            <span className="font-medium text-slate-900">Date:</span> {startDate}
           </p>
           <p>
-            <span className="font-medium text-foreground">Time:</span> {startTime}
+            <span className="font-medium text-slate-900">Time:</span> {startTime}
             {endTime ? ` - ${endTime}` : ''}
           </p>
           <p>
-            <span className="font-medium text-foreground">Location:</span>{' '}
+            <span className="font-medium text-slate-900">Location:</span>{' '}
             {event.location || 'AUPP campus'}
           </p>
           {event.spots_remaining !== null ? (
             <p>
-              <span className="font-medium text-foreground">
+              <span className="font-medium text-slate-900">
                 Spots remaining:
               </span>{' '}
               {event.spots_remaining}
@@ -63,24 +65,24 @@ export function EventCard({
         </div>
         <div className="flex flex-wrap gap-2">
           {event.is_registered ? (
-            <Button
-              variant="outline"
+            <SecondaryButton
+              size="sm"
               onClick={() => onCancelRegistration(event.id)}
               disabled={isUpdating === event.id}
             >
               {isUpdating === event.id ? 'Updating...' : 'Cancel registration'}
-            </Button>
+            </SecondaryButton>
           ) : (
-            <Button
-              className="bg-primary-800 hover:bg-primary-900"
+            <PrimaryButton
+              size="sm"
               onClick={() => onRegister(event.id)}
               disabled={isUpdating === event.id}
             >
               {isUpdating === event.id ? 'Registering...' : 'Register'}
-            </Button>
+            </PrimaryButton>
           )}
           <Link href="/events">
-            <Button variant="outline">View details</Button>
+            <SecondaryButton size="sm">View details</SecondaryButton>
           </Link>
         </div>
       </CardContent>

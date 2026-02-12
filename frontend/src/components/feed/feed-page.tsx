@@ -5,11 +5,12 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PageShell } from '@/components/layout/page-shell';
+import { Sidebar } from '@/components/feed/sidebar';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   cancelEventRegistration,
   createPost,
@@ -264,6 +265,26 @@ export function FeedPage() {
     void loadFeed();
   }, [loadFeed]);
 
+  useEffect(() => {
+    if (typeof window === 'undefined') return undefined;
+
+    const mediaQuery = window.matchMedia('(min-width: 1280px)');
+    const applyScrollLock = () => {
+      const value = mediaQuery.matches ? 'hidden' : '';
+      document.documentElement.style.overflow = value;
+      document.body.style.overflow = value;
+    };
+
+    applyScrollLock();
+    mediaQuery.addEventListener('change', applyScrollLock);
+
+    return () => {
+      mediaQuery.removeEventListener('change', applyScrollLock);
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
+  }, []);
+
   const feedItems = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];
     posts.forEach((post) => {
@@ -410,7 +431,27 @@ export function FeedPage() {
 
   return (
     <AppShell title="Home">
-      <DashboardLayout
+      <PageShell
+        className="xl:h-[calc(100vh-128px)] xl:overflow-hidden"
+        containerClassName="xl:mt-0 xl:h-full xl:pt-6"
+        contentClassName="xl:min-h-0 xl:overflow-y-auto xl:pr-2 xl:pb-6"
+        leftSidebar={
+          <Sidebar
+            isAdmin={isAdmin}
+            viewer={
+              viewerProfile
+                ? {
+                    name: formatName(viewerProfile),
+                    username: viewerProfile.user.username,
+                    roleLabel: isAdmin ? 'Admin access' : undefined,
+                    currentOccupation: viewerProfile.current_occupation,
+                    profilePictureUrl: viewerProfile.profile_picture_url,
+                    profilePictureVersion: viewerProfile.avatar_version ?? null,
+                  }
+                : null
+            }
+          />
+        }
         rightSidebar={
           <RightPanel
             upcomingEvents={upcomingEvents}
@@ -418,6 +459,29 @@ export function FeedPage() {
           />
         }
       >
+        <Card variant="panel">
+          <CardContent className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="text-[20px] font-semibold text-slate-900">Feed</h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Catch up on alumni updates, events, and community highlights.
+                </p>
+              </div>
+              {isAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/news">
+                    <SecondaryButton size="sm">Create post</SecondaryButton>
+                  </Link>
+                  <Link href="/events">
+                    <PrimaryButton size="sm">Create event</PrimaryButton>
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+
         {errorMessage ? (
           <AlertBanner variant="error" title="Unable to load feed">
             {errorMessage}
@@ -434,47 +498,23 @@ export function FeedPage() {
             <SkeletonLoader rows={5} />
           </div>
         ) : (
-          <div className="space-y-6">
-            <div className="mx-auto w-full max-w-[680px] space-y-6">
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                <PageHeader
-                  title="Feed"
-                  className="sm:flex-col sm:items-start sm:justify-start lg:flex-1"
-                />
-                <div className="w-full ">
-                  <PostComposer
-                    onCreatePost={handleCreatePost}
-                    avatarUrl={viewerProfile?.profile_picture_url}
-                    avatarVersion={viewerProfile?.avatar_version ?? null}
-                    displayName={viewerProfile ? formatName(viewerProfile) : null}
-                    actions={
-                      isAdmin ? (
-                        <>
-                          <Link href="/news">
-                            <SecondaryButton>Create post</SecondaryButton>
-                          </Link>
-                          <Link href="/events">
-                            <PrimaryButton>Create event</PrimaryButton>
-                          </Link>
-                        </>
-                      ) : null
-                    }
-                  />
-                </div>
-              </div>
-              <div className="max-h-[calc(100vh-240px)] overflow-y-auto pr-2">
-                <FeedList
-                  items={feedItems}
-                  isUpdatingEvent={isUpdatingEvent}
-                  onRegister={handleRegister}
-                  onCancelRegistration={handleCancelRegistration}
-                  viewerProfile={viewerProfile}
-                />
-              </div>
-            </div>
+          <div className="space-y-4">
+            <PostComposer
+              onCreatePost={handleCreatePost}
+              avatarUrl={viewerProfile?.profile_picture_url}
+              avatarVersion={viewerProfile?.avatar_version ?? null}
+              displayName={viewerProfile ? formatName(viewerProfile) : null}
+            />
+            <FeedList
+              items={feedItems}
+              isUpdatingEvent={isUpdatingEvent}
+              onRegister={handleRegister}
+              onCancelRegistration={handleCancelRegistration}
+              viewerProfile={viewerProfile}
+            />
           </div>
         )}
-      </DashboardLayout>
+      </PageShell>
     </AppShell>
   );
 }

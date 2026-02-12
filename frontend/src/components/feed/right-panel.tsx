@@ -2,7 +2,9 @@ import Link from 'next/link';
 import { CalendarClock, UserPlus } from 'lucide-react';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { SectionCard } from '@/components/ui/section-card';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { ListItemRow } from '@/components/ui/list-item-row';
+import { NetworkAvatar } from '@/components/network/network-avatar';
 import { Event, Profile, formatName } from '@/lib/feed';
 import { ProfileLink } from '@/components/profile/profile-link';
 
@@ -15,74 +17,124 @@ export function RightPanel({
   upcomingEvents,
   suggestedConnections,
 }: RightPanelProps) {
+  const showEventsEmpty = upcomingEvents.length === 0;
+  const showConnectionsEmpty = suggestedConnections.length === 0;
+
   return (
-    <div className="space-y-6">
-      <SectionCard title="Upcoming events">
-        <div className="space-y-4">
-          {upcomingEvents.length === 0 ? (
+    <div className="space-y-4">
+      <Card variant="panel">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle className="text-[18px] font-semibold text-slate-900">
+              Upcoming events
+            </CardTitle>
+            {!showEventsEmpty ? (
+              <CardAction>
+                <Link href="/events">
+                  <SecondaryButton size="sm">View all</SecondaryButton>
+                </Link>
+              </CardAction>
+            ) : null}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0">
+          {showEventsEmpty ? (
             <EmptyState
+              variant="panel"
               title="No events scheduled yet"
               description="Check back for reunions, mixers, and alumni updates."
+              icon={<CalendarClock className="h-4 w-4" />}
+              action={
+                <Link href="/events">
+                  <SecondaryButton size="sm">View all events</SecondaryButton>
+                </Link>
+              }
             />
           ) : (
             upcomingEvents.map((event) => (
               <div
                 key={event.id}
-                className="rounded-lg border border-border p-3"
+                className="rounded-lg border border-[#E5E7EB] p-3"
               >
-                <div className="flex items-center gap-2 text-sm font-medium text-foreground">
+                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
                   <CalendarClock className="h-4 w-4 text-primary-700" />
                   {event.title}
                 </div>
-                <p className="mt-2 text-xs text-muted-foreground">
+                <p className="mt-2 text-xs text-slate-500">
                   {new Date(event.start_at).toLocaleString()}
                 </p>
-                <p className="mt-1 text-sm text-muted-foreground">
+                <p className="mt-1 text-sm text-slate-500">
                   {event.location || 'AUPP campus'}
                 </p>
               </div>
             ))
           )}
-          <Link href="/events">
-            <SecondaryButton className="w-full">View all events</SecondaryButton>
-          </Link>
-        </div>
-      </SectionCard>
+        </CardContent>
+      </Card>
 
-      <SectionCard title="Suggested connections">
-        <div className="space-y-4">
-          {suggestedConnections.length === 0 ? (
+      <Card variant="panel">
+        <CardHeader className="pb-3">
+          <div className="flex items-center justify-between gap-3">
+            <CardTitle className="text-[18px] font-semibold text-slate-900">
+              Suggested connections
+            </CardTitle>
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0">
+          {showConnectionsEmpty ? (
             <EmptyState
+              variant="panel"
               title="Suggestions coming soon"
               description="We will highlight alumni to connect with."
+              icon={<UserPlus className="h-4 w-4" />}
+              action={
+                <Link href="/directory">
+                  <PrimaryButton size="sm">Browse directory</PrimaryButton>
+                </Link>
+              }
             />
           ) : (
-            suggestedConnections.map((profile) => (
-              <div
-                key={profile.id}
-                className="flex items-start justify-between gap-3 rounded-lg border border-border p-3"
-              >
-                <div>
-                  <ProfileLink
-                    username={profile.user.username}
-                    className="text-sm font-medium text-foreground"
-                    title={formatName(profile)}
-                  >
-                    {formatName(profile)}
-                  </ProfileLink>
-                  <p className="text-xs text-muted-foreground">
-                    {profile.current_occupation || 'AUPP alumni'}
-                  </p>
-                </div>
-                <UserPlus className="h-4 w-4 text-muted-foreground" />
-              </div>
-            ))
+            <div className="space-y-3">
+              {suggestedConnections.map((profile) => (
+                <ListItemRow
+                  key={profile.id}
+                  leading={
+                    <NetworkAvatar
+                      name={formatName(profile)}
+                      avatarUrl={profile.profile_picture_url}
+                      avatarVersion={profile.avatar_version ?? null}
+                      size="sm"
+                    />
+                  }
+                  title={
+                    <ProfileLink
+                      username={profile.user.username}
+                      className="block truncate"
+                      title={formatName(profile)}
+                    >
+                      {formatName(profile)}
+                    </ProfileLink>
+                  }
+                  subtitle={profile.current_occupation || 'AUPP alumni'}
+                  action={
+                    <Link href="/network?tab=discover">
+                      <SecondaryButton size="sm" className="h-8 px-3">
+                        <UserPlus className="mr-1 h-4 w-4" />
+                        Connect
+                      </SecondaryButton>
+                    </Link>
+                  }
+                />
+              ))}
+              <Link href="/directory">
+                <PrimaryButton className="w-full" size="sm">
+                  Browse directory
+                </PrimaryButton>
+              </Link>
+            </div>
           )}
-          <Link href="/directory">
-            <PrimaryButton className="w-full">Browse directory</PrimaryButton>
-          </Link>
-        </div>
-      </SectionCard>
+        </CardContent>
+      </Card>
     </div>
   );
 }

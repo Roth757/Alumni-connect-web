@@ -7,9 +7,10 @@ import {
   type ReactNode,
 } from 'react';
 import Image from 'next/image';
-import { Image as ImageIcon, X } from 'lucide-react';
-import { Card, CardContent } from '@/components/ui/card';
+import { CalendarPlus, Image as ImageIcon, Link2, X } from 'lucide-react';
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { uploadMedia } from '@/lib/feed';
@@ -171,6 +172,14 @@ export function PostComposer({
     setTimeout(() => textareaRef.current?.focus(), 0);
   };
 
+  const handleOpenFromInput = (
+    event: React.MouseEvent<HTMLInputElement> | React.FocusEvent<HTMLInputElement>
+  ) => {
+    event.preventDefault();
+    handleOpen();
+    event.currentTarget.blur();
+  };
+
   const handleDiscard = () => {
     setIsConfirmOpen(false);
     setIsOpen(false);
@@ -221,10 +230,18 @@ export function PostComposer({
 
   return (
     <>
-      <Card>
-        <CardContent className="space-y-4 p-4">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="h-12 w-12 overflow-hidden rounded-full border border-border bg-card">
+      <Card variant="panel">
+        <CardHeader className="pb-3">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <CardTitle className="text-[18px] font-semibold text-slate-900">
+              Create post
+            </CardTitle>
+            {actions ? <CardAction>{actions}</CardAction> : null}
+          </div>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0">
+          <div className="flex items-center gap-3">
+            <div className="h-12 w-12 overflow-hidden rounded-full border border-[#E5E7EB] bg-white">
               <Image
                 src={getAvatarSrc(avatarUrl, avatarVersion)}
                 alt="Profile"
@@ -233,18 +250,43 @@ export function PostComposer({
                 className="h-full w-full object-cover"
               />
             </div>
-            <button
+            <Input
+              variant="pill"
+              placeholder="Start a post"
+              readOnly
+              onFocus={handleOpenFromInput}
+              className="cursor-pointer"
+            />
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <Button
               type="button"
-              className="w-full rounded-full border border-border px-4 py-2 text-left text-sm text-muted-foreground transition-colors hover:border-slate-400 sm:flex-1"
+              variant="outline"
+              className="h-9 rounded-full border-[#E5E7EB] text-slate-600 hover:bg-slate-50"
+              onClick={openWithPicker}
+            >
+              <ImageIcon className="mr-2 h-4 w-4" />
+              Photo
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-full border-[#E5E7EB] text-slate-600 hover:bg-slate-50"
               onClick={handleOpen}
             >
-              Start a post
-            </button>
-            {actions ? (
-              <div className="flex items-center gap-2 sm:shrink-0">
-                {actions}
-              </div>
-            ) : null}
+              <Link2 className="mr-2 h-4 w-4" />
+              Link
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 rounded-full border-[#E5E7EB] text-slate-600 hover:bg-slate-50"
+              onClick={handleOpen}
+            >
+              <CalendarPlus className="mr-2 h-4 w-4" />
+              Event
+            </Button>
           </div>
         </CardContent>
       </Card>
