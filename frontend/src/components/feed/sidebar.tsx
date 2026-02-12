@@ -96,7 +96,7 @@ export function Sidebar({ isAdmin, viewer }: SidebarProps) {
                 Messages
               </Link>
               <Link
-                href="/connections"
+                href="/network?tab=connections"
                 className={cn(
                   'rounded-full border border-border px-3 py-1 text-muted-foreground',
                   'hover:border-primary-200 hover:text-primary-700'

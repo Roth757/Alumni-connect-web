@@ -30,8 +30,8 @@ export const navItems: NavItem[] = [
     group: 'primary',
   },
   {
-    label: 'Connections',
-    href: '/connections',
+    label: 'Network',
+    href: '/network',
     icon: Handshake,
     group: 'networking',
   },
