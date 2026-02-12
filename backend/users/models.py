@@ -77,6 +77,7 @@ class Profile(models.Model):
     notify_email = models.BooleanField(default=True)
     notify_sms = models.BooleanField(default=False)
     notify_in_app = models.BooleanField(default=True)
+    google_subject = models.CharField(max_length=255, unique=True, null=True, blank=True)
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     privacy_policy_accepted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

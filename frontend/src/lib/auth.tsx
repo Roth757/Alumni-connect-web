@@ -1,6 +1,7 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { clearProfileMeCache } from '@/lib/feed';
 
 type AuthContextValue = {
   isAuthenticated: boolean;
@@ -36,6 +37,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isAuthenticated,
       login: (token: string, refreshToken?: string) => {
+        clearProfileMeCache();
         if (typeof window !== 'undefined') {
           localStorage.setItem('access_token', token);
           if (refreshToken) {
@@ -45,6 +47,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAuthenticated(true);
       },
       logout: () => {
+        clearProfileMeCache();
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');

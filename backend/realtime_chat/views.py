@@ -248,21 +248,43 @@ class GoogleAuthView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
-        user = User.objects.filter(email__iexact=email).first()
+        google_subject = token_info.get("sub")
+        if not google_subject:
+            return Response(
+                {"detail": "Google account identifier not available."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        profile = (
+            Profile.objects.select_related("user")
+            .filter(google_subject=google_subject)
+            .first()
+        )
+        user = profile.user if profile else None
         created = False
 
         if not user:
-            requested_username = request.data.get("username") or email.split("@")[0]
-            username = build_unique_username(requested_username)
-            user = User.objects.create_user(
-                username=username,
-                email=email,
-                password=None,
-                first_name=token_info.get("given_name", ""),
-                last_name=token_info.get("family_name", ""),
-            )
-            created = True
-        else:
+            email_matches = list(User.objects.filter(email__iexact=email).order_by("id")[:2])
+            if len(email_matches) > 1:
+                return Response(
+                    {"detail": "Multiple accounts exist with this email. Contact support."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if email_matches:
+                user = email_matches[0]
+            else:
+                requested_username = request.data.get("username") or email.split("@")[0]
+                username = build_unique_username(requested_username)
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=None,
+                    first_name=token_info.get("given_name", ""),
+                    last_name=token_info.get("family_name", ""),
+                )
+                created = True
+
+        if not created:
             updates = []
             given_name = token_info.get("given_name")
             family_name = token_info.get("family_name")
@@ -275,7 +297,13 @@ class GoogleAuthView(APIView):
             if updates:
                 user.save(update_fields=updates)
 
-        profile = getattr(user, "profile", None)
+        if not profile:
+            profile = getattr(user, "profile", None)
+        if profile and profile.google_subject and profile.google_subject != google_subject:
+            return Response(
+                {"detail": "Google account is already linked to another profile."},
+                status=status.HTTP_409_CONFLICT,
+            )
         if not profile:
             role = request.data.get("role", Profile.Role.STUDENT)
             allowed_roles = {Profile.Role.STUDENT, Profile.Role.ALUMNI}
@@ -333,9 +361,13 @@ class GoogleAuthView(APIView):
                 notify_email=get_boolean(request.data.get("notify_email"), default=True),
                 notify_sms=get_boolean(request.data.get("notify_sms")),
                 notify_in_app=get_boolean(request.data.get("notify_in_app"), default=True),
+                google_subject=google_subject,
                 terms_accepted_at=timezone.now() if terms_accepted else None,
                 privacy_policy_accepted_at=timezone.now() if privacy_accepted else None,
             )
+        elif not profile.google_subject:
+            profile.google_subject = google_subject
+            profile.save(update_fields=["google_subject"])
 
         if profile.approval_status != Profile.ApprovalStatus.APPROVED:
             return Response(
