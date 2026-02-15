@@ -180,6 +180,9 @@ export default function NetworkPage() {
   const [pendingConnectActions, setPendingConnectActions] = useState<
     Record<number, boolean>
   >({});
+  const [optimisticHiddenSuggestions, setOptimisticHiddenSuggestions] = useState<
+    Record<number, boolean>
+  >({});
 
   const setRequestPending = (requestId: number, nextState: boolean) => {
     setPendingRequestActions((previous) => {
@@ -199,11 +202,22 @@ export default function NetworkPage() {
     });
   };
 
+  const setSuggestionHidden = (profileId: number, nextState: boolean) => {
+    setOptimisticHiddenSuggestions((previous) => {
+      const next = { ...previous };
+      if (nextState) next[profileId] = true;
+      else delete next[profileId];
+      return next;
+    });
+  };
+
   const loadProfiles = useCallback(async () => {
     setIsProfilesLoading(true);
     setProfilesError('');
     try {
-      const response = await api.get('/profiles/');
+      const response = await api.get('/profiles/suggestions/', {
+        params: { limit: 120 },
+      });
       setProfiles(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
       setProfilesError(getErrorMessage(error, 'Unable to load alumni suggestions.'));
@@ -317,11 +331,45 @@ export default function NetworkPage() {
     () => requests.filter((request) => request.status === 'accepted'),
     [requests]
   );
+  const { connectedIds, pendingIds } = useMemo(() => {
+    const connected = new Set<number>();
+    const pending = new Set<number>();
+
+    requests.forEach((request) => {
+      const otherProfileId = request.is_incoming
+        ? request.from_profile
+        : request.to_profile;
+      if (request.status === 'accepted') connected.add(otherProfileId);
+      if (request.status === 'pending') pending.add(otherProfileId);
+    });
+
+    return { connectedIds: connected, pendingIds: pending };
+  }, [requests]);
 
   const outgoingPendingCount = outgoingRequests.length;
   const acceptedCount = acceptedRequests.length;
   const followingCount = acceptedCount;
   const requestMenuCount = incomingRequests.length + outgoingRequests.length;
+
+  useEffect(() => {
+    setOptimisticHiddenSuggestions((previous) => {
+      const keys = Object.keys(previous);
+      if (keys.length === 0) return previous;
+      const next = { ...previous };
+      let changed = false;
+      keys.forEach((key) => {
+        const profileId = Number(key);
+        if (
+          connectedIds.has(profileId) ||
+          pendingIds.has(profileId)
+        ) {
+          delete next[profileId];
+          changed = true;
+        }
+      });
+      return changed ? next : previous;
+    });
+  }, [connectedIds, pendingIds]);
 
   const incomingRequestItems: RequestListItem[] = useMemo(
     () =>
@@ -446,6 +494,9 @@ export default function NetworkPage() {
 
     return visibleProfiles
       .filter((profile) => {
+        if (optimisticHiddenSuggestions[profile.id]) return false;
+        if (connectedIds.has(profile.id)) return false;
+        if (pendingIds.has(profile.id)) return false;
         const connection = connectionByProfile[profile.id];
         if (connection && ACTIVE_CONNECTION_STATUSES.has(connection.status)) return false;
         if (quickFilters.sameProgram && viewer.program) {
@@ -462,7 +513,15 @@ export default function NetworkPage() {
         if (scoreDifference !== 0) return scoreDifference;
         return formatName(left).localeCompare(formatName(right));
       });
-  }, [visibleProfiles, viewer, connectionByProfile, quickFilters]);
+  }, [
+    visibleProfiles,
+    viewer,
+    connectionByProfile,
+    quickFilters,
+    optimisticHiddenSuggestions,
+    connectedIds,
+    pendingIds,
+  ]);
 
   const discoverItems: DiscoverListItem[] = useMemo(
     () =>
@@ -556,6 +615,7 @@ export default function NetworkPage() {
     const existing = connectionByProfile[profileId];
     if (existing && ACTIVE_CONNECTION_STATUSES.has(existing.status)) return;
 
+    setSuggestionHidden(profileId, true);
     setConnectPending(profileId, true);
     setActionError('');
     setActionMessage('');
@@ -581,6 +641,7 @@ export default function NetworkPage() {
       }
       setActionMessage('Connection request sent.');
     } catch (error) {
+      setSuggestionHidden(profileId, false);
       setActionError(getErrorMessage(error, 'Unable to send connection request.'));
     } finally {
       setConnectPending(profileId, false);

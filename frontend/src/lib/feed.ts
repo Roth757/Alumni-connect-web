@@ -159,6 +159,14 @@ export type ConnectionStatus =
   | { status: 'none' }
   | { status: 'pending' | 'accepted' | 'declined' | 'canceled'; direction: 'incoming' | 'outgoing'; request_id: number };
 
+export type ConnectionRequestSummary = {
+  id: number;
+  from_profile: number;
+  to_profile: number;
+  status: 'pending' | 'accepted' | 'declined' | 'canceled' | string;
+  is_incoming: boolean;
+};
+
 const PROFILE_ME_CACHE_TTL_MS = 30_000;
 let profileMeCache: ProfileMeResponse | null = null;
 let profileMeCacheExpiresAt = 0;
@@ -424,6 +432,19 @@ export const fetchProfileMe = async (options?: { force?: boolean }) => {
 export const fetchProfiles = async () => {
   const response = await api.get('/profiles/');
   return (response.data || []) as Profile[];
+};
+
+export const fetchSuggestedProfiles = async (options?: { limit?: number }) => {
+  const limit = typeof options?.limit === 'number' ? options.limit : 10;
+  const response = await api.get('/profiles/suggestions/', {
+    params: { limit },
+  });
+  return asList<Profile>(response.data);
+};
+
+export const fetchConnectionRequests = async () => {
+  const response = await api.get('/connections/');
+  return asList<ConnectionRequestSummary>(response.data);
 };
 
 export const fetchProfileByUsername = async (username: string) => {

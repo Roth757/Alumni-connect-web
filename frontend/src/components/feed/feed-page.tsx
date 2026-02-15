@@ -15,8 +15,9 @@ import {
   cancelEventRegistration,
   createPost,
   fetchFeed,
+  fetchConnectionRequests,
   fetchProfileMe,
-  fetchProfiles,
+  fetchSuggestedProfiles,
   formatName,
   registerForEvent,
   type Event,
@@ -186,10 +187,27 @@ export function FeedPage() {
 
   const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
     try {
-      const profiles = await fetchProfiles();
-      const filtered = profileId
-        ? profiles.filter((profile) => profile.id !== profileId)
-        : profiles;
+      const [profiles, requests] = await Promise.all([
+        fetchSuggestedProfiles({ limit: 12 }),
+        fetchConnectionRequests(),
+      ]);
+      const connectedIds = new Set<number>();
+      const pendingIds = new Set<number>();
+
+      requests.forEach((request) => {
+        const otherProfileId = request.is_incoming
+          ? request.from_profile
+          : request.to_profile;
+        if (request.status === 'accepted') connectedIds.add(otherProfileId);
+        if (request.status === 'pending') pendingIds.add(otherProfileId);
+      });
+
+      const filtered = profiles.filter((profile) => {
+        if (profileId && profile.id === profileId) return false;
+        if (connectedIds.has(profile.id)) return false;
+        if (pendingIds.has(profile.id)) return false;
+        return true;
+      });
       setSuggestedConnections(filtered.slice(0, 4));
     } catch (error) {
       setSuggestedConnections(mockConnections);
