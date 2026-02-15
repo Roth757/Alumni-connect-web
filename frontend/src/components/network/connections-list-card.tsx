@@ -142,7 +142,7 @@ export function ConnectionsListCard({
                     </p>
                   </div>
                 </div>
-                <Link href="/messages" className="sm:shrink-0">
+                <Link href="/messaging" className="sm:shrink-0">
                   <Button
                     type="button"
                     variant="outline"

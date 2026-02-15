@@ -37,7 +37,7 @@ export const navItems: NavItem[] = [
   },
   {
     label: 'Messaging hub',
-    href: '/messages',
+    href: '/messaging',
     icon: MessagesSquare,
     group: 'networking',
   },

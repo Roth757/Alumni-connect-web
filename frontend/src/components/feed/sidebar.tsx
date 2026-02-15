@@ -140,8 +140,8 @@ export function Sidebar({ isAdmin, viewer }: SidebarProps) {
             </div>
             <div className="mt-2 flex flex-wrap gap-2 text-xs">
               <Link
-                href="/messages"
-                className={hubLinkClasses(isActive('/messages'))}
+                href="/messaging"
+                className={hubLinkClasses(isActive('/messaging'))}
               >
                 Messages
               </Link>

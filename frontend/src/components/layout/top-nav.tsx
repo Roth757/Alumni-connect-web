@@ -51,7 +51,7 @@ const centerNavItems = [
 ];
 
 const actionItems = [
-  { label: 'Messages', href: '/messages', icon: MessagesSquare },
+  { label: 'Messages', href: '/messaging', icon: MessagesSquare },
   { label: 'Notifications', href: '/notifications', icon: Bell },
 ];
 
