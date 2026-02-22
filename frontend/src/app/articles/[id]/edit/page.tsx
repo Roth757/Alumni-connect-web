@@ -1,9 +1,17 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { ArticleEditorShell } from '@/components/articles/article-editor-shell';
+
+const ArticleEditorShell = dynamic(
+  () =>
+    import('@/components/articles/article-editor-shell').then(
+      (mod) => mod.ArticleEditorShell
+    ),
+  { ssr: false, loading: () => <div className="animate-pulse rounded-lg bg-muted h-96" /> }
+);
 
 export default function EditArticlePage() {
   const params = useParams();

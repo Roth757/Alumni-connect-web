@@ -5,13 +5,29 @@ from api.models import Connection, ConnectionRequest
 from users.models import Profile
 
 
-def create_user(username, email, graduation_year=2020):
-    user = User.objects.create_user(username=username, email=email, password="pass1234")
+def create_user(
+    username,
+    email,
+    graduation_year=2020,
+    first_name="",
+    last_name="",
+    program="",
+    current_occupation="",
+):
+    user = User.objects.create_user(
+        username=username,
+        email=email,
+        password="pass1234",
+        first_name=first_name,
+        last_name=last_name,
+    )
     Profile.objects.create(
         user=user,
         role=Profile.Role.ALUMNI,
         approval_status=Profile.ApprovalStatus.APPROVED,
+        program=program,
         graduation_year=graduation_year,
+        current_occupation=current_occupation,
         contact_email=email,
         contact_phone="123456789",
     )
@@ -52,6 +68,52 @@ class DirectoryTests(APITestCase):
         target_data = next(item for item in response.data if item["id"] == target.profile.id)
         self.assertEqual(target_data["contact_email"], target.profile.contact_email)
         self.assertEqual(target_data["contact_phone"], target.profile.contact_phone)
+
+    def test_directory_supports_field_filters(self):
+        viewer = create_user("viewer_filters", "viewer_filters@example.com")
+        target = create_user(
+            "anna_chea",
+            "anna_chea@example.com",
+            graduation_year=2022,
+            first_name="Anna",
+            last_name="Chea",
+            program="Computer Science",
+            current_occupation="Software Engineer",
+        )
+        other = create_user(
+            "ben_ly",
+            "ben_ly@example.com",
+            graduation_year=2019,
+            first_name="Ben",
+            last_name="Ly",
+            program="Business",
+            current_occupation="Operations Analyst",
+        )
+        self.client.force_authenticate(user=viewer)
+
+        response = self.client.get("/api/v1/profiles/", {"name": "Anna"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(target.profile.id, ids)
+        self.assertNotIn(other.profile.id, ids)
+
+        response = self.client.get("/api/v1/profiles/", {"program": "computer"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(target.profile.id, ids)
+        self.assertNotIn(other.profile.id, ids)
+
+        response = self.client.get("/api/v1/profiles/", {"graduation_year": "2022"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(target.profile.id, ids)
+        self.assertNotIn(other.profile.id, ids)
+
+        response = self.client.get("/api/v1/profiles/", {"occupation": "engineer"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(target.profile.id, ids)
+        self.assertNotIn(other.profile.id, ids)
 
 
 class ProfileSuggestionsTests(APITestCase):

@@ -1,3 +1,7 @@
+const withBundleAnalyzer = require('@next/bundle-analyzer')({
+  enabled: process.env.ANALYZE === 'true',
+});
+
 /** @type {import('next').NextConfig} */
 const DEFAULT_REMOTE_BACKEND_ORIGIN = 'https://connect.baptistnha.uk';
 const DEFAULT_LOCAL_BACKEND_ORIGIN = 'http://localhost:8000';
@@ -129,4 +133,4 @@ const nextConfig = {
   },
 };
 
-module.exports = nextConfig;
+module.exports = withBundleAnalyzer(nextConfig);

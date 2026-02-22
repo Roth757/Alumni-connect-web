@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { navItems } from '@/components/layout/nav-items';
-import { fetchProfileMe } from '@/lib/feed';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { SidebarProfileCompact } from '@/components/layout/sidebar-profile-compact';
 import { subscribeIdentityUpdates, type UserIdentity } from '@/lib/identity';
 import { cn } from '@/lib/utils';
@@ -29,56 +29,26 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
   );
   const [role, setRole] = useState<UserRole | string | null>(roleProp ?? null);
 
+  const { data: profileData } = useProfileMe(!viewerProp);
+
   useEffect(() => {
-    let isActive = true;
-
-    if (viewerProp) {
-      return () => {};
-    }
-
-    const loadProfile = async () => {
-      try {
-        const response = await fetchProfileMe();
-        if (!isActive) {
-          return;
-        }
-        const user = response.user;
-        const profile = response.profile;
-        const username = user?.username || null;
-        const fullName = `${user?.first_name || ''} ${user?.last_name || ''}`.trim();
-        setViewer({
-          id: String(profile?.id || user?.id || ''),
-          username,
-          displayName: fullName || username || 'User',
-          avatarUrl: profile?.profile_picture_url || null,
-          avatarVersion: profile?.avatar_version ?? null,
-          coverUrl: profile?.cover_photo_url || null,
-          coverVersion: profile?.cover_version ?? null,
-          bio: null,
-        });
-        setRole(response.profile?.role || null);
-      } catch (error) {
-        if (isActive) {
-          setViewer({
-            id: '',
-            username: null,
-            displayName: 'User',
-            avatarUrl: null,
-            avatarVersion: null,
-            coverUrl: null,
-            coverVersion: null,
-            bio: null,
-          });
-        }
-      }
-    };
-
-    loadProfile();
-
-    return () => {
-      isActive = false;
-    };
-  }, [viewerProp]);
+    if (viewerProp || !profileData) return;
+    const user = profileData.user;
+    const profile = profileData.profile;
+    const username = user?.username || null;
+    const fullName = `${user?.first_name || ''} ${user?.last_name || ''}`.trim();
+    setViewer({
+      id: String(profile?.id || user?.id || ''),
+      username,
+      displayName: fullName || username || 'User',
+      avatarUrl: profile?.profile_picture_url || null,
+      avatarVersion: profile?.avatar_version ?? null,
+      coverUrl: profile?.cover_photo_url || null,
+      coverVersion: profile?.cover_version ?? null,
+      bio: null,
+    });
+    setRole(profileData.profile?.role || null);
+  }, [viewerProp, profileData]);
 
   useEffect(() => {
     if (viewerProp) {

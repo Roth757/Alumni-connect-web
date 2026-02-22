@@ -9,7 +9,7 @@ import {
   type FormEvent,
 } from 'react';
 import Image from 'next/image';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 import {
   Bookmark,
   BriefcaseBusiness,
@@ -30,10 +30,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { fetchProfileMe, type ProfileMeResponse } from '@/lib/feed';
+import { type ProfileMeResponse } from '@/lib/feed';
 import { getAvatarSrc } from '@/lib/identity';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
+import { useJobs, useInvalidateJobs } from '@/lib/hooks/use-api';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 
 type JobPost = {
   id: number;
@@ -164,17 +167,63 @@ const viewerFromPayload = (payload: ProfileMeResponse): ViewerState => {
 };
 
 export default function JobsPage() {
-  const [jobs, setJobs] = useState<JobPost[]>([]);
-  const [applications, setApplications] = useState<JobApplication[]>([]);
-  const [viewer, setViewer] = useState<ViewerState>({
-    id: null,
-    name: 'Alumni member',
-    role: null,
-    headline: 'Alumni member',
-    location: 'Location not set',
-    avatarUrl: null,
-    avatarVersion: null,
+  // ---- Data hooks ----
+  const {
+    data: jobsData,
+    isLoading: isJobsLoading,
+    error: jobsError,
+  } = useJobs();
+  const invalidateJobs = useInvalidateJobs();
+  const queryClient = useQueryClient();
+
+  const {
+    data: applicationsData,
+  } = useQuery<JobApplication[]>({
+    queryKey: ['job-applications'],
+    queryFn: async () => {
+      const res = await api.get('/job-applications/');
+      return res.data || [];
+    },
+    staleTime: 60_000,
   });
+
+  const { data: profileData } = useProfileMe();
+
+  const jobs = useMemo(() => (jobsData ?? []) as JobPost[], [jobsData]);
+  const applications = useMemo(() => (applicationsData ?? []) as JobApplication[], [applicationsData]);
+
+  const viewer = useMemo<ViewerState>(() => {
+    if (!profileData) {
+      return {
+        id: null,
+        name: 'Alumni member',
+        role: null,
+        headline: 'Alumni member',
+        location: 'Location not set',
+        avatarUrl: null,
+        avatarVersion: null,
+      };
+    }
+    return viewerFromPayload(profileData);
+  }, [profileData]);
+
+  const [isLoading, setIsLoading] = useState(true);
+
+  useEffect(() => {
+    if (!isJobsLoading) setIsLoading(false);
+  }, [isJobsLoading]);
+
+  const [loadError, setLoadError] = useState('');
+
+  useEffect(() => {
+    if (jobsError) {
+      setLoadError(
+        isAxiosError(jobsError)
+          ? (jobsError.response?.data?.detail || jobsError.response?.data?.error || 'Unable to load job postings.')
+          : 'Unable to load job postings.'
+      );
+    }
+  }, [jobsError]);
 
   const [jobsView, setJobsView] = useState<JobView>('discover');
   const [filters, setFilters] = useState<Filters>(DEFAULT_FILTERS);
@@ -187,9 +236,7 @@ export default function JobsPage() {
   const [hiddenJobIds, setHiddenJobIds] = useState<number[]>([]);
   const [recentSearches, setRecentSearches] = useState<Array<{ keyword: string; location: string }>>([]);
 
-  const [isLoading, setIsLoading] = useState(true);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [loadError, setLoadError] = useState('');
   const [applyError, setApplyError] = useState('');
   const [toast, setToast] = useState<Toast>(null);
 
@@ -237,46 +284,6 @@ export default function JobsPage() {
     const spaceAbove = triggerRect.top;
     setOpenAdvancedAbove(spaceBelow < panelHeight + 16 && spaceAbove > spaceBelow);
   }, [isAdvancedOpen, isMobileViewport]);
-
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-    await Promise.all([
-      (async () => {
-        try {
-          const response = await api.get('/jobs/');
-          setJobs(response.data || []);
-        } catch (error) {
-          let message = 'Unable to load job postings.';
-          if (axios.isAxiosError(error)) {
-            message = error.response?.data?.detail || error.response?.data?.error || message;
-          }
-          setLoadError(message);
-        }
-      })(),
-      (async () => {
-        try {
-          const response = await api.get('/job-applications/');
-          setApplications(response.data || []);
-        } catch {
-          setApplications([]);
-        }
-      })(),
-      (async () => {
-        try {
-          const response = await fetchProfileMe();
-          setViewer(viewerFromPayload(response));
-        } catch {
-          // keep defaults
-        }
-      })(),
-    ]);
-    setIsLoading(false);
-  }, []);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -515,10 +522,11 @@ export default function JobsPage() {
       });
       pushToast('Application submitted successfully.', 'success');
       setIsApplyOpen(false);
-      await loadData();
+      invalidateJobs();
+      queryClient.invalidateQueries({ queryKey: ['job-applications'] });
     } catch (error) {
       let message = 'Unable to submit application.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setApplyError(message);
@@ -811,7 +819,7 @@ export default function JobsPage() {
                 <AlertBanner variant="error" title="Failed to load jobs">
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <p>{loadError}</p>
-                    <Button type="button" variant="outline" className="h-9 border-red-200 bg-white text-red-700 hover:bg-red-50" onClick={() => void loadData()}>
+                    <Button type="button" variant="outline" className="h-9 border-red-200 bg-white text-red-700 hover:bg-red-50" onClick={() => { invalidateJobs(); queryClient.invalidateQueries({ queryKey: ['job-applications'] }); }}>
                       Retry
                     </Button>
                   </div>

@@ -2,11 +2,9 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
-import { useEditor, EditorContent, type JSONContent } from '@tiptap/react';
-import StarterKit from '@tiptap/starter-kit';
-import Underline from '@tiptap/extension-underline';
-import LinkExtension from '@tiptap/extension-link';
+import type { JSONContent } from '@tiptap/react';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { PageHeader } from '@/components/ui/page-header';
@@ -27,23 +25,15 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 
-function ArticleContent({ content }: { content: JSONContent }) {
-  const editor = useEditor({
-    extensions: [
-      StarterKit.configure({ heading: { levels: [1, 2] } }),
-      Underline,
-      LinkExtension.configure({ openOnClick: true, protocols: ['http', 'https'] }),
-    ],
-    content,
-    editable: false,
-  });
-
-  return (
-    <div className="rounded-xl border border-border bg-background px-4 py-4 text-sm">
-      <EditorContent editor={editor} className="tiptap" />
-    </div>
-  );
-}
+const ArticleContent = dynamic(
+  () => import('@/components/articles/article-content'),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="animate-pulse rounded-xl border border-border bg-muted h-48" />
+    ),
+  }
+);
 
 export default function PostDetailPage() {
   const params = useParams();

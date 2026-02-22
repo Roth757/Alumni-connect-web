@@ -35,6 +35,31 @@ class ProfileViewSet(ApprovedModelViewSet):
         if not profile:
             return Profile.objects.none()
         queryset = self._base_queryset(profile)
+
+        name = self.request.query_params.get("name")
+        if name:
+            queryset = queryset.filter(
+                Q(user__username__icontains=name)
+                | Q(user__first_name__icontains=name)
+                | Q(user__last_name__icontains=name)
+            )
+
+        program = self.request.query_params.get("program")
+        if program:
+            queryset = queryset.filter(program__icontains=program)
+
+        occupation = self.request.query_params.get("occupation")
+        if occupation:
+            queryset = queryset.filter(current_occupation__icontains=occupation)
+
+        graduation_year = self.request.query_params.get("graduation_year")
+        if graduation_year:
+            try:
+                parsed_year = int(str(graduation_year).strip())
+            except (TypeError, ValueError):
+                return queryset.none()
+            queryset = queryset.filter(graduation_year=parsed_year)
+
         query = self.request.query_params.get("q")
         if query:
             filters = (

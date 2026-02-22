@@ -1,5 +1,10 @@
+import { Suspense } from 'react';
 import { MessagingPage } from '@/components/messaging/MessagingPage';
 
 export default function MessagingHomePage() {
-  return <MessagingPage />;
+  return (
+    <Suspense>
+      <MessagingPage />
+    </Suspense>
+  );
 }

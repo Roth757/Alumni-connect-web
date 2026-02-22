@@ -1,7 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { AlertBanner } from '@/components/ui/alert-banner';
@@ -9,6 +7,9 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import api from '@/lib/api';
+import { useNotifications, NOTIFICATIONS_QUERY_KEY } from '@/lib/hooks/use-api';
+import { useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 
 type EventDetail = {
   id: number;
@@ -28,43 +29,32 @@ type Notification = {
 };
 
 export default function NotificationsPage() {
-  const [notifications, setNotifications] = useState<Notification[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [errorMessage, setErrorMessage] = useState('');
+  const {
+    data: notificationsData,
+    isLoading,
+    error: notificationsError,
+  } = useNotifications();
+  const queryClient = useQueryClient();
 
-  const loadNotifications = async () => {
-    setIsLoading(true);
-    setErrorMessage('');
-    try {
-      const response = await api.get('/notifications/');
-      setNotifications(response.data || []);
-    } catch (error) {
-      let message = 'Unable to load notifications.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadNotifications();
-  }, []);
+  const notifications = (notificationsData ?? []) as Notification[];
+  const errorMessage = notificationsError
+    ? isAxiosError(notificationsError)
+      ? (notificationsError.response?.data?.detail || notificationsError.response?.data?.error || 'Unable to load notifications.')
+      : 'Unable to load notifications.'
+    : '';
 
   const markAsRead = async (notificationId: number) => {
     try {
       await api.patch(`/notifications/${notificationId}/`, {
         read_at: new Date().toISOString(),
       });
-      setNotifications((prev) =>
-        prev.map((item) =>
-          item.id === notificationId ? { ...item, read_at: new Date().toISOString() } : item
-        )
+      queryClient.setQueryData<unknown[]>(NOTIFICATIONS_QUERY_KEY, (old) =>
+        (old ?? []).map((item) => {
+          const n = item as Notification;
+          return n.id === notificationId ? { ...n, read_at: new Date().toISOString() } : n;
+        })
       );
-    } catch (error) {
+    } catch {
       // Ignore read errors.
     }
   };

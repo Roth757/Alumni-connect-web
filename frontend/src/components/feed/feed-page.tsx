@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageShell } from '@/components/layout/page-shell';
 import { Sidebar } from '@/components/feed/sidebar';
@@ -14,9 +14,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import {
   cancelEventRegistration,
   createPost,
-  fetchFeed,
   fetchConnectionRequests,
-  fetchProfileMe,
   fetchSuggestedProfiles,
   formatName,
   registerForEvent,
@@ -28,6 +26,8 @@ import {
 import { FeedList } from '@/components/feed/feed-list';
 import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
+import { useFeed, useInvalidateFeed } from '@/lib/hooks/use-api';
 
 // Lazy load heavy components to reduce initial bundle
 const PostComposer = dynamic(
@@ -175,6 +175,11 @@ const isAdminRole = (role?: UserRole | string | null) =>
   role === 'admin' || role === 'moderator';
 
 export function FeedPage() {
+  // ---- Data hooks ----
+  const { data: feedData, isLoading: isFeedLoading, error: feedError } = useFeed();
+  const invalidateFeed = useInvalidateFeed();
+  const { data: profileData } = useProfileMe();
+
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [suggestedConnections, setSuggestedConnections] = useState<Profile[]>([]);
@@ -184,6 +189,51 @@ export function FeedPage() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
+
+  // Sync feed data from react-query
+  useEffect(() => {
+    if (feedData) {
+      const result = feedData as { posts?: SocialPost[]; events?: Event[] };
+      setPosts(result.posts ?? []);
+      setEvents(result.events ?? []);
+      setIsLoading(false);
+    }
+    if (feedError) {
+      const message = isAxiosError(feedError)
+        ? (feedError.response?.data?.detail || feedError.response?.data?.error || 'Unable to load the home feed.')
+        : 'Unable to load the home feed.';
+      setErrorMessage(message);
+      setPosts(mockPosts);
+      setEvents(mockEvents);
+      setNoticeMessage('Showing sample feed items until the feed endpoints are available.');
+      setIsLoading(false);
+    }
+    if (!isFeedLoading && !feedData && !feedError) {
+      setIsLoading(false);
+    }
+  }, [feedData, feedError, isFeedLoading]);
+
+  // Sync viewer profile from react-query
+  useEffect(() => {
+    if (!profileData) return;
+    const nextRole = (profileData.profile?.role as UserRole | undefined) || null;
+    setRole(nextRole);
+    setViewerProfile(
+      profileData.profile?.id
+        ? {
+            id: profileData.profile.id,
+            user: {
+              id: profileData.user?.id ?? 0,
+              username: profileData.user?.username || 'alumni',
+              first_name: profileData.user?.first_name || '',
+              last_name: profileData.user?.last_name || '',
+            },
+            current_occupation: profileData.profile.current_occupation || undefined,
+            profile_picture_url: profileData.profile.profile_picture_url || undefined,
+          }
+        : null
+    );
+  }, [profileData]);
 
   const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
     try {
@@ -217,71 +267,12 @@ export function FeedPage() {
     }
   }, []);
 
-  const loadFeed = useCallback(async () => {
-    setIsLoading(true);
-    setErrorMessage('');
-    setNoticeMessage('');
-
-    try {
-      // Load feed first to unblock initial render
-      const feedResult = await fetchFeed();
-      setPosts(feedResult.posts);
-      setEvents(feedResult.events);
-      setIsLoading(false); // Stop loading spinner once feed is ready
-
-      // Defer profile load until after initial render
-      setTimeout(async () => {
-        try {
-          const profileResult = await fetchProfileMe();
-          const profileId = profileResult.profile?.id ?? null;
-          const nextRole =
-            (profileResult.profile?.role as UserRole | undefined) || null;
-          setRole(nextRole);
-          setViewerProfile(
-            profileResult.profile?.id
-              ? {
-                  id: profileResult.profile.id,
-                  user: {
-                    id: profileResult.user?.id ?? 0,
-                    username: profileResult.user?.username || 'alumni',
-                    first_name: profileResult.user?.first_name || '',
-                    last_name: profileResult.user?.last_name || '',
-                  },
-                  current_occupation:
-                    profileResult.profile.current_occupation || undefined,
-                  profile_picture_url:
-                    profileResult.profile.profile_picture_url || undefined,
-                }
-              : null
-          );
-          await loadSuggestedConnections(profileId);
-        } catch (error) {
-          // Profile load is non-critical, fail silently
-          await loadSuggestedConnections(null);
-        }
-      }, 0);
-    } catch (error) {
-      let message = 'Unable to load the home feed.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail ||
-          error.response?.data?.error ||
-          error.message ||
-          message;
-      }
-      setErrorMessage(message);
-      setPosts(mockPosts);
-      setEvents(mockEvents);
-      setNoticeMessage(
-        'Showing sample feed items until the feed endpoints are available.'
-      );
-      setIsLoading(false);
-    }
-  }, [loadSuggestedConnections]);
-
+  // Load suggested connections when viewer profile is known
   useEffect(() => {
-    void loadFeed();
-  }, [loadFeed]);
+    if (profileData?.profile?.id) {
+      void loadSuggestedConnections(profileData.profile.id);
+    }
+  }, [profileData?.profile?.id, loadSuggestedConnections]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
@@ -386,11 +377,12 @@ export function FeedPage() {
       setPosts((prev) =>
         prev.map((item) => (item.id === tempId ? created : item))
       );
+      void invalidateFeed();
       return { ok: true };
     } catch (error) {
       setPosts((prev) => prev.filter((item) => item.id !== tempId));
       let message = 'Unable to create your post.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message =
           error.response?.data?.detail || error.response?.data?.error || message;
       }

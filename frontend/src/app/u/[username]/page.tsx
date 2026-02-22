@@ -2,8 +2,9 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
+import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { Card, CardContent } from '@/components/ui/card';
@@ -12,9 +13,14 @@ import { Button } from '@/components/ui/button';
 import { EmptyState } from '@/components/ui/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
-import { PostComposer } from '@/components/feed/post-composer';
 import { PostCard } from '@/components/feed/post-card';
 import api from '@/lib/api';
+
+const PostComposer = dynamic(
+  () =>
+    import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
+  { ssr: false }
+);
 import {
   assertSameIdentity,
   broadcastIdentityUpdate,
@@ -269,7 +275,7 @@ export default function ProfilePage() {
     } catch (error) {
       setPosts((prev) => prev.filter((item) => item.id !== tempId));
       let message = 'Unable to create your post.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       return { ok: false, error: message };
@@ -425,7 +431,7 @@ export default function ProfilePage() {
   };
 
   const getUploadErrorMessage = (error: unknown, fallback: string) => {
-    if (axios.isAxiosError(error)) {
+    if (isAxiosError(error)) {
       return error.response?.data?.detail || error.response?.data?.error || fallback;
     }
     return fallback;
@@ -457,7 +463,7 @@ export default function ProfilePage() {
       }
     } catch (error) {
       let message = 'Unable to update your profile.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setErrorMessage(message);
