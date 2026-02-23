@@ -85,3 +85,37 @@ class Profile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.get_username()} ({self.role})"
+
+
+def ensure_superuser_profile(user):
+    if not user:
+        return None
+
+    try:
+        profile = user.profile
+    except Profile.DoesNotExist:
+        profile = None
+
+    if not user.is_superuser:
+        return profile
+    if not profile:
+        return Profile.objects.create(
+            user=user,
+            role=Profile.Role.ADMIN,
+            approval_status=Profile.ApprovalStatus.APPROVED,
+            contact_email=user.email or "",
+        )
+
+    updates = []
+    if profile.role != Profile.Role.ADMIN:
+        profile.role = Profile.Role.ADMIN
+        updates.append("role")
+    if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+        profile.approval_status = Profile.ApprovalStatus.APPROVED
+        updates.append("approval_status")
+    if not profile.contact_email and user.email:
+        profile.contact_email = user.email
+        updates.append("contact_email")
+    if updates:
+        profile.save(update_fields=updates)
+    return profile

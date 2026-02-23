@@ -25,6 +25,8 @@ chatApi.interceptors.request.use((config) => {
     const token = localStorage.getItem('access_token');
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    } else if (config.headers) {
+      delete config.headers.Authorization;
     }
   }
   return config;
@@ -76,6 +78,7 @@ chatApi.interceptors.response.use(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
+          delete chatApi.defaults.headers.common.Authorization;
           if (!window.location.pathname.startsWith('/login')) {
             window.location.href = '/login';
           }
@@ -105,6 +108,7 @@ chatApi.interceptors.response.use(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
+          delete chatApi.defaults.headers.common.Authorization;
           if (!window.location.pathname.startsWith('/login')) {
             window.location.href = '/login';
           }
@@ -118,4 +122,3 @@ chatApi.interceptors.response.use(
     return Promise.reject(error);
   }
 );
-

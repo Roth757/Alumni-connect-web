@@ -1,6 +1,9 @@
 'use client';
 
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
+import api from '@/lib/api';
+import { chatApi } from '@/lib/chat-api';
 import { clearProfileMeCache } from '@/lib/feed';
 
 type AuthContextValue = {
@@ -20,6 +23,7 @@ const readToken = () => {
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     setIsAuthenticated(Boolean(readToken()));
@@ -38,16 +42,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       isAuthenticated,
       login: (token: string, refreshToken?: string) => {
         clearProfileMeCache();
+        queryClient.clear();
+        delete api.defaults.headers.common.Authorization;
+        delete chatApi.defaults.headers.common.Authorization;
         if (typeof window !== 'undefined') {
+          localStorage.removeItem('access_token');
+          localStorage.removeItem('refresh_token');
           localStorage.setItem('access_token', token);
           if (refreshToken) {
             localStorage.setItem('refresh_token', refreshToken);
           }
         }
+        api.defaults.headers.common.Authorization = `Bearer ${token}`;
+        chatApi.defaults.headers.common.Authorization = `Bearer ${token}`;
         setIsAuthenticated(true);
       },
       logout: () => {
         clearProfileMeCache();
+        queryClient.clear();
+        delete api.defaults.headers.common.Authorization;
+        delete chatApi.defaults.headers.common.Authorization;
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
@@ -55,7 +69,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setIsAuthenticated(false);
       },
     }),
-    [isAuthenticated]
+    [isAuthenticated, queryClient]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

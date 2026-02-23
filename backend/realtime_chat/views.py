@@ -49,23 +49,6 @@ def get_profile(request):
     return ensure_profile_for_user(request.user)
 
 
-def auth_payload(user):
-    profile = ensure_profile_for_user(user)
-    refresh = RefreshToken.for_user(user)
-    return {
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-        "user": {
-            "id": user.id,
-            "username": user.get_username(),
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-        },
-        "profile": serialize_profile(profile),
-    }
-
-
 def encode_cursor(message):
     payload = {
         "created_at": message.created_at.isoformat(),
@@ -128,10 +111,8 @@ def get_boolean(value, default=False):
     return parse_boolean(value)
 
 
-def approval_status_for_role(role):
-    if role == Profile.Role.ALUMNI:
-        return Profile.ApprovalStatus.PENDING
-    return Profile.ApprovalStatus.APPROVED
+def approval_status_for_role(_role):
+    return Profile.ApprovalStatus.PENDING
 
 
 def build_unique_username(base_value):
@@ -179,12 +160,27 @@ class RegisterView(APIView):
                 first_name=validated.get("first_name", ""),
                 last_name=validated.get("last_name", ""),
             )
-            profile = ensure_profile_for_user(user)
-            profile.contact_email = user.email
-            profile.approval_status = Profile.ApprovalStatus.APPROVED
-            profile.save(update_fields=["contact_email", "approval_status"])
+            profile = Profile.objects.create(
+                user=user,
+                role=Profile.Role.STUDENT,
+                approval_status=Profile.ApprovalStatus.PENDING,
+                contact_email=user.email,
+            )
 
-        return Response(auth_payload(user), status=status.HTTP_201_CREATED)
+        return Response(
+            {
+                "detail": "Account pending approval.",
+                "user": {
+                    "id": user.id,
+                    "username": user.get_username(),
+                    "email": user.email,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                },
+                "profile": serialize_profile(profile),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class LoginView(APIView):
@@ -204,7 +200,13 @@ class LoginView(APIView):
                 {"detail": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        return Response(auth_payload(user))
+        profile = ensure_profile_for_user(user)
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response(
+                {"detail": "Account pending approval."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(auth_payload_from_profile(user, profile))
 
 
 class GoogleAuthView(APIView):

@@ -65,8 +65,4 @@ def ensure_profile_for_user(user):
             "contact_email": user.email,
         },
     )
-    if profile.approval_status != Profile.ApprovalStatus.APPROVED:
-        profile.approval_status = Profile.ApprovalStatus.APPROVED
-        profile.save(update_fields=["approval_status"])
     return profile
-

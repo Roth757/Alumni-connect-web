@@ -41,6 +41,8 @@ api.interceptors.request.use(
       typeof window !== 'undefined' ? localStorage.getItem('access_token') : null;
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
+    } else if (config.headers) {
+      delete config.headers.Authorization;
     }
     return config;
   },
@@ -95,6 +97,7 @@ api.interceptors.response.use(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
+          delete api.defaults.headers.common.Authorization;
           window.location.href = '/login';
         }
         return Promise.reject(error);
@@ -122,6 +125,7 @@ api.interceptors.response.use(
         if (typeof window !== 'undefined') {
           localStorage.removeItem('access_token');
           localStorage.removeItem('refresh_token');
+          delete api.defaults.headers.common.Authorization;
           window.location.href = '/login';
         }
         return Promise.reject(refreshError);

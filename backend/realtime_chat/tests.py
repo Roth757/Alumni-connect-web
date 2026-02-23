@@ -11,17 +11,73 @@ def create_user_with_profile(
     *,
     username: str,
     email: str,
+    approval_status: str = Profile.ApprovalStatus.APPROVED,
     google_subject: str | None = None,
 ) -> User:
     user = User.objects.create_user(username=username, email=email, password="pass1234")
     Profile.objects.create(
         user=user,
         role=Profile.Role.STUDENT,
-        approval_status=Profile.ApprovalStatus.APPROVED,
+        approval_status=approval_status,
         contact_email=email,
         google_subject=google_subject,
     )
     return user
+
+
+class RegisterAndLoginApprovalTests(APITestCase):
+    def test_register_creates_pending_profile_without_tokens(self):
+        response = self.client.post(
+            "/api/auth/register",
+            {
+                "username": "pending_user",
+                "email": "pending@example.com",
+                "password": "pass1234",
+                "first_name": "Pending",
+                "last_name": "User",
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["detail"], "Account pending approval.")
+        self.assertNotIn("access", response.data)
+        self.assertNotIn("refresh", response.data)
+        user = User.objects.get(username="pending_user")
+        self.assertEqual(user.profile.approval_status, Profile.ApprovalStatus.PENDING)
+
+    def test_login_rejects_pending_profile(self):
+        create_user_with_profile(
+            username="blocked_user",
+            email="blocked@example.com",
+            approval_status=Profile.ApprovalStatus.PENDING,
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            {"username": "blocked_user", "password": "pass1234"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["detail"], "Account pending approval.")
+
+    def test_login_allows_approved_profile(self):
+        create_user_with_profile(
+            username="approved_user",
+            email="approved@example.com",
+            approval_status=Profile.ApprovalStatus.APPROVED,
+        )
+
+        response = self.client.post(
+            "/api/auth/login",
+            {"username": "approved_user", "password": "pass1234"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertIn("access", response.data)
+        self.assertIn("refresh", response.data)
 
 
 @override_settings(GOOGLE_OAUTH_CLIENT_ID="test-google-client-id")

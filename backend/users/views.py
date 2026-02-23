@@ -22,12 +22,15 @@ from posts.serializers import PostSerializer
 
 from .serializers import ProfileSerializer
 
-from .models import Profile
+from .models import Profile, ensure_superuser_profile
 from .media import ImageValidationError, build_media_url, save_profile_image
 
 
 def is_admin_or_moderator(profile):
-    return profile and profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+    return profile and (
+        profile.user.is_superuser
+        or profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+    )
 
 
 def serialize_profile(profile):
@@ -92,10 +95,8 @@ def get_boolean(value, default=False):
     return parse_boolean(value)
 
 
-def approval_status_for_role(role):
-    if role == Profile.Role.ALUMNI:
-        return Profile.ApprovalStatus.PENDING
-    return Profile.ApprovalStatus.APPROVED
+def approval_status_for_role(_role):
+    return Profile.ApprovalStatus.PENDING
 
 
 @api_view(["GET"])
@@ -236,7 +237,7 @@ def login(request):
             status=status.HTTP_401_UNAUTHORIZED,
         )
 
-    profile = getattr(user, "profile", None)
+    profile = ensure_superuser_profile(user)
     if profile and profile.approval_status != Profile.ApprovalStatus.APPROVED:
         return Response(
             {"detail": "Account pending approval."},
@@ -268,7 +269,7 @@ def logout(request):
 
 
 def _get_profile(request):
-    return getattr(request.user, "profile", None)
+    return ensure_superuser_profile(request.user)
 
 
 def _serialize_post(post, request):
@@ -295,7 +296,7 @@ def _is_connected(viewer_profile, target_profile):
 @permission_classes([IsAuthenticated, IsApprovedProfile])
 def me(request):
     user = request.user
-    profile = getattr(user, "profile", None)
+    profile = ensure_superuser_profile(user)
     return Response(
         {
             "user": {
@@ -318,7 +319,7 @@ def profile_me(request):
     
     user = request.user
     # Use select_related to avoid N+1 query
-    profile = getattr(user, "profile", None)
+    profile = ensure_superuser_profile(user)
 
     if not profile:
         return Response(
