@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
@@ -14,12 +14,18 @@ import { Card, CardContent } from '@/components/ui/card';
 import {
   cancelEventRegistration,
   createPost,
+  deletePost,
   fetchConnectionRequests,
   fetchSuggestedProfiles,
   formatName,
+  hidePost,
+  reportPost,
   registerForEvent,
+  unhidePost,
+  updatePost,
   type Event,
   type FeedItem,
+  type PostReportReason,
   type Profile,
   type SocialPost,
 } from '@/lib/feed';
@@ -28,6 +34,7 @@ import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { useFeed, useInvalidateFeed } from '@/lib/hooks/use-api';
+import { cn } from '@/lib/utils';
 
 // Lazy load heavy components to reduce initial bundle
 const PostComposer = dynamic(
@@ -174,6 +181,19 @@ const mockConnections: Profile[] = [
 const isAdminRole = (role?: UserRole | string | null) =>
   role === 'admin' || role === 'moderator';
 
+type PostActionResult<T = undefined> =
+  | { ok: true; data?: T }
+  | { ok: false; error: string };
+
+type FeedToast = {
+  id: number;
+  message: string;
+  tone: 'success' | 'info' | 'error';
+  actionLabel?: string;
+  onAction?: () => Promise<void> | void;
+  durationMs?: number;
+};
+
 export function FeedPage() {
   // ---- Data hooks ----
   const { data: feedData, isLoading: isFeedLoading, error: feedError } = useFeed();
@@ -189,6 +209,9 @@ export function FeedPage() {
   const [role, setRole] = useState<UserRole | null>(null);
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
+  const [toast, setToast] = useState<FeedToast | null>(null);
+  const [pendingToastActionId, setPendingToastActionId] = useState<number | null>(null);
+  const postsRef = useRef<SocialPost[]>([]);
 
   // Sync feed data from react-query
   useEffect(() => {
@@ -234,6 +257,23 @@ export function FeedPage() {
         : null
     );
   }, [profileData]);
+
+  useEffect(() => {
+    postsRef.current = posts;
+  }, [posts]);
+
+  useEffect(() => {
+    if (!toast) {
+      return;
+    }
+    const timeout = window.setTimeout(() => {
+      setToast((current) => (current?.id === toast.id ? null : current));
+      setPendingToastActionId((current) =>
+        current === toast.id ? null : current
+      );
+    }, toast.durationMs ?? 3000);
+    return () => window.clearTimeout(timeout);
+  }, [toast]);
 
   const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
     try {
@@ -293,6 +333,65 @@ export function FeedPage() {
       document.body.style.overflow = '';
     };
   }, []);
+
+  const getActionErrorMessage = useCallback(
+    (error: unknown, fallback: string) => {
+      if (!isAxiosError(error)) {
+        return fallback;
+      }
+      const data = error.response?.data as
+        | { detail?: unknown; error?: unknown; content?: unknown }
+        | undefined;
+      if (typeof data?.detail === 'string' && data.detail.trim()) {
+        return data.detail;
+      }
+      if (typeof data?.error === 'string' && data.error.trim()) {
+        return data.error;
+      }
+      if (typeof data?.content === 'string' && data.content.trim()) {
+        return data.content;
+      }
+      return fallback;
+    },
+    []
+  );
+
+  const showToast = useCallback((nextToast: Omit<FeedToast, 'id'>) => {
+    setToast({
+      id: Date.now(),
+      ...nextToast,
+    });
+  }, []);
+
+  const getPostSnapshot = useCallback((postId: number) => {
+    const currentPosts = postsRef.current;
+    const index = currentPosts.findIndex((post) => post.id === postId);
+    if (index === -1) {
+      return null;
+    }
+    return {
+      post: currentPosts[index],
+      index,
+    };
+  }, []);
+
+  const restorePostSnapshot = useCallback(
+    (snapshot: { post: SocialPost; index: number } | null) => {
+      if (!snapshot) {
+        return;
+      }
+      setPosts((prev) => {
+        if (prev.some((item) => item.id === snapshot.post.id)) {
+          return prev;
+        }
+        const next = [...prev];
+        const safeIndex = Math.min(Math.max(snapshot.index, 0), next.length);
+        next.splice(safeIndex, 0, snapshot.post);
+        return next;
+      });
+    },
+    []
+  );
 
   const feedItems = useMemo<FeedItem[]>(() => {
     const items: FeedItem[] = [];
@@ -391,6 +490,111 @@ export function FeedPage() {
     }
   };
 
+  const handleEditPost = useCallback(
+    async (
+      postId: number,
+      payload: { content: string }
+    ): Promise<PostActionResult<SocialPost>> => {
+      try {
+        const updated = await updatePost(postId, { content: payload.content });
+        setPosts((prev) =>
+          prev.map((post) => (post.id === postId ? updated : post))
+        );
+        return { ok: true, data: updated };
+      } catch (error) {
+        return {
+          ok: false,
+          error: getActionErrorMessage(error, 'Unable to save this post.'),
+        };
+      }
+    },
+    [getActionErrorMessage]
+  );
+
+  const handleDeletePost = useCallback(
+    async (postId: number): Promise<PostActionResult> => {
+      const snapshot = getPostSnapshot(postId);
+      if (!snapshot) {
+        return { ok: false, error: 'Post is no longer available.' };
+      }
+      setPosts((prev) => prev.filter((post) => post.id !== postId));
+      try {
+        await deletePost(postId);
+        showToast({ message: 'Post deleted.', tone: 'success' });
+        return { ok: true };
+      } catch (error) {
+        restorePostSnapshot(snapshot);
+        showToast({
+          message: getActionErrorMessage(error, 'Unable to delete this post.'),
+          tone: 'error',
+        });
+        return {
+          ok: false,
+          error: getActionErrorMessage(error, 'Unable to delete this post.'),
+        };
+      }
+    },
+    [getActionErrorMessage, getPostSnapshot, restorePostSnapshot, showToast]
+  );
+
+  const handleHidePost = useCallback(
+    async (postId: number): Promise<PostActionResult> => {
+      const snapshot = getPostSnapshot(postId);
+      if (!snapshot) {
+        return { ok: false, error: 'Post is no longer available.' };
+      }
+      setPosts((prev) => prev.filter((post) => post.id !== postId));
+      try {
+        await hidePost(postId);
+        showToast({
+          message: 'Post hidden.',
+          tone: 'info',
+          actionLabel: 'Undo',
+          durationMs: 5000,
+          onAction: async () => {
+            await unhidePost(postId);
+            restorePostSnapshot(snapshot);
+            showToast({ message: 'Post restored.', tone: 'success' });
+          },
+        });
+        return { ok: true };
+      } catch (error) {
+        restorePostSnapshot(snapshot);
+        showToast({
+          message: getActionErrorMessage(error, 'Unable to hide this post.'),
+          tone: 'error',
+        });
+        return {
+          ok: false,
+          error: getActionErrorMessage(error, 'Unable to hide this post.'),
+        };
+      }
+    },
+    [getActionErrorMessage, getPostSnapshot, restorePostSnapshot, showToast]
+  );
+
+  const handleReportPost = useCallback(
+    async (
+      postId: number,
+      payload: { reason: PostReportReason; details?: string }
+    ): Promise<PostActionResult> => {
+      try {
+        await reportPost(postId, payload);
+        showToast({
+          message: 'Thanks, we received your report.',
+          tone: 'success',
+        });
+        return { ok: true };
+      } catch (error) {
+        return {
+          ok: false,
+          error: getActionErrorMessage(error, 'Unable to submit your report.'),
+        };
+      }
+    },
+    [getActionErrorMessage, showToast]
+  );
+
   const updateEventState = (eventId: number, isRegistered: boolean) => {
     setEvents((prev) =>
       prev.map((event) => {
@@ -436,6 +640,31 @@ export function FeedPage() {
       setIsUpdatingEvent(null);
     }
   };
+
+  const handleToastAction = useCallback(async () => {
+    if (!toast?.actionLabel || !toast.onAction || pendingToastActionId === toast.id) {
+      return;
+    }
+    setPendingToastActionId(toast.id);
+    try {
+      await toast.onAction();
+      setToast((current) => (current?.id === toast.id ? null : current));
+    } catch (error) {
+      showToast({
+        message: getActionErrorMessage(error, 'Unable to undo this action.'),
+        tone: 'error',
+      });
+    } finally {
+      setPendingToastActionId((current) =>
+        current === toast.id ? null : current
+      );
+    }
+  }, [
+    getActionErrorMessage,
+    pendingToastActionId,
+    showToast,
+    toast,
+  ]);
 
   const isAdmin = isAdminRole(role);
 
@@ -521,10 +750,46 @@ export function FeedPage() {
               onRegister={handleRegister}
               onCancelRegistration={handleCancelRegistration}
               viewerProfile={viewerProfile}
+              onEditPost={handleEditPost}
+              onDeletePost={handleDeletePost}
+              onHidePost={handleHidePost}
+              onReportPost={handleReportPost}
             />
           </div>
         )}
       </PageShell>
+      <div className="sr-only" aria-live="polite">
+        {toast?.message || ''}
+      </div>
+      {toast ? (
+        <div className="pointer-events-none fixed bottom-6 right-6 z-[70] max-w-sm">
+          <div
+            className={cn(
+              'pointer-events-auto flex items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg',
+              toast.tone === 'success' &&
+                'border-emerald-200 bg-emerald-50 text-emerald-800',
+              toast.tone === 'info' && 'border-[#E5E7EB] bg-white text-slate-700',
+              toast.tone === 'error' && 'border-red-200 bg-red-50 text-red-700'
+            )}
+          >
+            <span className="flex-1">{toast.message}</span>
+            {toast.actionLabel ? (
+              <button
+                type="button"
+                onClick={() => {
+                  void handleToastAction();
+                }}
+                disabled={pendingToastActionId === toast.id}
+                className="text-xs font-semibold underline underline-offset-2 disabled:opacity-60"
+              >
+                {pendingToastActionId === toast.id
+                  ? 'Undoing...'
+                  : toast.actionLabel}
+              </button>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
     </AppShell>
   );
 }

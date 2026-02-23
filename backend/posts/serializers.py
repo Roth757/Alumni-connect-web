@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from users.serializers import ProfileSerializer
 
-from .models import Post, PostComment, PostMedia
+from .models import Post, PostComment, PostMedia, PostReport
 
 
 class PostMediaSerializer(serializers.ModelSerializer):
@@ -129,6 +129,7 @@ class PostCreateSerializer(serializers.Serializer):
 
 
 class PostUpdateSerializer(serializers.Serializer):
+    content = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     text = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     visibility = serializers.ChoiceField(
         choices=Post.Visibility.choices, required=False
@@ -149,3 +150,18 @@ class ArticleDraftSerializer(serializers.Serializer):
     visibility = serializers.ChoiceField(
         choices=Post.Visibility.choices, default=Post.Visibility.ALUMNI
     )
+
+
+class PostReportInputSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(choices=PostReport.Reason.choices)
+    details = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+    def validate_details(self, value):
+        return value.strip()
+
+
+class PostReportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PostReport
+        fields = ("id", "post", "reporter", "reason", "details", "status", "created_at")
+        read_only_fields = ("post", "reporter", "status", "created_at")

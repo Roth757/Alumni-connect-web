@@ -12,7 +12,7 @@ from messaging.models import (
 )
 from news.models import NewsComment, NewsLike, NewsPost
 from partners.models import DiscountOffer, OfferFavorite, OfferRedemption, Partner
-from posts.models import Post, PostComment, PostLike, PostMedia
+from posts.models import HiddenPost, Post, PostComment, PostLike, PostMedia, PostReport
 
 __all__ = [
     "ConnectionRequest",
@@ -29,6 +29,8 @@ __all__ = [
     "PostLike",
     "PostComment",
     "PostMedia",
+    "HiddenPost",
+    "PostReport",
     "Event",
     "EventRegistration",
     "Notification",

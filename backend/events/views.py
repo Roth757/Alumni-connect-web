@@ -1,5 +1,8 @@
-from rest_framework.exceptions import PermissionDenied
+from django.db import IntegrityError
+from rest_framework import status
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 
 from api.permissions import IsAdminOrModerator, IsApprovedProfile, IsStaffOrAdminOrModerator
 from api.viewsets_base import (
@@ -50,6 +53,37 @@ class EventViewSet(ApprovedModelViewSet):
 class EventRegistrationViewSet(ApprovedModelViewSet):
     serializer_class = EventRegistrationSerializer
     http_method_names = ["get", "post", "patch", "delete"]
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        profile = self.get_profile()
+        event = serializer.validated_data.get("event")
+        if not event:
+            raise ValidationError({"error": "Event is required."})
+
+        existing = EventRegistration.objects.filter(event=event, profile=profile).first()
+        if existing:
+            if existing.status == EventRegistration.Status.CANCELED:
+                existing.status = EventRegistration.Status.REGISTERED
+                existing.save(update_fields=["status", "updated_at"])
+                return Response(
+                    self.get_serializer(existing).data,
+                    status=status.HTTP_200_OK,
+                )
+            raise ValidationError({"error": "You are already registered for this event."})
+
+        try:
+            serializer.save(profile=profile)
+        except IntegrityError:
+            raise ValidationError({"error": "You are already registered for this event."})
+
+        headers = self.get_success_headers(serializer.data)
+        return Response(
+            serializer.data,
+            status=status.HTTP_201_CREATED,
+            headers=headers,
+        )
 
     def get_queryset(self):
         profile = self.get_profile()

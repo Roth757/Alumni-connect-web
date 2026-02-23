@@ -40,14 +40,19 @@ import {
 import {
   clearProfileMeCache,
   createPost,
+  deletePost,
   fetchConnectionStatus,
   fetchProfileByUsername,
   fetchProfilePosts,
   fetchProfileStats,
   formatName,
+  hidePost,
+  reportPost,
+  updatePost,
   uploadProfileAvatar,
   uploadProfileCover,
   type ConnectionStatus,
+  type PostReportReason,
   type Profile,
   type ProfileStats,
   type SocialPost,
@@ -90,6 +95,7 @@ export default function ProfilePage() {
   const [profileIdentity, setProfileIdentity] = useState<UserIdentity | null>(null);
   const [stats, setStats] = useState<ProfileStats | null>(null);
   const [posts, setPosts] = useState<SocialPost[]>([]);
+  const [openMenuPostId, setOpenMenuPostId] = useState<number | null>(null);
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus | null>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('posts');
   const [isLoading, setIsLoading] = useState(true);
@@ -204,6 +210,15 @@ export default function ProfilePage() {
   }, [loadProfile]);
 
   useEffect(() => {
+    if (openMenuPostId === null) {
+      return;
+    }
+    if (!posts.some((post) => post.id === openMenuPostId)) {
+      setOpenMenuPostId(null);
+    }
+  }, [openMenuPostId, posts]);
+
+  useEffect(() => {
     return () => {
       if (avatarPreviewUrl) {
         URL.revokeObjectURL(avatarPreviewUrl);
@@ -293,6 +308,109 @@ export default function ProfilePage() {
       if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
+      return { ok: false, error: message };
+    }
+  };
+
+  const getActionErrorMessage = (error: unknown, fallback: string) => {
+    if (!isAxiosError(error)) {
+      return fallback;
+    }
+    return (
+      error.response?.data?.detail ||
+      error.response?.data?.error ||
+      error.response?.data?.content ||
+      fallback
+    );
+  };
+
+  const handleEditPost = async (
+    postId: number,
+    payload: { content: string }
+  ): Promise<{ ok: boolean; data?: SocialPost; error?: string }> => {
+    try {
+      const updated = await updatePost(postId, { content: payload.content });
+      setPosts((prev) =>
+        prev.map((post) => (post.id === postId ? updated : post))
+      );
+      return { ok: true, data: updated };
+    } catch (error) {
+      const message = getActionErrorMessage(error, 'Unable to save this post.');
+      setErrorMessage(message);
+      return {
+        ok: false,
+        error: message,
+      };
+    }
+  };
+
+  const handleDeletePost = async (
+    postId: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const snapshotIndex = posts.findIndex((post) => post.id === postId);
+    if (snapshotIndex === -1) {
+      return { ok: false, error: 'Post is no longer available.' };
+    }
+    const snapshot = posts[snapshotIndex];
+    setPosts((prev) => prev.filter((post) => post.id !== postId));
+    try {
+      await deletePost(postId);
+      return { ok: true };
+    } catch (error) {
+      setPosts((prev) => {
+        if (prev.some((post) => post.id === snapshot.id)) {
+          return prev;
+        }
+        const next = [...prev];
+        next.splice(Math.min(snapshotIndex, next.length), 0, snapshot);
+        return next;
+      });
+      const message = getActionErrorMessage(error, 'Unable to delete this post.');
+      setErrorMessage(message);
+      return { ok: false, error: message };
+    }
+  };
+
+  const handleHidePost = async (
+    postId: number
+  ): Promise<{ ok: boolean; error?: string }> => {
+    const snapshotIndex = posts.findIndex((post) => post.id === postId);
+    if (snapshotIndex === -1) {
+      return { ok: false, error: 'Post is no longer available.' };
+    }
+    const snapshot = posts[snapshotIndex];
+    setPosts((prev) => prev.filter((post) => post.id !== postId));
+    try {
+      await hidePost(postId);
+      return { ok: true };
+    } catch (error) {
+      setPosts((prev) => {
+        if (prev.some((post) => post.id === snapshot.id)) {
+          return prev;
+        }
+        const next = [...prev];
+        next.splice(Math.min(snapshotIndex, next.length), 0, snapshot);
+        return next;
+      });
+      const message = getActionErrorMessage(error, 'Unable to hide this post.');
+      setErrorMessage(message);
+      return { ok: false, error: message };
+    }
+  };
+
+  const handleReportPost = async (
+    postId: number,
+    payload: { reason: PostReportReason; details?: string }
+  ): Promise<{ ok: boolean; error?: string }> => {
+    try {
+      await reportPost(postId, payload);
+      return { ok: true };
+    } catch (error) {
+      const message = getActionErrorMessage(
+        error,
+        'Unable to submit your report.'
+      );
+      setErrorMessage(message);
       return { ok: false, error: message };
     }
   };
@@ -840,6 +958,14 @@ export default function ProfilePage() {
                     post={post}
                     viewerProfileId={viewerIdentity?.id ? Number(viewerIdentity.id) : undefined}
                     viewer={viewerInfo}
+                    isMenuOpen={openMenuPostId === post.id}
+                    onMenuOpenChange={(open) =>
+                      setOpenMenuPostId(open ? post.id : null)
+                    }
+                    onEditPost={handleEditPost}
+                    onDeletePost={handleDeletePost}
+                    onHidePost={handleHidePost}
+                    onReportPost={handleReportPost}
                   />
                 ))}
               </div>

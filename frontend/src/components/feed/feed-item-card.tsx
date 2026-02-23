@@ -1,4 +1,10 @@
-import { FeedItem, formatName, type Profile } from '@/lib/feed';
+import {
+  FeedItem,
+  formatName,
+  type PostReportReason,
+  type Profile,
+  type SocialPost,
+} from '@/lib/feed';
 import { EventCard } from '@/components/feed/event-card';
 import { PostCard } from '@/components/feed/post-card';
 
@@ -8,6 +14,18 @@ type FeedItemCardProps = {
   onRegister: (_eventId: number) => void;
   onCancelRegistration: (_eventId: number) => void;
   viewerProfile?: Profile | null;
+  openMenuPostId: number | null;
+  onOpenMenuPostIdChange: (_postId: number | null) => void;
+  onEditPost: (
+    _postId: number,
+    _payload: { content: string }
+  ) => Promise<{ ok: boolean; data?: SocialPost; error?: string }>;
+  onDeletePost: (_postId: number) => Promise<{ ok: boolean; error?: string }>;
+  onHidePost: (_postId: number) => Promise<{ ok: boolean; error?: string }>;
+  onReportPost: (
+    _postId: number,
+    _payload: { reason: PostReportReason; details?: string }
+  ) => Promise<{ ok: boolean; error?: string }>;
 };
 
 export function FeedItemCard({
@@ -16,6 +34,12 @@ export function FeedItemCard({
   onRegister,
   onCancelRegistration,
   viewerProfile,
+  openMenuPostId,
+  onOpenMenuPostIdChange,
+  onEditPost,
+  onDeletePost,
+  onHidePost,
+  onReportPost,
 }: FeedItemCardProps) {
   if (item.type === 'event') {
     return (
@@ -44,6 +68,14 @@ export function FeedItemCard({
       post={item.post}
       viewerProfileId={viewerProfile?.id ?? null}
       viewer={viewer}
+      isMenuOpen={openMenuPostId === item.post.id}
+      onMenuOpenChange={(open) =>
+        onOpenMenuPostIdChange(open ? item.post.id : null)
+      }
+      onEditPost={onEditPost}
+      onDeletePost={onDeletePost}
+      onHidePost={onHidePost}
+      onReportPost={onReportPost}
     />
   );
 }

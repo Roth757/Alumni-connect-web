@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
@@ -267,7 +267,8 @@ export default function EventsPage() {
   const [isSavingEvent, setIsSavingEvent] = useState(false);
 
   const feedRef = useRef<HTMLDivElement | null>(null);
-  const registrationsRef = useRef<HTMLDivElement | null>(null);
+  const desktopRegistrationsRef = useRef<HTMLDivElement | null>(null);
+  const mobileRegistrationsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -578,6 +579,22 @@ export default function EventsPage() {
     setSearchQuery('');
   };
 
+  const scrollToRegistrations = () => {
+    const isDesktopViewport =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(min-width: 1280px)').matches;
+
+    const primaryTarget = isDesktopViewport
+      ? desktopRegistrationsRef.current
+      : mobileRegistrationsRef.current;
+
+    (primaryTarget ?? mobileRegistrationsRef.current ?? desktopRegistrationsRef.current)?.scrollIntoView(
+      { behavior: 'smooth', block: 'start' }
+    );
+    setIsLeftRailOpen(false);
+  };
+
   const hasAppliedFilters = activeCategory !== 'all' || Boolean(searchQuery.trim());
   const hasEventsForTab = tabEvents.length > 0;
 
@@ -667,10 +684,7 @@ export default function EventsPage() {
 
           <button
             type="button"
-            onClick={() => {
-              registrationsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-              setIsLeftRailOpen(false);
-            }}
+            onClick={scrollToRegistrations}
             className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
           >
             <span className="flex items-center gap-2">
@@ -698,9 +712,11 @@ export default function EventsPage() {
     </div>
   );
 
-  const rightRailContent = (
+  const renderRightRailContent = (
+    registrationsAnchorRef: React.RefObject<HTMLDivElement | null>
+  ) => (
     <>
-      <Card ref={registrationsRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
+      <Card ref={registrationsAnchorRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
           <CardTitle className="text-base font-semibold text-slate-900">Your registrations</CardTitle>
         </CardHeader>
@@ -1107,11 +1123,15 @@ export default function EventsPage() {
                 </CardContent>
               </Card>
 
-              <div className="space-y-4 md:hidden">{rightRailContent}</div>
+              <div className="space-y-4 xl:hidden">
+                {renderRightRailContent(mobileRegistrationsRef)}
+              </div>
             </main>
 
             <aside className="hidden xl:block">
-              <div className="sticky top-20 space-y-4">{rightRailContent}</div>
+              <div className="sticky top-20 space-y-4">
+                {renderRightRailContent(desktopRegistrationsRef)}
+              </div>
             </aside>
           </div>
         </div>
@@ -1128,7 +1148,9 @@ export default function EventsPage() {
         aria-label="Events navigation"
         className={cn(
           'fixed inset-y-0 left-0 z-50 w-[320px] max-w-[88vw] overflow-y-auto border-r border-[#E5E7EB] bg-white p-4 transition-transform xl:hidden',
-          isLeftRailOpen ? 'translate-x-0' : '-translate-x-full'
+          isLeftRailOpen
+            ? 'pointer-events-auto translate-x-0'
+            : 'pointer-events-none -translate-x-full'
         )}
       >
         <div className="mb-3 flex items-center justify-between">
@@ -1157,7 +1179,9 @@ export default function EventsPage() {
         aria-label="Event details"
         className={cn(
           'fixed inset-y-0 right-0 z-[75] w-full max-w-[560px] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform',
-          isDetailsOpen ? 'translate-x-0' : 'translate-x-full'
+          isDetailsOpen
+            ? 'pointer-events-auto translate-x-0'
+            : 'pointer-events-none translate-x-full'
         )}
       >
         <div className="mb-5 flex items-start justify-between gap-3">
@@ -1274,7 +1298,9 @@ export default function EventsPage() {
         aria-label={composerMode === 'create' ? 'Create event' : 'Edit event'}
         className={cn(
           'fixed inset-y-0 right-0 z-[85] w-full max-w-[560px] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform',
-          isComposerOpen ? 'translate-x-0' : 'translate-x-full'
+          isComposerOpen
+            ? 'pointer-events-auto translate-x-0'
+            : 'pointer-events-none translate-x-full'
         )}
       >
         <div className="mb-5 flex items-start justify-between gap-3">

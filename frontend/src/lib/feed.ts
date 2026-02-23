@@ -58,6 +58,15 @@ export type PostViewer = {
   canEdit: boolean;
 };
 
+export type PostReportReason =
+  | 'spam'
+  | 'harassment'
+  | 'hate'
+  | 'nudity'
+  | 'violence'
+  | 'misinformation'
+  | 'other';
+
 export type PostCommentAuthor = {
   id: number;
   name: string;
@@ -261,6 +270,7 @@ export const createPost = async (payload: {
 export const updatePost = async (
   postId: number,
   payload: {
+    content?: string;
     text?: string;
     visibility?: 'public' | 'alumni' | 'private';
     article_title?: string;
@@ -268,12 +278,28 @@ export const updatePost = async (
     cover_image_url?: string | null;
   }
 ) => {
-  const response = await api.put(`/posts/${postId}/`, payload);
+  const response = await api.patch(`/posts/${postId}/`, payload);
   return response.data as SocialPost;
 };
 
 export const deletePost = async (postId: number) => {
   await api.delete(`/posts/${postId}/`);
+};
+
+export const hidePost = async (postId: number) => {
+  await api.post(`/posts/${postId}/hide/`);
+};
+
+export const unhidePost = async (postId: number) => {
+  await api.delete(`/posts/${postId}/hide/`);
+};
+
+export const reportPost = async (
+  postId: number,
+  payload: { reason: PostReportReason; details?: string }
+) => {
+  const response = await api.post(`/posts/${postId}/report/`, payload);
+  return response.data as { id: number; reason: PostReportReason; details?: string };
 };
 
 export const togglePostLike = async (postId: number) => {
