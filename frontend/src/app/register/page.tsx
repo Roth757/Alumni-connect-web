@@ -19,6 +19,13 @@ import { SiteHeader } from '@/components/layout/site-header';
 import { chatApi } from '@/lib/chat-api';
 import { useAuth } from '@/lib/auth';
 import api from '@/lib/api';
+import { PROGRAMS } from '@/constants/programs';
+import {
+  getMaxGraduationYear,
+  isGraduationYearInput,
+  MIN_GRADUATION_YEAR,
+  validateGraduationYear,
+} from '@/lib/graduation-year';
 
 const roleOptions = [
   { value: 'student', label: 'Current Student' },
@@ -49,6 +56,7 @@ export default function RegisterPage() {
   const [showVerificationSteps, setShowVerificationSteps] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const maxGraduationYear = getMaxGraduationYear();
 
   type FormState = typeof initialFormState;
 
@@ -61,6 +69,17 @@ export default function RegisterPage() {
     setErrorMessage('');
     setSuccessMessage('');
     setShowVerificationSteps(false);
+
+    if (!formState.program) {
+      setErrorMessage('Please select your program.');
+      return;
+    }
+    const graduationYearError = validateGraduationYear(formState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -107,6 +126,15 @@ export default function RegisterPage() {
 
     if (!formState.terms_accepted || !formState.privacy_accepted) {
       setErrorMessage('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+    if (!formState.program) {
+      setErrorMessage('Please select your program.');
+      return;
+    }
+    const graduationYearError = validateGraduationYear(formState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
       return;
     }
 
@@ -277,11 +305,20 @@ export default function RegisterPage() {
                     <label className="text-sm font-medium text-gray-700" htmlFor="program">
                       Program
                     </label>
-                    <Input
+                    <select
                       id="program"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       value={formState.program}
                       onChange={(event) => handleChange('program', event.target.value)}
-                    />
+                      required
+                    >
+                      <option value="">Select program</option>
+                      {PROGRAMS.map((program) => (
+                        <option key={program} value={program}>
+                          {program}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -296,10 +333,19 @@ export default function RegisterPage() {
                     <Input
                       id="graduation_year"
                       type="number"
-                      min={1950}
-                      max={2100}
+                      className="no-spinner"
+                      min={MIN_GRADUATION_YEAR}
+                      max={maxGraduationYear}
+                      step={1}
+                      placeholder="e.g., 2026"
                       value={formState.graduation_year}
-                      onChange={(event) => handleChange('graduation_year', event.target.value)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (!isGraduationYearInput(value)) {
+                          return;
+                        }
+                        handleChange('graduation_year', value);
+                      }}
                     />
                   </div>
                   <div className="space-y-2">

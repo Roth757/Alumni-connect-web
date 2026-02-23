@@ -97,7 +97,7 @@ class DirectoryTests(APITestCase):
         self.assertIn(target.profile.id, ids)
         self.assertNotIn(other.profile.id, ids)
 
-        response = self.client.get("/api/v1/profiles/", {"program": "computer"})
+        response = self.client.get("/api/v1/profiles/", {"program": "computer science"})
         self.assertEqual(response.status_code, 200)
         ids = {item["id"] for item in response.data}
         self.assertIn(target.profile.id, ids)
@@ -114,6 +114,220 @@ class DirectoryTests(APITestCase):
         ids = {item["id"] for item in response.data}
         self.assertIn(target.profile.id, ids)
         self.assertNotIn(other.profile.id, ids)
+
+    def test_directory_program_filter_uses_case_insensitive_exact_matching(self):
+        viewer = create_user("viewer_program_exact", "viewer_program_exact@example.com")
+        target = create_user(
+            "exact_program_target",
+            "exact_program_target@example.com",
+            program="Computer Science",
+        )
+        similar = create_user(
+            "exact_program_similar",
+            "exact_program_similar@example.com",
+            program="Computer Science and Engineering",
+        )
+        self.client.force_authenticate(user=viewer)
+
+        response = self.client.get("/api/v1/profiles/", {"program": "computer science"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(target.profile.id, ids)
+        self.assertNotIn(similar.profile.id, ids)
+
+    def test_directory_program_filter_ignores_empty_program_value(self):
+        viewer = create_user("viewer_program_all", "viewer_program_all@example.com")
+        first = create_user(
+            "all_programs_first",
+            "all_programs_first@example.com",
+            program="Computer Science",
+        )
+        second = create_user(
+            "all_programs_second",
+            "all_programs_second@example.com",
+            program="Business Administration",
+        )
+        self.client.force_authenticate(user=viewer)
+
+        unfiltered_response = self.client.get("/api/v1/profiles/")
+        self.assertEqual(unfiltered_response.status_code, 200)
+        unfiltered_ids = {item["id"] for item in unfiltered_response.data}
+
+        empty_program_response = self.client.get("/api/v1/profiles/", {"program": ""})
+        self.assertEqual(empty_program_response.status_code, 200)
+        empty_program_ids = {item["id"] for item in empty_program_response.data}
+
+        self.assertEqual(empty_program_ids, unfiltered_ids)
+        self.assertIn(first.profile.id, empty_program_ids)
+        self.assertIn(second.profile.id, empty_program_ids)
+
+    def test_directory_name_search_normalizes_and_matches_tokens(self):
+        viewer = create_user("viewer_name", "viewer_name@example.com")
+        target = create_user(
+            "nha_kayo_user",
+            "nha_kayo_user@example.com",
+            first_name="Nha",
+            last_name="Kayo",
+        )
+        prefix_match = create_user(
+            "nha_kayoung_user",
+            "nha_kayoung_user@example.com",
+            first_name="Nha",
+            last_name="Kayoung",
+        )
+        short_exact_match = create_user(
+            "na_ka_user",
+            "na_ka_user@example.com",
+            first_name="Na",
+            last_name="Ka",
+        )
+        decoy = create_user(
+            "nadine_kara_user",
+            "nadine_kara_user@example.com",
+            first_name="Nadine",
+            last_name="Kara",
+        )
+        self.client.force_authenticate(user=viewer)
+
+        positive_queries = [
+            "nha kayo",
+            "Nha Kayo",
+            "nha kay",
+            "kayo nha",
+            "  nha   kayo  ",
+            '  "Nha,   Kayo" ',
+        ]
+        for query in positive_queries:
+            with self.subTest(query=query):
+                response = self.client.get("/api/v1/profiles/", {"name": query})
+                self.assertEqual(response.status_code, 200)
+                ids = {item["id"] for item in response.data}
+                self.assertIn(target.profile.id, ids, msg=f"query={query!r}")
+
+        response = self.client.get("/api/v1/profiles/", {"name": "nha kayo"})
+        self.assertEqual(response.status_code, 200)
+        ids_in_order = [item["id"] for item in response.data]
+        self.assertEqual(ids_in_order[0], target.profile.id)
+        self.assertIn(prefix_match.profile.id, ids_in_order)
+
+        response = self.client.get("/api/v1/profiles/", {"name": "na ka"})
+        self.assertEqual(response.status_code, 200)
+        ids = {item["id"] for item in response.data}
+        self.assertIn(short_exact_match.profile.id, ids)
+        self.assertNotIn(target.profile.id, ids)
+        self.assertNotIn(prefix_match.profile.id, ids)
+        self.assertNotIn(decoy.profile.id, ids)
+
+    def test_verified_directory_endpoint_returns_pagination_metadata(self):
+        viewer = create_user("viewer_verified_page", "viewer_verified_page@example.com")
+        for index in range(1, 13):
+            create_user(
+                f"verified_{index}",
+                f"verified_{index}@example.com",
+                first_name=f"Alumni{index}",
+                last_name=f"Member{index}",
+            )
+
+        pending = create_user("pending_verified", "pending_verified@example.com")
+        pending.profile.approval_status = Profile.ApprovalStatus.PENDING
+        pending.profile.save(update_fields=["approval_status"])
+
+        hidden = create_user("hidden_verified", "hidden_verified@example.com")
+        hidden.profile.directory_visibility = Profile.DirectoryVisibility.PRIVATE
+        hidden.profile.save(update_fields=["directory_visibility"])
+
+        self.client.force_authenticate(user=viewer)
+        response = self.client.get(
+            "/api/v1/profiles/verified/",
+            {"page": 1, "page_size": 1},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        payload = response.data
+        self.assertIsInstance(payload.get("results"), list)
+        pagination = payload.get("pagination") or {}
+        self.assertEqual(pagination.get("page"), 1)
+        self.assertEqual(pagination.get("page_size"), 5)
+        self.assertEqual(pagination.get("total"), 13)
+        self.assertEqual(pagination.get("total_pages"), 3)
+        self.assertTrue(pagination.get("has_next"))
+        self.assertFalse(pagination.get("has_prev"))
+        self.assertEqual(len(payload["results"]), 5)
+
+    def test_verified_directory_page_out_of_range_returns_empty_results(self):
+        viewer = create_user("viewer_verified_bounds", "viewer_verified_bounds@example.com")
+        for index in range(1, 8):
+            create_user(
+                f"bounds_{index}",
+                f"bounds_{index}@example.com",
+                first_name=f"Bound{index}",
+                last_name=f"User{index}",
+            )
+
+        self.client.force_authenticate(user=viewer)
+        response = self.client.get(
+            "/api/v1/profiles/verified/",
+            {"page": 9, "page_size": 5},
+        )
+        self.assertEqual(response.status_code, 200)
+
+        self.assertEqual(response.data["results"], [])
+        pagination = response.data["pagination"]
+        self.assertEqual(pagination["page"], 9)
+        self.assertEqual(pagination["page_size"], 5)
+        self.assertEqual(pagination["total"], 8)
+        self.assertEqual(pagination["total_pages"], 2)
+        self.assertFalse(pagination["has_next"])
+        self.assertTrue(pagination["has_prev"])
+
+    def test_verified_directory_filters_and_pagination_work_together(self):
+        viewer = create_user("viewer_verified_filters", "viewer_verified_filters@example.com")
+        for index in range(1, 8):
+            create_user(
+                f"filter_match_{index}",
+                f"filter_match_{index}@example.com",
+                first_name=f"Match{index}",
+                last_name="Filter",
+                program="Computer Science",
+                graduation_year=2022,
+                current_occupation="Software Engineer",
+            )
+        for index in range(1, 4):
+            create_user(
+                f"filter_other_{index}",
+                f"filter_other_{index}@example.com",
+                first_name=f"Other{index}",
+                last_name="Filter",
+                program="Business",
+                graduation_year=2019,
+                current_occupation="Operations Analyst",
+            )
+
+        self.client.force_authenticate(user=viewer)
+        response = self.client.get(
+            "/api/v1/profiles/verified/",
+            {
+                "program": "computer",
+                "occupation": "engineer",
+                "year": "2022",
+                "page": 2,
+                "page_size": 5,
+            },
+        )
+        self.assertEqual(response.status_code, 200)
+
+        pagination = response.data["pagination"]
+        self.assertEqual(pagination["page"], 2)
+        self.assertEqual(pagination["page_size"], 5)
+        self.assertEqual(pagination["total"], 7)
+        self.assertEqual(pagination["total_pages"], 2)
+        self.assertFalse(pagination["has_next"])
+        self.assertTrue(pagination["has_prev"])
+        self.assertEqual(len(response.data["results"]), 2)
+        for item in response.data["results"]:
+            self.assertEqual(item["program"], "Computer Science")
+            self.assertEqual(item["graduation_year"], 2022)
+            self.assertEqual(item["current_occupation"], "Software Engineer")
 
 
 class ProfileSuggestionsTests(APITestCase):

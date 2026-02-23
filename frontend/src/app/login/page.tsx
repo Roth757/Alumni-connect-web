@@ -33,6 +33,11 @@ export default function LoginPage() {
     setErrorMessage('');
     setIsSubmitting(true);
 
+    // Clear any residual tokens so the request goes out clean
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    delete chatApi.defaults.headers.common.Authorization;
+
     try {
       const payload = identifier.includes('@')
         ? { email: identifier, password }
@@ -46,7 +51,7 @@ export default function LoginPage() {
       }
 
       login(token, refreshToken);
-      router.push('/home');
+      router.replace('/home');
     } catch (error) {
       let message = 'Unable to sign in. Check your credentials and try again.';
       if (axios.isAxiosError(error)) {
@@ -69,6 +74,11 @@ export default function LoginPage() {
 
     setIsSubmitting(true);
 
+    // Clear any residual tokens so the request goes out clean
+    localStorage.removeItem('access_token');
+    localStorage.removeItem('refresh_token');
+    delete chatApi.defaults.headers.common.Authorization;
+
     try {
       const response = await chatApi.post('/auth/google', {
         id_token: credentialResponse.credential,
@@ -81,7 +91,7 @@ export default function LoginPage() {
       }
 
       login(token, refreshToken);
-      router.push('/home');
+      router.replace('/home');
     } catch (error) {
       let message = 'Unable to sign in with Google. Please try again.';
       if (axios.isAxiosError(error)) {

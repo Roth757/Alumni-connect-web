@@ -14,7 +14,14 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { PostCard } from '@/components/feed/post-card';
+import { PROGRAMS } from '@/constants/programs';
 import api from '@/lib/api';
+import {
+  getMaxGraduationYear,
+  isGraduationYearInput,
+  MIN_GRADUATION_YEAR,
+  validateGraduationYear,
+} from '@/lib/graduation-year';
 
 const PostComposer = dynamic(
   () =>
@@ -110,6 +117,14 @@ export default function ProfilePage() {
   const [isUploadingCover, setIsUploadingCover] = useState(false);
   const [avatarPreviewUrl, setAvatarPreviewUrl] = useState<string | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
+  const maxGraduationYear = getMaxGraduationYear();
+
+  const editProgramOptions = useMemo(() => {
+    if (editState.program && !PROGRAMS.includes(editState.program)) {
+      return [editState.program, ...PROGRAMS];
+    }
+    return PROGRAMS;
+  }, [editState.program]);
 
   const loadProfile = useCallback(async () => {
     if (!username) {
@@ -438,8 +453,13 @@ export default function ProfilePage() {
   };
 
   const handleSaveProfile = async () => {
-    setIsSavingProfile(true);
     setErrorMessage('');
+    const graduationYearError = validateGraduationYear(editState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
+      return;
+    }
+    setIsSavingProfile(true);
     try {
       const payload = {
         first_name: editState.first_name,
@@ -963,24 +983,40 @@ export default function ProfilePage() {
                   <label className="text-xs font-semibold text-muted-foreground">
                     Program
                   </label>
-                  <input
+                  <select
                     className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
                     value={editState.program}
                     onChange={(event) =>
                       setEditState((prev) => ({ ...prev, program: event.target.value }))
                     }
-                  />
+                  >
+                    <option value="">Select program</option>
+                    {editProgramOptions.map((program) => (
+                      <option key={program} value={program}>
+                        {program}
+                      </option>
+                    ))}
+                  </select>
                 </div>
                 <div className="space-y-2">
                   <label className="text-xs font-semibold text-muted-foreground">
                     Graduation year
                   </label>
                   <input
-                    className="w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                    type="number"
+                    className="no-spinner w-full rounded-xl border border-border bg-background px-3 py-2 text-sm"
+                    min={MIN_GRADUATION_YEAR}
+                    max={maxGraduationYear}
+                    step={1}
+                    placeholder="e.g., 2026"
                     value={editState.graduation_year}
-                    onChange={(event) =>
-                      setEditState((prev) => ({ ...prev, graduation_year: event.target.value }))
-                    }
+                    onChange={(event) => {
+                      const value = event.target.value;
+                      if (!isGraduationYearInput(value)) {
+                        return;
+                      }
+                      setEditState((prev) => ({ ...prev, graduation_year: value }));
+                    }}
                   />
                 </div>
                 <div className="space-y-2 md:col-span-2">

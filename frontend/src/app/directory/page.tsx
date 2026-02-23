@@ -2,6 +2,12 @@
 
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import axios from 'axios';
+import {
+  usePathname,
+  useRouter,
+  useSearchParams,
+  type ReadonlyURLSearchParams,
+} from 'next/navigation';
 import { AlumniCard } from '@/components/directory/alumni-card';
 import {
   DirectoryFiltersBar,
@@ -12,6 +18,7 @@ import { DirectorySidebar } from '@/components/directory/directory-sidebar';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApprovalBanner } from '@/components/layout/approval-banner';
 import { AlertBanner } from '@/components/ui/alert-banner';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import api from '@/lib/api';
@@ -43,6 +50,15 @@ type ConnectionRequest = {
   is_incoming: boolean;
 };
 
+type DirectoryPagination = {
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
+};
+
 type DirectoryFilters = DirectoryFilterValues;
 
 type ViewerState = {
@@ -63,6 +79,18 @@ const initialFilters: DirectoryFilters = {
   occupation: '',
 };
 
+const DEFAULT_PAGE = 1;
+const DEFAULT_PAGE_SIZE = 10;
+
+const initialPagination: DirectoryPagination = {
+  page: DEFAULT_PAGE,
+  page_size: DEFAULT_PAGE_SIZE,
+  total: 0,
+  total_pages: 1,
+  has_next: false,
+  has_prev: false,
+};
+
 const DEFAULT_VIEWER: ViewerState = {
   id: null,
   name: 'Alumni member',
@@ -79,27 +107,77 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return error.response?.data?.detail || error.response?.data?.error || fallback;
 };
 
-const toRequestParams = (filters: DirectoryFilters) => {
+const parsePageParam = (value: string | null | undefined) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_PAGE;
+  return Math.floor(parsed);
+};
+
+const readFiltersFromSearchParams = (
+  searchParams: URLSearchParams | ReadonlyURLSearchParams
+): DirectoryFilters => ({
+  name: (searchParams.get('query') || '').trim(),
+  program: (searchParams.get('program') || '').trim(),
+  graduation_year: (searchParams.get('year') || '').trim(),
+  occupation: (searchParams.get('occupation') || '').trim(),
+});
+
+const areFiltersEqual = (left: DirectoryFilters, right: DirectoryFilters) =>
+  left.name === right.name &&
+  left.program === right.program &&
+  left.graduation_year === right.graduation_year &&
+  left.occupation === right.occupation;
+
+const normalizeNameFilter = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[.,\-_'""]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const toRequestParams = (
+  filters: DirectoryFilters,
+  page: number,
+  pageSize: number
+) => {
   const params: Record<string, string> = {};
-  if (filters.name.trim()) params.name = filters.name.trim();
+  params.page = String(page);
+  params.page_size = String(pageSize);
+  const normalizedName = normalizeNameFilter(filters.name);
+  if (normalizedName) params.name = normalizedName;
   if (filters.program.trim()) params.program = filters.program.trim();
   if (filters.graduation_year.trim()) {
-    params.graduation_year = filters.graduation_year.trim();
+    params.year = filters.graduation_year.trim();
   }
   if (filters.occupation.trim()) params.occupation = filters.occupation.trim();
-  return Object.keys(params).length ? params : undefined;
+  return params;
 };
 
 const isActiveConnectionStatus = (status: string) =>
   status === 'pending' || status === 'accepted';
 
 export default function DirectoryPage() {
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const filtersFromUrl = useMemo(
+    () => readFiltersFromSearchParams(searchParams),
+    [searchParams]
+  );
+  const pageFromUrl = useMemo(
+    () => parsePageParam(searchParams.get('page')),
+    [searchParams]
+  );
+
   const [viewerProfileId, setViewerProfileId] = useState<number | null>(null);
   const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
   const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [pagination, setPagination] = useState<DirectoryPagination>(initialPagination);
   const [requests, setRequests] = useState<ConnectionRequest[]>([]);
-  const [filters, setFilters] = useState<DirectoryFilters>(initialFilters);
-  const [appliedFilters, setAppliedFilters] = useState<DirectoryFilters>(initialFilters);
+  const [filters, setFilters] = useState<DirectoryFilters>(filtersFromUrl);
+  const [appliedFilters, setAppliedFilters] = useState<DirectoryFilters>(filtersFromUrl);
+  const [currentPage, setCurrentPage] = useState<number>(pageFromUrl);
   const [isProfilesLoading, setIsProfilesLoading] = useState(true);
   const [isRequestsLoading, setIsRequestsLoading] = useState(true);
   const [profilesError, setProfilesError] = useState('');
@@ -125,6 +203,28 @@ export default function DirectoryPage() {
       return next;
     });
   };
+
+  const updateDirectoryUrl = useCallback(
+    (nextFilters: DirectoryFilters, nextPage: number) => {
+      const nextParams = new URLSearchParams();
+      if (nextFilters.name.trim()) nextParams.set('query', nextFilters.name.trim());
+      if (nextFilters.program.trim()) nextParams.set('program', nextFilters.program.trim());
+      if (nextFilters.graduation_year.trim()) {
+        nextParams.set('year', nextFilters.graduation_year.trim());
+      }
+      if (nextFilters.occupation.trim()) {
+        nextParams.set('occupation', nextFilters.occupation.trim());
+      }
+      if (nextPage > DEFAULT_PAGE) {
+        nextParams.set('page', String(nextPage));
+      }
+
+      const queryString = nextParams.toString();
+      const href = queryString ? `${pathname}?${queryString}` : pathname;
+      router.replace(href, { scroll: false });
+    },
+    [pathname, router]
+  );
 
   const loadViewer = useCallback(async () => {
     try {
@@ -165,15 +265,56 @@ export default function DirectoryPage() {
     }
   }, []);
 
-  const loadProfiles = useCallback(async (nextFilters: DirectoryFilters) => {
+  const loadProfiles = useCallback(async (nextFilters: DirectoryFilters, page: number) => {
     setIsProfilesLoading(true);
     setProfilesError('');
     try {
-      const response = await api.get('/profiles/', {
-        params: toRequestParams(nextFilters),
+      const response = await api.get('/profiles/verified/', {
+        params: toRequestParams(nextFilters, page, DEFAULT_PAGE_SIZE),
       });
-      setProfiles(Array.isArray(response.data) ? response.data : []);
+      const payload = response.data;
+      if (Array.isArray(payload)) {
+        setProfiles(payload);
+        setPagination({
+          page,
+          page_size: DEFAULT_PAGE_SIZE,
+          total: payload.length,
+          total_pages: 1,
+          has_next: false,
+          has_prev: false,
+        });
+        return;
+      }
+
+      const nextResults = Array.isArray(payload?.results) ? payload.results : [];
+      const rawPagination = payload?.pagination || {};
+      const nextPage = Number(rawPagination.page);
+      const nextPageSize = Number(rawPagination.page_size);
+      const nextTotal = Number(rawPagination.total);
+      const nextTotalPages = Number(rawPagination.total_pages);
+
+      setProfiles(nextResults);
+      setPagination({
+        page:
+          Number.isFinite(nextPage) && nextPage >= DEFAULT_PAGE
+            ? Math.floor(nextPage)
+            : page,
+        page_size:
+          Number.isFinite(nextPageSize) && nextPageSize >= 1
+            ? Math.floor(nextPageSize)
+            : DEFAULT_PAGE_SIZE,
+        total:
+          Number.isFinite(nextTotal) && nextTotal >= 0 ? Math.floor(nextTotal) : 0,
+        total_pages:
+          Number.isFinite(nextTotalPages) && nextTotalPages >= 1
+            ? Math.floor(nextTotalPages)
+            : 1,
+        has_next: Boolean(rawPagination.has_next),
+        has_prev: Boolean(rawPagination.has_prev),
+      });
     } catch (error) {
+      setProfiles([]);
+      setPagination(initialPagination);
       setProfilesError(getErrorMessage(error, 'Unable to load alumni directory.'));
     } finally {
       setIsProfilesLoading(false);
@@ -198,8 +339,18 @@ export default function DirectoryPage() {
   }, [loadViewer, loadRequests]);
 
   useEffect(() => {
-    void loadProfiles(appliedFilters);
-  }, [appliedFilters, loadProfiles]);
+    setFilters((previous) =>
+      areFiltersEqual(previous, filtersFromUrl) ? previous : filtersFromUrl
+    );
+    setAppliedFilters((previous) =>
+      areFiltersEqual(previous, filtersFromUrl) ? previous : filtersFromUrl
+    );
+    setCurrentPage((previous) => (previous === pageFromUrl ? previous : pageFromUrl));
+  }, [filtersFromUrl, pageFromUrl]);
+
+  useEffect(() => {
+    void loadProfiles(appliedFilters, currentPage);
+  }, [appliedFilters, currentPage, loadProfiles]);
 
   useEffect(() => {
     if (!actionError && !actionMessage) return;
@@ -246,17 +397,39 @@ export default function DirectoryPage() {
 
   const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    setAppliedFilters({
+    const nextFilters = {
       name: filters.name.trim(),
       program: filters.program.trim(),
       graduation_year: filters.graduation_year.trim(),
       occupation: filters.occupation.trim(),
-    });
+    };
+    setAppliedFilters(nextFilters);
+    setCurrentPage(DEFAULT_PAGE);
+    updateDirectoryUrl(nextFilters, DEFAULT_PAGE);
   };
 
   const clearFilters = () => {
     setFilters(initialFilters);
     setAppliedFilters(initialFilters);
+    setCurrentPage(DEFAULT_PAGE);
+    updateDirectoryUrl(initialFilters, DEFAULT_PAGE);
+  };
+
+  const goToPage = (nextPage: number) => {
+    const normalizedPage = Math.max(DEFAULT_PAGE, nextPage);
+    if (normalizedPage === currentPage) return;
+    setCurrentPage(normalizedPage);
+    updateDirectoryUrl(appliedFilters, normalizedPage);
+  };
+
+  const handlePreviousPage = () => {
+    if (!pagination.has_prev) return;
+    goToPage(currentPage - 1);
+  };
+
+  const handleNextPage = () => {
+    if (!pagination.has_next) return;
+    goToPage(currentPage + 1);
   };
 
   const handleConnect = async (profileId: number) => {
@@ -269,7 +442,7 @@ export default function DirectoryPage() {
     setActionMessage('');
     try {
       await api.post('/connections/', { to_profile: profileId, message: '' });
-      await Promise.all([loadRequests(), loadProfiles(appliedFilters)]);
+      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
       setActionMessage('Connection request sent.');
     } catch (error) {
       setActionError(getErrorMessage(error, 'Unable to send connection request.'));
@@ -289,7 +462,7 @@ export default function DirectoryPage() {
     setActionMessage('');
     try {
       await api.patch(`/connections/${requestId}/`, { status });
-      await Promise.all([loadRequests(), loadProfiles(appliedFilters)]);
+      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
       setActionMessage(
         status === 'accepted'
           ? 'Connection request accepted.'
@@ -339,11 +512,21 @@ export default function DirectoryPage() {
     [appliedFilters]
   );
 
+  const showingStart = useMemo(() => {
+    if (pagination.total === 0 || profiles.length === 0) return 0;
+    return (pagination.page - 1) * pagination.page_size + 1;
+  }, [pagination.page, pagination.page_size, pagination.total, profiles.length]);
+
+  const showingEnd = useMemo(() => {
+    if (pagination.total === 0 || profiles.length === 0) return 0;
+    return Math.min(showingStart + profiles.length - 1, pagination.total);
+  }, [pagination.total, profiles.length, showingStart]);
+
   const rightPanel = (
     <DirectoryRightPanelCards
       isProfilesLoading={isProfilesLoading}
       isRequestsLoading={isRequestsLoading}
-      profilesCount={profiles.length}
+      profilesCount={pagination.total}
       connectedCount={connectedCount}
       incomingPendingCount={incomingPendingCount}
       outgoingPendingCount={outgoingPendingCount}
@@ -440,7 +623,11 @@ export default function DirectoryPage() {
                       </p>
                     </div>
                     <span className="text-sm text-slate-500">
-                      {isProfilesLoading ? 'Loading...' : `${profiles.length} results`}
+                      {isProfilesLoading
+                        ? 'Loading...'
+                        : pagination.total === 0
+                          ? '0 results'
+                          : `Showing ${showingStart}-${showingEnd} of ${pagination.total}`}
                     </span>
                   </div>
                 </CardHeader>
@@ -497,6 +684,39 @@ export default function DirectoryPage() {
                       })}
                     </div>
                   )}
+
+                  {!isProfilesLoading && pagination.total > 0 ? (
+                    <div className="mt-1 flex flex-col gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <p className="text-sm text-slate-600">
+                          Page {pagination.page} of {pagination.total_pages}
+                        </p>
+                        <p className="text-sm text-slate-500">
+                          Showing {showingStart}-{showingEnd} of {pagination.total}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
+                          onClick={handlePreviousPage}
+                          disabled={!pagination.has_prev || isProfilesLoading}
+                        >
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
+                          onClick={handleNextPage}
+                          disabled={!pagination.has_next || isProfilesLoading}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
             </main>

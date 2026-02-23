@@ -48,12 +48,16 @@ class ProfileSerializer(serializers.ModelSerializer):
         }
         is_self = viewer_profile and viewer_profile.id == instance.id
         is_connected = False
+        connected_profile_ids = self.context.get("connected_profile_ids")
         if viewer_profile and not is_self:
-            is_connected = ConnectionRequest.objects.filter(
-                Q(from_profile=viewer_profile, to_profile=instance)
-                | Q(from_profile=instance, to_profile=viewer_profile),
-                status=ConnectionRequest.Status.ACCEPTED,
-            ).exists()
+            if connected_profile_ids is not None:
+                is_connected = instance.id in connected_profile_ids
+            else:
+                is_connected = ConnectionRequest.objects.filter(
+                    Q(from_profile=viewer_profile, to_profile=instance)
+                    | Q(from_profile=instance, to_profile=viewer_profile),
+                    status=ConnectionRequest.Status.ACCEPTED,
+                ).exists()
         if not is_admin and not is_self and not is_connected:
             data["contact_email"] = ""
             data["contact_phone"] = ""

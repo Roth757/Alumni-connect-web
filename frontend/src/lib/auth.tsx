@@ -6,6 +6,21 @@ import api from '@/lib/api';
 import { chatApi } from '@/lib/chat-api';
 import { clearProfileMeCache } from '@/lib/feed';
 
+/** Wipe every auth-related item from browser storage. */
+const purgeStoredTokens = () => {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('access_token');
+  localStorage.removeItem('refresh_token');
+  sessionStorage.removeItem('access_token');
+  sessionStorage.removeItem('refresh_token');
+};
+
+/** Remove Authorization defaults from both axios instances. */
+const purgeAxiosAuth = () => {
+  delete api.defaults.headers.common.Authorization;
+  delete chatApi.defaults.headers.common.Authorization;
+};
+
 type AuthContextValue = {
   isAuthenticated: boolean;
   login: (_token: string, _refreshToken?: string) => void;
@@ -41,31 +56,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     () => ({
       isAuthenticated,
       login: (token: string, refreshToken?: string) => {
+        // 1. Tear down any previous session completely
         clearProfileMeCache();
+        queryClient.cancelQueries();
         queryClient.clear();
-        delete api.defaults.headers.common.Authorization;
-        delete chatApi.defaults.headers.common.Authorization;
+        purgeAxiosAuth();
+        purgeStoredTokens();
+
+        // 2. Store fresh tokens
         if (typeof window !== 'undefined') {
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
           localStorage.setItem('access_token', token);
           if (refreshToken) {
             localStorage.setItem('refresh_token', refreshToken);
           }
         }
+
+        // 3. Set new auth headers on both axios instances
         api.defaults.headers.common.Authorization = `Bearer ${token}`;
         chatApi.defaults.headers.common.Authorization = `Bearer ${token}`;
         setIsAuthenticated(true);
       },
       logout: () => {
+        // 1. Clear all caches
         clearProfileMeCache();
+        queryClient.cancelQueries();
         queryClient.clear();
-        delete api.defaults.headers.common.Authorization;
-        delete chatApi.defaults.headers.common.Authorization;
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('access_token');
-          localStorage.removeItem('refresh_token');
-        }
+
+        // 2. Remove tokens from storage and axios
+        purgeAxiosAuth();
+        purgeStoredTokens();
+
         setIsAuthenticated(false);
       },
     }),

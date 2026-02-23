@@ -1385,7 +1385,7 @@ export default function EventsPage() {
                   setDraft((previous) => ({ ...previous, capacity: event.target.value }))
                 }
                 placeholder="Optional"
-                className="h-10 rounded-xl border-[#E5E7EB]"
+                className="no-spinner h-10 rounded-xl border-[#E5E7EB]"
               />
             </div>
             <div className="space-y-2">

@@ -431,18 +431,16 @@ def profile_me(request):
         if cached_response:
             response = Response(cached_response)
             response["X-Cache"] = "HIT"
-            return response
-        
-        response_data = build_profile_response(user, profile)
-        cache.set(cache_key, response_data, 300)  # 5 minutes
-        response = Response(response_data)
-        response["X-Cache"] = "MISS"
+        else:
+            response_data = build_profile_response(user, profile)
+            cache.set(cache_key, response_data, 300)  # 5 minutes
+            response = Response(response_data)
+            response["X-Cache"] = "MISS"
+        # Prevent browser from caching across different users
+        response["Cache-Control"] = "no-store"
+        response["Vary"] = "Authorization"
     else:
         response = Response(build_profile_response(user, profile))
-    
-    # Add cache control headers for GET requests
-    if request.method == "GET":
-        response["Cache-Control"] = "private, max-age=300"
     
     # Log timing and query count
     elapsed = time.time() - start_time

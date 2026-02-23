@@ -28,7 +28,7 @@ export function AppShell({
   const handleLogout = () => {
     logout();
     setIsMobileOpen(false);
-    router.push('/');
+    router.replace('/login');
   };
 
   if (!isAuthenticated) {

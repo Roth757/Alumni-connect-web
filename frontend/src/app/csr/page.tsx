@@ -296,6 +296,7 @@ export default function CsrPage() {
                       <div className="flex flex-col gap-2 sm:flex-row">
                         <Input
                           type="number"
+                          className="no-spinner"
                           min="1"
                           placeholder="Donation amount"
                           value={donationAmounts[initiative.id] || ''}

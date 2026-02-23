@@ -17,6 +17,7 @@ export const chatApi = axios.create({
   baseURL: CHAT_API_BASE_URL,
   headers: {
     'Content-Type': 'application/json',
+    'Cache-Control': 'no-cache',
   },
 });
 
