@@ -4,7 +4,7 @@ import { useEffect, useRef } from 'react';
 
 type MessageComposerProps = {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (_value: string) => void;
   onSend: () => void;
   disabled?: boolean;
   onTypingStart?: () => void;

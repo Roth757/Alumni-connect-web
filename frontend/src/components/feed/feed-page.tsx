@@ -1,21 +1,21 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import dynamic from 'next/dynamic';
 import Link from 'next/link';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
-import { DashboardLayout } from '@/components/layout/dashboard-layout';
+import { PageShell } from '@/components/layout/page-shell';
+import { Sidebar } from '@/components/feed/sidebar';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { PageHeader } from '@/components/ui/page-header';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
+import { Card, CardContent } from '@/components/ui/card';
 import {
   cancelEventRegistration,
   createPost,
-  fetchFeed,
-  fetchProfileMe,
-  fetchProfiles,
+  fetchConnectionRequests,
+  fetchSuggestedProfiles,
   formatName,
   registerForEvent,
   type Event,
@@ -24,15 +24,14 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
+import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
+import { useFeed, useInvalidateFeed } from '@/lib/hooks/use-api';
 
 // Lazy load heavy components to reduce initial bundle
 const PostComposer = dynamic(
-  () => import('@/components/feed/post-composer').then((mod) => ({ default: mod.PostComposer })),
-  { ssr: false }
-);
-const RightPanel = dynamic(
-  () => import('@/components/feed/right-panel').then((mod) => ({ default: mod.RightPanel })),
+  () => import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
   { ssr: false }
 );
 
@@ -176,6 +175,11 @@ const isAdminRole = (role?: UserRole | string | null) =>
   role === 'admin' || role === 'moderator';
 
 export function FeedPage() {
+  // ---- Data hooks ----
+  const { data: feedData, isLoading: isFeedLoading, error: feedError } = useFeed();
+  const invalidateFeed = useInvalidateFeed();
+  const { data: profileData } = useProfileMe();
+
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
   const [suggestedConnections, setSuggestedConnections] = useState<Profile[]>([]);
@@ -186,12 +190,74 @@ export function FeedPage() {
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
 
-  const loadSuggestedConnections = async (profileId: number | null) => {
+  // Sync feed data from react-query
+  useEffect(() => {
+    if (feedData) {
+      const result = feedData as { posts?: SocialPost[]; events?: Event[] };
+      setPosts(result.posts ?? []);
+      setEvents(result.events ?? []);
+      setIsLoading(false);
+    }
+    if (feedError) {
+      const message = isAxiosError(feedError)
+        ? (feedError.response?.data?.detail || feedError.response?.data?.error || 'Unable to load the home feed.')
+        : 'Unable to load the home feed.';
+      setErrorMessage(message);
+      setPosts(mockPosts);
+      setEvents(mockEvents);
+      setNoticeMessage('Showing sample feed items until the feed endpoints are available.');
+      setIsLoading(false);
+    }
+    if (!isFeedLoading && !feedData && !feedError) {
+      setIsLoading(false);
+    }
+  }, [feedData, feedError, isFeedLoading]);
+
+  // Sync viewer profile from react-query
+  useEffect(() => {
+    if (!profileData) return;
+    const nextRole = (profileData.profile?.role as UserRole | undefined) || null;
+    setRole(nextRole);
+    setViewerProfile(
+      profileData.profile?.id
+        ? {
+            id: profileData.profile.id,
+            user: {
+              id: profileData.user?.id ?? 0,
+              username: profileData.user?.username || 'alumni',
+              first_name: profileData.user?.first_name || '',
+              last_name: profileData.user?.last_name || '',
+            },
+            current_occupation: profileData.profile.current_occupation || undefined,
+            profile_picture_url: profileData.profile.profile_picture_url || undefined,
+          }
+        : null
+    );
+  }, [profileData]);
+
+  const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
     try {
-      const profiles = await fetchProfiles();
-      const filtered = profileId
-        ? profiles.filter((profile) => profile.id !== profileId)
-        : profiles;
+      const [profiles, requests] = await Promise.all([
+        fetchSuggestedProfiles({ limit: 12 }),
+        fetchConnectionRequests(),
+      ]);
+      const connectedIds = new Set<number>();
+      const pendingIds = new Set<number>();
+
+      requests.forEach((request) => {
+        const otherProfileId = request.is_incoming
+          ? request.from_profile
+          : request.to_profile;
+        if (request.status === 'accepted') connectedIds.add(otherProfileId);
+        if (request.status === 'pending') pendingIds.add(otherProfileId);
+      });
+
+      const filtered = profiles.filter((profile) => {
+        if (profileId && profile.id === profileId) return false;
+        if (connectedIds.has(profile.id)) return false;
+        if (pendingIds.has(profile.id)) return false;
+        return true;
+      });
       setSuggestedConnections(filtered.slice(0, 4));
     } catch (error) {
       setSuggestedConnections(mockConnections);
@@ -199,69 +265,33 @@ export function FeedPage() {
         'Showing sample connections until the directory endpoint is available.'
       );
     }
-  };
+  }, []);
 
-  const loadFeed = async () => {
-    setIsLoading(true);
-    setErrorMessage('');
-    setNoticeMessage('');
-
-    try {
-      // Load feed first to unblock initial render
-      const feedResult = await fetchFeed();
-      setPosts(feedResult.posts);
-      setEvents(feedResult.events);
-      setIsLoading(false); // Stop loading spinner once feed is ready
-      
-      // Defer profile load until after initial render
-      setTimeout(async () => {
-        try {
-          const profileResult = await fetchProfileMe();
-          const profileId = profileResult.profile?.id ?? null;
-          const nextRole =
-            (profileResult.profile?.role as UserRole | undefined) || null;
-          setRole(nextRole);
-          setViewerProfile(
-            profileResult.profile?.id
-              ? {
-                  id: profileResult.profile.id,
-                  user: {
-                    id: profileResult.user?.id ?? 0,
-                    username: profileResult.user?.username || 'alumni',
-                    first_name: profileResult.user?.first_name || '',
-                    last_name: profileResult.user?.last_name || '',
-                  },
-                  current_occupation:
-                    profileResult.profile.current_occupation || undefined,
-                  profile_picture_url:
-                    profileResult.profile.profile_picture_url || undefined,
-                }
-              : null
-          );
-          await loadSuggestedConnections(profileId);
-        } catch (error) {
-          // Profile load is non-critical, fail silently
-          await loadSuggestedConnections(null);
-        }
-      }, 0);
-    } catch (error) {
-      let message = 'Unable to load the home feed.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-      setPosts(mockPosts);
-      setEvents(mockEvents);
-      setNoticeMessage(
-        'Showing sample feed items until the feed endpoints are available.'
-      );
-      setIsLoading(false);
+  // Load suggested connections when viewer profile is known
+  useEffect(() => {
+    if (profileData?.profile?.id) {
+      void loadSuggestedConnections(profileData.profile.id);
     }
-  };
+  }, [profileData?.profile?.id, loadSuggestedConnections]);
 
   useEffect(() => {
-    loadFeed();
+    if (typeof window === 'undefined') return undefined;
+
+    const mediaQuery = window.matchMedia('(min-width: 1280px)');
+    const applyScrollLock = () => {
+      const value = mediaQuery.matches ? 'hidden' : '';
+      document.documentElement.style.overflow = value;
+      document.body.style.overflow = value;
+    };
+
+    applyScrollLock();
+    mediaQuery.addEventListener('change', applyScrollLock);
+
+    return () => {
+      mediaQuery.removeEventListener('change', applyScrollLock);
+      document.documentElement.style.overflow = '';
+      document.body.style.overflow = '';
+    };
   }, []);
 
   const feedItems = useMemo<FeedItem[]>(() => {
@@ -347,11 +377,12 @@ export function FeedPage() {
       setPosts((prev) =>
         prev.map((item) => (item.id === tempId ? created : item))
       );
+      void invalidateFeed();
       return { ok: true };
     } catch (error) {
       setPosts((prev) => prev.filter((item) => item.id !== tempId));
       let message = 'Unable to create your post.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message =
           error.response?.data?.detail || error.response?.data?.error || message;
       }
@@ -410,7 +441,27 @@ export function FeedPage() {
 
   return (
     <AppShell title="Home">
-      <DashboardLayout
+      <PageShell
+        className="xl:h-[calc(100vh-128px)] xl:overflow-hidden"
+        containerClassName="xl:mt-0 xl:h-full xl:pt-6"
+        contentClassName="xl:min-h-0 xl:overflow-y-auto xl:pr-2 xl:pb-6"
+        leftSidebar={
+          <Sidebar
+            isAdmin={isAdmin}
+            viewer={
+              viewerProfile
+                ? {
+                    name: formatName(viewerProfile),
+                    username: viewerProfile.user.username,
+                    roleLabel: isAdmin ? 'Admin access' : undefined,
+                    currentOccupation: viewerProfile.current_occupation,
+                    profilePictureUrl: viewerProfile.profile_picture_url,
+                    profilePictureVersion: viewerProfile.avatar_version ?? null,
+                  }
+                : null
+            }
+          />
+        }
         rightSidebar={
           <RightPanel
             upcomingEvents={upcomingEvents}
@@ -418,6 +469,29 @@ export function FeedPage() {
           />
         }
       >
+        <Card variant="panel">
+          <CardContent className="p-5">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h1 className="text-[20px] font-semibold text-slate-900">Feed</h1>
+                <p className="mt-1 text-sm text-slate-500">
+                  Catch up on alumni updates, events, and community highlights.
+                </p>
+              </div>
+              {isAdmin ? (
+                <div className="flex flex-wrap gap-2">
+                  <Link href="/news">
+                    <SecondaryButton size="sm">Create post</SecondaryButton>
+                  </Link>
+                  <Link href="/events">
+                    <PrimaryButton size="sm">Create event</PrimaryButton>
+                  </Link>
+                </div>
+              ) : null}
+            </div>
+          </CardContent>
+        </Card>
+
         {errorMessage ? (
           <AlertBanner variant="error" title="Unable to load feed">
             {errorMessage}
@@ -434,47 +508,23 @@ export function FeedPage() {
             <SkeletonLoader rows={5} />
           </div>
         ) : (
-          <div className="space-y-6">
-            <div className="mx-auto w-full max-w-[680px] space-y-6">
-              <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                <PageHeader
-                  title="Feed"
-                  className="sm:flex-col sm:items-start sm:justify-start lg:flex-1"
-                />
-                <div className="w-full ">
-                  <PostComposer
-                    onCreatePost={handleCreatePost}
-                    avatarUrl={viewerProfile?.profile_picture_url}
-                    avatarVersion={viewerProfile?.avatar_version ?? null}
-                    displayName={viewerProfile ? formatName(viewerProfile) : null}
-                    actions={
-                      isAdmin ? (
-                        <>
-                          <Link href="/news">
-                            <SecondaryButton>Create post</SecondaryButton>
-                          </Link>
-                          <Link href="/events">
-                            <PrimaryButton>Create event</PrimaryButton>
-                          </Link>
-                        </>
-                      ) : null
-                    }
-                  />
-                </div>
-              </div>
-              <div className="max-h-[calc(100vh-240px)] overflow-y-auto pr-2">
-                <FeedList
-                  items={feedItems}
-                  isUpdatingEvent={isUpdatingEvent}
-                  onRegister={handleRegister}
-                  onCancelRegistration={handleCancelRegistration}
-                  viewerProfile={viewerProfile}
-                />
-              </div>
-            </div>
+          <div className="space-y-4">
+            <PostComposer
+              onCreatePost={handleCreatePost}
+              avatarUrl={viewerProfile?.profile_picture_url}
+              avatarVersion={viewerProfile?.avatar_version ?? null}
+              displayName={viewerProfile ? formatName(viewerProfile) : null}
+            />
+            <FeedList
+              items={feedItems}
+              isUpdatingEvent={isUpdatingEvent}
+              onRegister={handleRegister}
+              onCancelRegistration={handleCancelRegistration}
+              viewerProfile={viewerProfile}
+            />
           </div>
         )}
-      </DashboardLayout>
+      </PageShell>
     </AppShell>
   );
 }

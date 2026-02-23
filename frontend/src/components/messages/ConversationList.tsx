@@ -6,8 +6,8 @@ import { ConversationSummary } from '@/lib/chat-types';
 type ConversationListProps = {
   conversations: ConversationSummary[];
   activeConversationId?: string | null;
-  hrefBuilder?: (conversationId: string) => string;
-  onSelect?: (conversationId: string) => void;
+  hrefBuilder?: (_conversationId: string) => string;
+  onSelect?: (_conversationId: string) => void;
   loading?: boolean;
 };
 

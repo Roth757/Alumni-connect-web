@@ -1,0 +1,15 @@
+export const PROGRAMS = [
+  'Computer Science',
+  'Business Administration',
+  'Information and Communication Technology',
+  'Communication',
+  'e-Society (Digital Marketing)',
+  'Artificial Intelligence',
+  'Cybersecurity',
+  'International Relations',
+  'Law',
+  'Data Analytics',
+  'Digital Infastructure',
+  'Interactive App Design and Development',
+  'Software Development',
+];

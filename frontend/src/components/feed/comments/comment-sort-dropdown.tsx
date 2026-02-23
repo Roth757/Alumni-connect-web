@@ -14,7 +14,7 @@ const LABELS: Record<CommentSortOption, string> = {
 
 type CommentSortDropdownProps = {
   value: CommentSortOption;
-  onChange: (value: CommentSortOption) => void;
+  onChange: (_value: CommentSortOption) => void;
 };
 
 export function CommentSortDropdown({

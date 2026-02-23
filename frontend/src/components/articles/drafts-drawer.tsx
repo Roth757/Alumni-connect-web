@@ -10,8 +10,8 @@ import type { SocialPost } from '@/lib/feed';
 type DraftsDrawerProps = {
   drafts: SocialPost[];
   activeDraftId?: number | null;
-  onRename: (draft: SocialPost) => void;
-  onDelete: (draft: SocialPost) => void;
+  onRename: (_draft: SocialPost) => void;
+  onDelete: (_draft: SocialPost) => void;
   collapsed?: boolean;
   onToggleCollapse?: () => void;
   showCloseButton?: boolean;

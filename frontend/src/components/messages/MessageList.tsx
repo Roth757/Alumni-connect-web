@@ -9,7 +9,7 @@ type MessageListProps = {
   hasMore: boolean;
   loadingOlder: boolean;
   onLoadOlder: () => Promise<void>;
-  onBottomStateChange?: (isAtBottom: boolean) => void;
+  onBottomStateChange?: (_isAtBottom: boolean) => void;
 };
 
 const dayLabel = (value: string) =>

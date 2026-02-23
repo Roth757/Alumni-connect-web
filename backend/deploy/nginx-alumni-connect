@@ -1,0 +1,48 @@
+upstream django {
+    server 127.0.0.1:8000;
+}
+
+server {
+    listen 80;
+    server_name connect.baptistnha.uk 192.168.31.163;
+    client_max_body_size 10M;
+
+    # WebSocket support for real-time chat
+    location /ws/ {
+        proxy_pass http://django;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 86400;
+    }
+
+    # Main application
+    location / {
+        proxy_pass http://django;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+    }
+
+    # Media files (user uploads)
+    location /media/ {
+        alias /home/zax/alumni-connect/backend/media/;
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+
+    # Static files (admin, DRF browsable API)
+    location /static/ {
+        alias /home/zax/alumni-connect/backend/static/;
+        expires 30d;
+        add_header Cache-Control "public, immutable";
+    }
+}

@@ -4,21 +4,28 @@ from rest_framework.permissions import IsAuthenticated
 
 from connections.models import Connection, ConnectionRequest
 from events.models import Notification
-from users.models import Profile
+from users.models import Profile, ensure_superuser_profile
 
 from .permissions import IsApprovedProfile
 
 
 def is_admin_or_moderator(profile):
-    return profile and profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+    return profile and (
+        profile.user.is_superuser
+        or profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
+    )
 
 
 def is_content_manager(profile):
-    return profile and profile.role in {
-        Profile.Role.STAFF,
-        Profile.Role.ADMIN,
-        Profile.Role.MODERATOR,
-    }
+    return profile and (
+        profile.user.is_superuser
+        or profile.role
+        in {
+            Profile.Role.STAFF,
+            Profile.Role.ADMIN,
+            Profile.Role.MODERATOR,
+        }
+    )
 
 
 def is_connected(profile, other):
@@ -67,4 +74,4 @@ class ApprovedModelViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAuthenticated, IsApprovedProfile]
 
     def get_profile(self):
-        return getattr(self.request.user, "profile", None)
+        return ensure_superuser_profile(self.request.user)

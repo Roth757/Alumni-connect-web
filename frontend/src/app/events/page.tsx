@@ -1,9 +1,9 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
-import axios from 'axios';
+import { isAxiosError } from 'axios';
 import {
   AlertCircle,
   Bookmark,
@@ -23,10 +23,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { fetchProfileMe, type ProfileMeResponse } from '@/lib/feed';
+import { type ProfileMeResponse } from '@/lib/feed';
 import { getAvatarSrc } from '@/lib/identity';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
+import { useEvents, useInvalidateEvents, EVENTS_QUERY_KEY } from '@/lib/hooks/use-api';
+import { useQueryClient } from '@tanstack/react-query';
 
 type Event = {
   id: number;
@@ -198,19 +201,51 @@ const statusLabel = (status: string) => {
 };
 
 export default function EventsPage() {
-  const [events, setEvents] = useState<Event[]>([]);
-  const [viewer, setViewer] = useState<ViewerState>({
-    name: 'Alumni member',
-    role: null,
-    headline: 'Alumni member',
-    location: 'Location not set',
-    avatarUrl: null,
-    avatarVersion: null,
-  });
+  // ---- Data hooks (replaces manual useEffect fetching) ----
+  const {
+    data: eventsData,
+    isLoading: isEventsLoading,
+    error: eventsError,
+    isFetching: isRetrying,
+  } = useEvents();
+  const invalidateEvents = useInvalidateEvents();
+  const queryClient = useQueryClient();
+  const { data: profileData } = useProfileMe();
+
+  const events = useMemo(() => (eventsData ?? []) as Event[], [eventsData]);
+
+  const viewer = useMemo<ViewerState>(() => {
+    if (!profileData) {
+      return {
+        name: 'Alumni member',
+        role: null,
+        headline: 'Alumni member',
+        location: 'Location not set',
+        avatarUrl: null,
+        avatarVersion: null,
+      };
+    }
+    return viewerFromPayload(profileData);
+  }, [profileData]);
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isRetrying, setIsRetrying] = useState(false);
+
+  useEffect(() => {
+    if (!isEventsLoading) setIsLoading(false);
+  }, [isEventsLoading]);
+
   const [errorMessage, setErrorMessage] = useState('');
+
+  useEffect(() => {
+    if (eventsError) {
+      setErrorMessage(
+        isAxiosError(eventsError)
+          ? (eventsError.response?.data?.detail || eventsError.response?.data?.error || 'Unable to load events.')
+          : 'Unable to load events.'
+      );
+    }
+  }, [eventsError]);
+
   const [isUpdatingEventId, setIsUpdatingEventId] = useState<number | null>(null);
 
   const [activeTab, setActiveTab] = useState<EventTab>('upcoming');
@@ -233,54 +268,6 @@ export default function EventsPage() {
 
   const feedRef = useRef<HTMLDivElement | null>(null);
   const registrationsRef = useRef<HTMLDivElement | null>(null);
-
-  const loadEvents = useCallback(async () => {
-    setIsRetrying(true);
-    setErrorMessage('');
-    try {
-      const response = await api.get('/events/');
-      setEvents(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      let message = 'Unable to load events.';
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    } finally {
-      setIsLoading(false);
-      setIsRetrying(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    void loadEvents();
-  }, [loadEvents]);
-
-  useEffect(() => {
-    let isActive = true;
-    const loadViewer = async () => {
-      try {
-        const response = await fetchProfileMe();
-        if (!isActive) return;
-        setViewer(viewerFromPayload(response));
-      } catch {
-        if (!isActive) return;
-        setViewer({
-          name: 'Alumni member',
-          role: null,
-          headline: 'Alumni member',
-          location: 'Location not set',
-          avatarUrl: null,
-          avatarVersion: null,
-        });
-      }
-    };
-
-    void loadViewer();
-    return () => {
-      isActive = false;
-    };
-  }, []);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -385,8 +372,9 @@ export default function EventsPage() {
   );
 
   const updateEventState = (eventId: number, isRegistered: boolean) => {
-    setEvents((previous) =>
-      previous.map((event) => {
+    queryClient.setQueryData<unknown[]>(EVENTS_QUERY_KEY, (old) =>
+      (old ?? []).map((item) => {
+        const event = item as Event;
         if (event.id !== eventId) return event;
         const nextCount = isRegistered
           ? event.registration_count + 1
@@ -413,7 +401,7 @@ export default function EventsPage() {
       updateEventState(eventId, true);
     } catch (error) {
       let message = 'Unable to register for event.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setErrorMessage(message);
@@ -436,7 +424,7 @@ export default function EventsPage() {
       updateEventState(eventId, false);
     } catch (error) {
       let message = 'Unable to update registration.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setErrorMessage(message);
@@ -529,10 +517,10 @@ export default function EventsPage() {
         await api.post('/events/', payload);
         setComposerMessage('Event created.');
         setDraft(DEFAULT_DRAFT);
-        await loadEvents();
+        invalidateEvents();
       } catch (error) {
         let message = 'Unable to create event.';
-        if (axios.isAxiosError(error)) {
+        if (isAxiosError(error)) {
           message = error.response?.data?.detail || error.response?.data?.error || message;
         }
         setComposerError(message);
@@ -548,10 +536,10 @@ export default function EventsPage() {
     try {
       await api.patch(`/events/${editingEventId}/`, payload);
       setComposerMessage('Event updated.');
-      await loadEvents();
+      invalidateEvents();
     } catch (error) {
       let message = 'Unable to update event.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setComposerError(message);
@@ -565,7 +553,7 @@ export default function EventsPage() {
     setComposerMessage('');
     try {
       await api.delete(`/events/${eventId}/`);
-      await loadEvents();
+      invalidateEvents();
       if (selectedEventId === eventId) {
         setSelectedEventId(null);
         setIsDetailsOpen(false);
@@ -578,7 +566,7 @@ export default function EventsPage() {
       setComposerMessage('Event deleted.');
     } catch (error) {
       let message = 'Unable to delete event.';
-      if (axios.isAxiosError(error)) {
+      if (isAxiosError(error)) {
         message = error.response?.data?.detail || error.response?.data?.error || message;
       }
       setComposerError(message);
@@ -927,7 +915,7 @@ export default function EventsPage() {
                       type="button"
                       variant="outline"
                       className="h-9 rounded-full border-red-200 bg-white text-red-700 hover:bg-red-50"
-                      onClick={() => void loadEvents()}
+                      onClick={() => void invalidateEvents()}
                       disabled={isRetrying}
                     >
                       {isRetrying ? 'Retrying...' : 'Retry'}
@@ -1397,7 +1385,7 @@ export default function EventsPage() {
                   setDraft((previous) => ({ ...previous, capacity: event.target.value }))
                 }
                 placeholder="Optional"
-                className="h-10 rounded-xl border-[#E5E7EB]"
+                className="no-spinner h-10 rounded-xl border-[#E5E7EB]"
               />
             </div>
             <div className="space-y-2">

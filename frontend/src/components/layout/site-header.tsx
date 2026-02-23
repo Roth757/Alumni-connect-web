@@ -27,7 +27,7 @@ export function SiteHeader({ fixed = false, variant = 'solid' }: SiteHeaderProps
 
   const handleLogout = () => {
     logout();
-    router.push('/');
+    router.replace('/login');
   };
 
   return (

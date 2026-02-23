@@ -1,27 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useState, type KeyboardEvent } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import {
-  Briefcase,
-  Calendar,
-  ChevronRight,
-  GraduationCap,
-  Handshake,
-  Loader2,
-  Menu,
-  RefreshCw,
-  Users,
-  X,
-} from 'lucide-react';
+  usePathname,
+  useRouter,
+  useSearchParams,
+  type ReadonlyURLSearchParams,
+} from 'next/navigation';
+import { AlumniCard } from '@/components/directory/alumni-card';
+import {
+  DirectoryFiltersBar,
+  type DirectoryFilterValues,
+} from '@/components/directory/directory-filters-bar';
+import { DirectoryRightPanelCards } from '@/components/directory/directory-right-panel-cards';
+import { DirectorySidebar } from '@/components/directory/directory-sidebar';
 import { AppShell } from '@/components/layout/app-shell';
-import { ProfileLink } from '@/components/profile/profile-link';
+import { ApprovalBanner } from '@/components/layout/approval-banner';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { EmptyState } from '@/components/ui/empty-state';
 import api from '@/lib/api';
-import { getAvatarSrc } from '@/lib/identity';
-import { cn } from '@/lib/utils';
 
 type UserSummary = {
   id: number;
@@ -36,7 +36,8 @@ type Profile = {
   program?: string;
   graduation_year?: number | null;
   current_occupation?: string;
-  bio?: string;
+  contact_email?: string;
+  contact_phone?: string;
   profile_picture_url?: string;
   avatar_version?: number | null;
 };
@@ -47,685 +48,401 @@ type ConnectionRequest = {
   to_profile: number;
   status: string;
   is_incoming: boolean;
-  created_at?: string;
-  from_profile_detail?: Profile;
-  to_profile_detail?: Profile;
 };
 
-type ConnectionInfo = {
-  id: number;
-  status: string;
-  isIncoming: boolean;
+type DirectoryPagination = {
+  page: number;
+  page_size: number;
+  total: number;
+  total_pages: number;
+  has_next: boolean;
+  has_prev: boolean;
 };
 
-type ViewerNetworkProfile = {
+type DirectoryFilters = DirectoryFilterValues;
+
+type ViewerState = {
   id: number | null;
-  program: string;
-  graduationYear: number | null;
+  name: string;
+  role: string | null;
+  approvalStatus: string | null;
+  headline: string;
+  location: string;
+  avatarUrl: string | null;
+  avatarVersion: number | null;
 };
 
-type InviteItem = {
-  request: ConnectionRequest;
-  profile: Profile;
-};
-
-const DEFAULT_VIEWER: ViewerNetworkProfile = {
-  id: null,
+const initialFilters: DirectoryFilters = {
+  name: '',
   program: '',
-  graduationYear: null,
+  graduation_year: '',
+  occupation: '',
 };
 
-const TAB_ORDER = ['grow', 'catch-up'] as const;
-type NetworkTab = (typeof TAB_ORDER)[number];
+const DEFAULT_PAGE = 1;
+const DEFAULT_PAGE_SIZE = 10;
 
-const ACTIVE_CONNECTION_STATUSES = new Set(['pending', 'accepted']);
-const INVITE_PREVIEW_LIMIT = 5;
-const SUGGESTION_PREVIEW_LIMIT = 8;
-const COVER_STRIP_CLASSES = [
-  'from-[#eaf3ff] to-[#d7e8ff]',
-  'from-[#e8f5ef] to-[#d5ede3]',
-  'from-[#fff4e8] to-[#ffe6cf]',
-  'from-[#eef2ff] to-[#dde7ff]',
-];
-
-const normalize = (value?: string | number | null) =>
-  String(value ?? '')
-    .trim()
-    .toLowerCase();
-
-const formatName = (profile: Profile) => {
-  const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
-  return fullName || profile.user.username;
+const initialPagination: DirectoryPagination = {
+  page: DEFAULT_PAGE,
+  page_size: DEFAULT_PAGE_SIZE,
+  total: 0,
+  total_pages: 1,
+  has_next: false,
+  has_prev: false,
 };
 
-const toInitials = (name: string) => {
-  const parts = name.split(' ').filter(Boolean);
-  if (parts.length === 0) return 'AL';
-  return parts
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() || '')
-    .join('');
+const DEFAULT_VIEWER: ViewerState = {
+  id: null,
+  name: 'Alumni member',
+  role: null,
+  approvalStatus: null,
+  headline: 'Alumni member',
+  location: '',
+  avatarUrl: null,
+  avatarVersion: null,
 };
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (!axios.isAxiosError(error)) return fallback;
-  const detail = error.response?.data?.detail;
-  if (typeof detail === 'string' && detail) return detail;
-  const customError = error.response?.data?.error;
-  if (typeof customError === 'string' && customError) return customError;
-  return fallback;
+  return error.response?.data?.detail || error.response?.data?.error || fallback;
 };
 
-const getCoverStripClass = (profileId: number) =>
-  COVER_STRIP_CLASSES[Math.abs(profileId) % COVER_STRIP_CLASSES.length];
-
-const formatShortDate = (value?: string) => {
-  if (!value) return 'Recently';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'Recently';
-  return parsed.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+const parsePageParam = (value: string | null | undefined) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return DEFAULT_PAGE;
+  return Math.floor(parsed);
 };
 
-type AlumniAvatarProps = {
-  profile: Profile;
-  size?: 'sm' | 'md' | 'lg';
-  className?: string;
-};
+const readFiltersFromSearchParams = (
+  searchParams: URLSearchParams | ReadonlyURLSearchParams
+): DirectoryFilters => ({
+  name: (searchParams.get('query') || '').trim(),
+  program: (searchParams.get('program') || '').trim(),
+  graduation_year: (searchParams.get('year') || '').trim(),
+  occupation: (searchParams.get('occupation') || '').trim(),
+});
 
-function AlumniAvatar({ profile, size = 'md', className }: AlumniAvatarProps) {
-  const fullName = formatName(profile);
-  const hasAvatar = Boolean(profile.profile_picture_url);
-  const sizeClass =
-    size === 'sm'
-      ? 'h-10 w-10 text-xs'
-      : size === 'lg'
-        ? 'h-[72px] w-[72px] text-lg'
-        : 'h-14 w-14 text-sm';
-  const imageSize = size === 'sm' ? '40px' : size === 'lg' ? '72px' : '56px';
+const areFiltersEqual = (left: DirectoryFilters, right: DirectoryFilters) =>
+  left.name === right.name &&
+  left.program === right.program &&
+  left.graduation_year === right.graduation_year &&
+  left.occupation === right.occupation;
 
-  if (!hasAvatar) {
-    return (
-      <span
-        className={cn(
-          'inline-flex items-center justify-center rounded-full border border-[#d9dee6] bg-[#f5f7fa] font-semibold uppercase text-[#6b7280]',
-          sizeClass,
-          className
-        )}
-      >
-        {toInitials(fullName)}
-      </span>
-    );
+const normalizeNameFilter = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[.,\-_'""]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+const toRequestParams = (
+  filters: DirectoryFilters,
+  page: number,
+  pageSize: number
+) => {
+  const params: Record<string, string> = {};
+  params.page = String(page);
+  params.page_size = String(pageSize);
+  const normalizedName = normalizeNameFilter(filters.name);
+  if (normalizedName) params.name = normalizedName;
+  if (filters.program.trim()) params.program = filters.program.trim();
+  if (filters.graduation_year.trim()) {
+    params.year = filters.graduation_year.trim();
   }
-
-  return (
-    <span
-      className={cn(
-        'relative inline-flex overflow-hidden rounded-full border border-[#d9dee6] bg-[#f5f7fa]',
-        sizeClass,
-        className
-      )}
-    >
-      <Image
-        src={getAvatarSrc(profile.profile_picture_url, profile.avatar_version)}
-        alt={`${fullName} profile picture`}
-        fill
-        sizes={imageSize}
-        className="object-cover"
-      />
-    </span>
-  );
-}
-
-type OverviewCardProps = {
-  invitesSentCount: number;
-  connectionsCount: number;
-  followingCount: number;
+  if (filters.occupation.trim()) params.occupation = filters.occupation.trim();
+  return params;
 };
 
-function NetworkOverviewCard({
-  invitesSentCount,
-  connectionsCount,
-  followingCount,
-}: OverviewCardProps) {
-  const stats = [
-    { label: 'Invites sent', value: invitesSentCount, href: '/connections' },
-    { label: 'Connections', value: connectionsCount, href: '/connections' },
-    { label: 'Following', value: followingCount, href: '/connections' },
-  ];
-
-  return (
-    <section className="rounded-xl border border-[#d9dee6] bg-white p-4 transition-shadow hover:shadow-[0_4px_14px_rgba(16,24,40,0.08)]">
-      <h2 className="text-[16px] font-semibold text-[#1f2937]">Network overview</h2>
-      <ul className="mt-4 space-y-1">
-        {stats.map((item) => (
-          <li key={item.label}>
-            <Link
-              href={item.href}
-              className="flex items-center justify-between rounded-lg px-2 py-2 text-[14px] text-[#1f2937] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-            >
-              <span>{item.label}</span>
-              <span className="font-semibold text-[#0a66c2]">{item.value}</span>
-            </Link>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function SecondaryRailCard() {
-  return (
-    <section className="rounded-xl border border-[#d9dee6] bg-white p-4 transition-shadow hover:shadow-[0_4px_14px_rgba(16,24,40,0.08)]">
-      <p className="text-[13px] text-[#6b7280]">
-        Keep your profile headline and recent achievements updated to improve
-        connection quality.
-      </p>
-      <Link
-        href="/me"
-        className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[#0a66c2] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-      >
-        Update profile
-        <ChevronRight className="h-3.5 w-3.5" />
-      </Link>
-    </section>
-  );
-}
-
-function InvitesSkeleton() {
-  return (
-    <div aria-busy="true" aria-live="polite" className="space-y-3 py-2">
-      {Array.from({ length: 3 }).map((_, index) => (
-        <div
-          key={`invite-skeleton-${index}`}
-          className="flex items-center justify-between gap-3 rounded-xl border border-[#d9dee6] bg-white px-3 py-3"
-        >
-          <div className="flex items-center gap-3">
-            <span className="h-14 w-14 animate-pulse rounded-full bg-[#edf0f5]" />
-            <div className="space-y-2">
-              <div className="h-4 w-40 animate-pulse rounded-full bg-[#edf0f5]" />
-              <div className="h-3 w-52 animate-pulse rounded-full bg-[#edf0f5]" />
-            </div>
-          </div>
-          <div className="flex gap-2">
-            <span className="h-9 w-16 animate-pulse rounded-lg bg-[#edf0f5]" />
-            <span className="h-9 w-20 animate-pulse rounded-lg bg-[#edf0f5]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-function SuggestionsSkeleton() {
-  return (
-    <div
-      aria-busy="true"
-      aria-live="polite"
-      className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4"
-    >
-      {Array.from({ length: 6 }).map((_, index) => (
-        <div
-          key={`suggestion-skeleton-${index}`}
-          className="overflow-hidden rounded-xl border border-[#d9dee6] bg-white p-0"
-        >
-          <div className="h-14 animate-pulse bg-[#edf0f5]" />
-          <div className="px-4 pb-4">
-            <div className="-mt-9 h-[72px] w-[72px] animate-pulse rounded-full border-2 border-white bg-[#edf0f5]" />
-            <div className="mt-3 h-4 w-28 animate-pulse rounded-full bg-[#edf0f5]" />
-            <div className="mt-2 h-3 w-40 animate-pulse rounded-full bg-[#edf0f5]" />
-            <div className="mt-2 h-3 w-32 animate-pulse rounded-full bg-[#edf0f5]" />
-            <div className="mt-4 h-9 w-full animate-pulse rounded-lg bg-[#edf0f5]" />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-type SectionErrorProps = {
-  message: string;
-  onRetry: () => void;
-};
-
-function SectionError({ message, onRetry }: SectionErrorProps) {
-  return (
-    <div className="rounded-xl border border-[#f3d4d0] bg-[#fff5f5] p-4">
-      <p className="text-[14px] text-[#b42318]">{message}</p>
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        onClick={onRetry}
-        className="mt-3 h-9 rounded-lg border-[#d9dee6] text-[13px]"
-      >
-        <RefreshCw className="mr-2 h-3.5 w-3.5" />
-        Retry
-      </Button>
-    </div>
-  );
-}
+const isActiveConnectionStatus = (status: string) =>
+  status === 'pending' || status === 'accepted';
 
 export default function DirectoryPage() {
-  const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [requests, setRequests] = useState<ConnectionRequest[]>([]);
-  const [viewerProfile, setViewerProfile] =
-    useState<ViewerNetworkProfile>(DEFAULT_VIEWER);
-  const [activeTab, setActiveTab] = useState<NetworkTab>('grow');
-  const [showAllSuggestions, setShowAllSuggestions] = useState(false);
-  const [dismissedSuggestionIds, setDismissedSuggestionIds] = useState<Set<number>>(
-    new Set()
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+
+  const filtersFromUrl = useMemo(
+    () => readFiltersFromSearchParams(searchParams),
+    [searchParams]
   );
-  const [isOverviewDrawerOpen, setIsOverviewDrawerOpen] = useState(false);
+  const pageFromUrl = useMemo(
+    () => parsePageParam(searchParams.get('page')),
+    [searchParams]
+  );
+
+  const [viewerProfileId, setViewerProfileId] = useState<number | null>(null);
+  const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
+  const [profiles, setProfiles] = useState<Profile[]>([]);
+  const [pagination, setPagination] = useState<DirectoryPagination>(initialPagination);
+  const [requests, setRequests] = useState<ConnectionRequest[]>([]);
+  const [filters, setFilters] = useState<DirectoryFilters>(filtersFromUrl);
+  const [appliedFilters, setAppliedFilters] = useState<DirectoryFilters>(filtersFromUrl);
+  const [currentPage, setCurrentPage] = useState<number>(pageFromUrl);
   const [isProfilesLoading, setIsProfilesLoading] = useState(true);
   const [isRequestsLoading, setIsRequestsLoading] = useState(true);
   const [profilesError, setProfilesError] = useState('');
-  const [requestsError, setRequestsError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
-  const [pendingInviteActions, setPendingInviteActions] = useState<
-    Record<number, boolean>
-  >({});
-  const [pendingConnectActions, setPendingConnectActions] = useState<
-    Record<number, boolean>
-  >({});
-
-  const setInvitePending = (requestId: number, nextState: boolean) => {
-    setPendingInviteActions((prev) => {
-      const next = { ...prev };
-      if (nextState) {
-        next[requestId] = true;
-      } else {
-        delete next[requestId];
-      }
-      return next;
-    });
-  };
+  const [pendingConnectIds, setPendingConnectIds] = useState<Record<number, boolean>>({});
+  const [pendingRequestIds, setPendingRequestIds] = useState<Record<number, boolean>>({});
 
   const setConnectPending = (profileId: number, nextState: boolean) => {
-    setPendingConnectActions((prev) => {
-      const next = { ...prev };
-      if (nextState) {
-        next[profileId] = true;
-      } else {
-        delete next[profileId];
-      }
+    setPendingConnectIds((previous) => {
+      const next = { ...previous };
+      if (nextState) next[profileId] = true;
+      else delete next[profileId];
       return next;
     });
   };
 
-  const loadProfiles = async () => {
+  const setRequestPending = (requestId: number, nextState: boolean) => {
+    setPendingRequestIds((previous) => {
+      const next = { ...previous };
+      if (nextState) next[requestId] = true;
+      else delete next[requestId];
+      return next;
+    });
+  };
+
+  const updateDirectoryUrl = useCallback(
+    (nextFilters: DirectoryFilters, nextPage: number) => {
+      const nextParams = new URLSearchParams();
+      if (nextFilters.name.trim()) nextParams.set('query', nextFilters.name.trim());
+      if (nextFilters.program.trim()) nextParams.set('program', nextFilters.program.trim());
+      if (nextFilters.graduation_year.trim()) {
+        nextParams.set('year', nextFilters.graduation_year.trim());
+      }
+      if (nextFilters.occupation.trim()) {
+        nextParams.set('occupation', nextFilters.occupation.trim());
+      }
+      if (nextPage > DEFAULT_PAGE) {
+        nextParams.set('page', String(nextPage));
+      }
+
+      const queryString = nextParams.toString();
+      const href = queryString ? `${pathname}?${queryString}` : pathname;
+      router.replace(href, { scroll: false });
+    },
+    [pathname, router]
+  );
+
+  const loadViewer = useCallback(async () => {
+    try {
+      const response = await api.get('/profile/me/');
+      const userData = response.data?.user || {};
+      const profileData = response.data?.profile || {};
+      const id = Number(profileData?.id);
+      const fullName = `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
+
+      setViewerProfileId(Number.isFinite(id) ? id : null);
+      setViewer({
+        id: Number.isFinite(id) ? id : null,
+        name: fullName || userData.username || 'Alumni member',
+        role: typeof profileData.role === 'string' ? profileData.role : null,
+        approvalStatus:
+          typeof profileData.approval_status === 'string'
+            ? profileData.approval_status
+            : null,
+        headline:
+          typeof profileData.current_occupation === 'string' &&
+          profileData.current_occupation.trim()
+            ? profileData.current_occupation
+            : 'Alumni member',
+        location:
+          typeof profileData.location === 'string' ? profileData.location : '',
+        avatarUrl:
+          typeof profileData.profile_picture_url === 'string'
+            ? profileData.profile_picture_url
+            : null,
+        avatarVersion:
+          typeof profileData.avatar_version === 'number'
+            ? profileData.avatar_version
+            : null,
+      });
+    } catch {
+      setViewerProfileId(null);
+      setViewer(DEFAULT_VIEWER);
+    }
+  }, []);
+
+  const loadProfiles = useCallback(async (nextFilters: DirectoryFilters, page: number) => {
     setIsProfilesLoading(true);
     setProfilesError('');
     try {
-      const response = await api.get('/profiles/');
-      setProfiles(Array.isArray(response.data) ? response.data : []);
+      const response = await api.get('/profiles/verified/', {
+        params: toRequestParams(nextFilters, page, DEFAULT_PAGE_SIZE),
+      });
+      const payload = response.data;
+      if (Array.isArray(payload)) {
+        setProfiles(payload);
+        setPagination({
+          page,
+          page_size: DEFAULT_PAGE_SIZE,
+          total: payload.length,
+          total_pages: 1,
+          has_next: false,
+          has_prev: false,
+        });
+        return;
+      }
+
+      const nextResults = Array.isArray(payload?.results) ? payload.results : [];
+      const rawPagination = payload?.pagination || {};
+      const nextPage = Number(rawPagination.page);
+      const nextPageSize = Number(rawPagination.page_size);
+      const nextTotal = Number(rawPagination.total);
+      const nextTotalPages = Number(rawPagination.total_pages);
+
+      setProfiles(nextResults);
+      setPagination({
+        page:
+          Number.isFinite(nextPage) && nextPage >= DEFAULT_PAGE
+            ? Math.floor(nextPage)
+            : page,
+        page_size:
+          Number.isFinite(nextPageSize) && nextPageSize >= 1
+            ? Math.floor(nextPageSize)
+            : DEFAULT_PAGE_SIZE,
+        total:
+          Number.isFinite(nextTotal) && nextTotal >= 0 ? Math.floor(nextTotal) : 0,
+        total_pages:
+          Number.isFinite(nextTotalPages) && nextTotalPages >= 1
+            ? Math.floor(nextTotalPages)
+            : 1,
+        has_next: Boolean(rawPagination.has_next),
+        has_prev: Boolean(rawPagination.has_prev),
+      });
     } catch (error) {
-      setProfilesError(getErrorMessage(error, 'Unable to load alumni suggestions.'));
+      setProfiles([]);
+      setPagination(initialPagination);
+      setProfilesError(getErrorMessage(error, 'Unable to load alumni directory.'));
     } finally {
       setIsProfilesLoading(false);
     }
-  };
+  }, []);
 
-  const loadRequests = async () => {
+  const loadRequests = useCallback(async () => {
     setIsRequestsLoading(true);
-    setRequestsError('');
     try {
       const response = await api.get('/connections/');
       setRequests(Array.isArray(response.data) ? response.data : []);
-    } catch (error) {
-      setRequestsError(getErrorMessage(error, 'Unable to load invites.'));
+    } catch {
+      setRequests([]);
     } finally {
       setIsRequestsLoading(false);
     }
-  };
-
-  const loadViewerProfile = async () => {
-    try {
-      const response = await api.get('/profile/me/');
-      const profileData = response.data?.profile;
-      const rawYear = Number(profileData?.graduation_year);
-      setViewerProfile({
-        id: Number.isFinite(Number(profileData?.id)) ? Number(profileData.id) : null,
-        program: typeof profileData?.program === 'string' ? profileData.program : '',
-        graduationYear: Number.isFinite(rawYear) ? rawYear : null,
-      });
-    } catch {
-      setViewerProfile(DEFAULT_VIEWER);
-    }
-  };
-
-  useEffect(() => {
-    void loadProfiles();
-    void loadRequests();
-    void loadViewerProfile();
   }, []);
 
   useEffect(() => {
-    if (!actionError && !actionMessage) return;
-    const timeout = window.setTimeout(() => {
-      setActionError('');
-      setActionMessage('');
-    }, 4500);
-    return () => window.clearTimeout(timeout);
-  }, [actionError, actionMessage]);
+    void loadViewer();
+    void loadRequests();
+  }, [loadViewer, loadRequests]);
 
   useEffect(() => {
-    if (!isOverviewDrawerOpen) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleEscape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        setIsOverviewDrawerOpen(false);
-      }
-    };
-    document.addEventListener('keydown', handleEscape);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener('keydown', handleEscape);
-    };
-  }, [isOverviewDrawerOpen]);
+    setFilters((previous) =>
+      areFiltersEqual(previous, filtersFromUrl) ? previous : filtersFromUrl
+    );
+    setAppliedFilters((previous) =>
+      areFiltersEqual(previous, filtersFromUrl) ? previous : filtersFromUrl
+    );
+    setCurrentPage((previous) => (previous === pageFromUrl ? previous : pageFromUrl));
+  }, [filtersFromUrl, pageFromUrl]);
 
-  const handleRetryLoad = () => {
-    void loadProfiles();
-    void loadRequests();
-  };
+  useEffect(() => {
+    void loadProfiles(appliedFilters, currentPage);
+  }, [appliedFilters, currentPage, loadProfiles]);
 
-  const visibleProfiles = useMemo(
-    () => profiles.filter((profile) => profile.id !== viewerProfile.id),
-    [profiles, viewerProfile.id]
-  );
-
-  const profileById = useMemo(() => {
-    const result: Record<number, Profile> = {};
-    visibleProfiles.forEach((profile) => {
-      result[profile.id] = profile;
-    });
-    return result;
-  }, [visibleProfiles]);
+  useEffect(() => {
+    if (!actionError && !actionMessage) return;
+    const timer = window.setTimeout(() => {
+      setActionError('');
+      setActionMessage('');
+    }, 4000);
+    return () => window.clearTimeout(timer);
+  }, [actionError, actionMessage]);
 
   const connectionByProfile = useMemo(() => {
-    const result: Record<number, ConnectionInfo> = {};
+    const map: Record<number, ConnectionRequest> = {};
     requests.forEach((request) => {
       const otherProfileId = request.is_incoming
         ? request.from_profile
         : request.to_profile;
-      if (result[otherProfileId]) return;
-      result[otherProfileId] = {
-        id: request.id,
-        status: request.status,
-        isIncoming: request.is_incoming,
-      };
-    });
-    return result;
-  }, [requests]);
-
-  const incomingInvites = useMemo(() => {
-    return requests.filter(
-      (request) => request.is_incoming && request.status === 'pending'
-    );
-  }, [requests]);
-
-  const inviteItems = useMemo(() => {
-    const mapped = incomingInvites
-      .map((request) => {
-        const profile = request.from_profile_detail || profileById[request.from_profile];
-        if (!profile) return null;
-        return { request, profile } as InviteItem;
-      })
-      .filter((item): item is InviteItem => Boolean(item));
-    return mapped;
-  }, [incomingInvites, profileById]);
-
-  const similarityBuckets = useMemo(() => {
-    const programCounts: Record<string, number> = {};
-    const yearCounts: Record<string, number> = {};
-
-    visibleProfiles.forEach((profile) => {
-      const programKey = normalize(profile.program);
-      if (programKey) {
-        programCounts[programKey] = (programCounts[programKey] || 0) + 1;
-      }
-      if (profile.graduation_year) {
-        const yearKey = String(profile.graduation_year);
-        yearCounts[yearKey] = (yearCounts[yearKey] || 0) + 1;
+      if (!map[otherProfileId]) {
+        map[otherProfileId] = request;
       }
     });
-
-    return { programCounts, yearCounts };
-  }, [visibleProfiles]);
-
-  const getMutualLine = (profile: Profile) => {
-    let mutualCount = 0;
-    const programKey = normalize(profile.program);
-
-    if (programKey) {
-      mutualCount = Math.max(
-        mutualCount,
-        (similarityBuckets.programCounts[programKey] || 1) - 1
-      );
-    }
-
-    if (profile.graduation_year) {
-      mutualCount = Math.max(
-        mutualCount,
-        (similarityBuckets.yearCounts[String(profile.graduation_year)] || 1) - 1
-      );
-    }
-
-    if (
-      viewerProfile.program &&
-      programKey &&
-      programKey === normalize(viewerProfile.program)
-    ) {
-      mutualCount += 1;
-    }
-
-    if (
-      viewerProfile.graduationYear &&
-      profile.graduation_year &&
-      profile.graduation_year === viewerProfile.graduationYear
-    ) {
-      mutualCount += 1;
-    }
-
-    if (mutualCount > 0) {
-      return `${mutualCount} mutual alumni connections`;
-    }
-
-    if (profile.program) {
-      return `${profile.program} alumni network`;
-    }
-
-    return 'Growing in your alumni network';
-  };
-
-  const suggestedProfiles = useMemo(() => {
-    const scoreProfile = (profile: Profile) => {
-      let score = 0;
-      if (
-        viewerProfile.program &&
-        normalize(profile.program) === normalize(viewerProfile.program)
-      ) {
-        score += 3;
-      }
-      if (
-        viewerProfile.graduationYear &&
-        profile.graduation_year &&
-        profile.graduation_year === viewerProfile.graduationYear
-      ) {
-        score += 2;
-      }
-      if (profile.current_occupation) score += 1;
-      return score;
-    };
-
-    return visibleProfiles
-      .filter((profile) => {
-        if (dismissedSuggestionIds.has(profile.id)) return false;
-        const connection = connectionByProfile[profile.id];
-        if (!connection) return true;
-        return !ACTIVE_CONNECTION_STATUSES.has(connection.status);
-      })
-      .sort((left, right) => {
-        const scoreDifference = scoreProfile(right) - scoreProfile(left);
-        if (scoreDifference !== 0) return scoreDifference;
-        return formatName(left).localeCompare(formatName(right));
-      });
-  }, [visibleProfiles, viewerProfile, dismissedSuggestionIds, connectionByProfile]);
-
-  const visibleSuggestionCards = useMemo(() => {
-    if (showAllSuggestions) return suggestedProfiles;
-    return suggestedProfiles.slice(0, SUGGESTION_PREVIEW_LIMIT);
-  }, [showAllSuggestions, suggestedProfiles]);
-
-  const outgoingPendingCount = useMemo(() => {
-    return requests.filter(
-      (request) => !request.is_incoming && request.status === 'pending'
-    ).length;
+    return map;
   }, [requests]);
 
-  const acceptedCount = useMemo(() => {
-    return requests.filter((request) => request.status === 'accepted').length;
-  }, [requests]);
+  const incomingPendingCount = useMemo(
+    () =>
+      requests.filter(
+        (request) => request.is_incoming && request.status === 'pending'
+      ).length,
+    [requests]
+  );
 
-  const followingCount = acceptedCount;
+  const outgoingPendingCount = useMemo(
+    () =>
+      requests.filter(
+        (request) => !request.is_incoming && request.status === 'pending'
+      ).length,
+    [requests]
+  );
 
-  const recentConnections = useMemo(() => {
-    return requests
-      .filter((request) => request.status === 'accepted')
-      .map((request) => {
-        const profile = request.is_incoming
-          ? request.from_profile_detail || profileById[request.from_profile]
-          : request.to_profile_detail || profileById[request.to_profile];
-        if (!profile) return null;
-        return { request, profile };
-      })
-      .filter((item): item is InviteItem => Boolean(item))
-      .slice(0, 6);
-  }, [requests, profileById]);
+  const connectedCount = useMemo(
+    () => requests.filter((request) => request.status === 'accepted').length,
+    [requests]
+  );
 
-  const hasRightRail =
-    activeTab === 'grow' &&
-    (suggestedProfiles.length > 0 || inviteItems.length > 0);
-
-  const handleTabKeyDown = (
-    event: KeyboardEvent<HTMLButtonElement>,
-    tab: NetworkTab
-  ) => {
-    const currentIndex = TAB_ORDER.indexOf(tab);
-    if (currentIndex < 0) return;
-
-    let nextIndex = currentIndex;
-    if (event.key === 'ArrowRight') {
-      nextIndex = (currentIndex + 1) % TAB_ORDER.length;
-    } else if (event.key === 'ArrowLeft') {
-      nextIndex = (currentIndex - 1 + TAB_ORDER.length) % TAB_ORDER.length;
-    } else if (event.key === 'Home') {
-      nextIndex = 0;
-    } else if (event.key === 'End') {
-      nextIndex = TAB_ORDER.length - 1;
-    } else {
-      return;
-    }
-
+  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const nextTab = TAB_ORDER[nextIndex];
-    setActiveTab(nextTab);
-    document.getElementById(`directory-tab-${nextTab}`)?.focus();
+    const nextFilters = {
+      name: filters.name.trim(),
+      program: filters.program.trim(),
+      graduation_year: filters.graduation_year.trim(),
+      occupation: filters.occupation.trim(),
+    };
+    setAppliedFilters(nextFilters);
+    setCurrentPage(DEFAULT_PAGE);
+    updateDirectoryUrl(nextFilters, DEFAULT_PAGE);
   };
 
-  const handleInviteDecision = async (
-    requestId: number,
-    status: 'accepted' | 'declined'
-  ) => {
-    if (pendingInviteActions[requestId]) return;
-    setInvitePending(requestId, true);
-    setActionError('');
-    setActionMessage('');
+  const clearFilters = () => {
+    setFilters(initialFilters);
+    setAppliedFilters(initialFilters);
+    setCurrentPage(DEFAULT_PAGE);
+    updateDirectoryUrl(initialFilters, DEFAULT_PAGE);
+  };
 
-    try {
-      const response = await api.patch(`/connections/${requestId}/`, { status });
-      const nextRequest = response.data as Partial<ConnectionRequest>;
-      setRequests((prev) =>
-        prev.map((request) => {
-          if (request.id !== requestId) return request;
-          if (typeof nextRequest.id === 'number') {
-            return {
-              ...request,
-              ...nextRequest,
-              id: nextRequest.id,
-              from_profile:
-                typeof nextRequest.from_profile === 'number'
-                  ? nextRequest.from_profile
-                  : request.from_profile,
-              to_profile:
-                typeof nextRequest.to_profile === 'number'
-                  ? nextRequest.to_profile
-                  : request.to_profile,
-              status:
-                typeof nextRequest.status === 'string'
-                  ? nextRequest.status
-                  : status,
-              is_incoming:
-                typeof nextRequest.is_incoming === 'boolean'
-                  ? nextRequest.is_incoming
-                  : request.is_incoming,
-            };
-          }
-          return { ...request, status };
-        })
-      );
-      setActionMessage(status === 'accepted' ? 'Invite accepted.' : 'Invite ignored.');
-    } catch (error) {
-      setActionError(getErrorMessage(error, 'Unable to update invite status.'));
-    } finally {
-      setInvitePending(requestId, false);
-    }
+  const goToPage = (nextPage: number) => {
+    const normalizedPage = Math.max(DEFAULT_PAGE, nextPage);
+    if (normalizedPage === currentPage) return;
+    setCurrentPage(normalizedPage);
+    updateDirectoryUrl(appliedFilters, normalizedPage);
+  };
+
+  const handlePreviousPage = () => {
+    if (!pagination.has_prev) return;
+    goToPage(currentPage - 1);
+  };
+
+  const handleNextPage = () => {
+    if (!pagination.has_next) return;
+    goToPage(currentPage + 1);
   };
 
   const handleConnect = async (profileId: number) => {
-    if (pendingConnectActions[profileId]) return;
+    if (pendingConnectIds[profileId]) return;
     const existing = connectionByProfile[profileId];
-    if (existing && ACTIVE_CONNECTION_STATUSES.has(existing.status)) return;
+    if (existing && isActiveConnectionStatus(existing.status)) return;
 
     setConnectPending(profileId, true);
     setActionError('');
     setActionMessage('');
-
     try {
-      const response = await api.post('/connections/', {
-        to_profile: profileId,
-        message: '',
-      });
-      const nextRequest = response.data as Partial<ConnectionRequest>;
-      if (typeof nextRequest.id === 'number') {
-        const createdRequest: ConnectionRequest = {
-          id: nextRequest.id,
-          from_profile:
-            typeof nextRequest.from_profile === 'number'
-              ? nextRequest.from_profile
-              : viewerProfile.id || 0,
-          to_profile:
-            typeof nextRequest.to_profile === 'number'
-              ? nextRequest.to_profile
-              : profileId,
-          status:
-            typeof nextRequest.status === 'string' ? nextRequest.status : 'pending',
-          is_incoming: false,
-          created_at:
-            typeof nextRequest.created_at === 'string'
-              ? nextRequest.created_at
-              : undefined,
-          from_profile_detail: nextRequest.from_profile_detail,
-          to_profile_detail: nextRequest.to_profile_detail,
-        };
-        setRequests((prev) => [
-          createdRequest,
-          ...prev.filter((item) => item.id !== createdRequest.id),
-        ]);
-      } else {
-        await loadRequests();
-      }
+      await api.post('/connections/', { to_profile: profileId, message: '' });
+      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
       setActionMessage('Connection request sent.');
     } catch (error) {
       setActionError(getErrorMessage(error, 'Unable to send connection request.'));
@@ -734,534 +451,283 @@ export default function DirectoryPage() {
     }
   };
 
-  const dismissSuggestion = (profileId: number) => {
-    setDismissedSuggestionIds((prev) => {
-      const next = new Set(prev);
-      next.add(profileId);
-      return next;
-    });
+  const handleRequestStatus = async (
+    requestId: number,
+    status: 'accepted' | 'declined' | 'canceled'
+  ) => {
+    if (pendingRequestIds[requestId]) return;
+
+    setRequestPending(requestId, true);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await api.patch(`/connections/${requestId}/`, { status });
+      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
+      setActionMessage(
+        status === 'accepted'
+          ? 'Connection request accepted.'
+          : status === 'declined'
+            ? 'Connection request declined.'
+            : 'Connection request canceled.'
+      );
+    } catch (error) {
+      setActionError(
+        getErrorMessage(error, 'Unable to update connection request.')
+      );
+    } finally {
+      setRequestPending(requestId, false);
+    }
   };
 
-  return (
-    <AppShell title="My network" hideSidebar>
-      <div className="min-h-full bg-[#f5f7fa]">
-        <div className="mx-auto w-full max-w-[1448px] px-3 pb-12 pt-4 sm:px-4 lg:px-6">
-          <div
-            className={cn(
-              'grid items-start gap-4 md:gap-6 xl:justify-center',
-              hasRightRail
-                ? 'md:grid-cols-[72px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(720px,780px)] 2xl:grid-cols-[300px_minmax(720px,780px)_300px]'
-                : 'md:grid-cols-[72px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(720px,780px)]'
-            )}
-          >
-            <aside className="hidden md:block">
-              <div className="sticky top-20">
-                <div className="hidden space-y-4 xl:block">
-                  <NetworkOverviewCard
-                    invitesSentCount={outgoingPendingCount}
-                    connectionsCount={acceptedCount}
-                    followingCount={followingCount}
-                  />
-                  <SecondaryRailCard />
-                </div>
+  const hasActiveFilters = useMemo(
+    () =>
+      Boolean(
+        appliedFilters.name ||
+          appliedFilters.program ||
+          appliedFilters.graduation_year ||
+          appliedFilters.occupation
+      ),
+    [appliedFilters]
+  );
 
-                <div className="hidden flex-col items-center gap-3 rounded-xl border border-[#d9dee6] bg-white p-2 xl:hidden md:flex">
-                  <button
-                    type="button"
-                    onClick={() => setIsOverviewDrawerOpen(true)}
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6b7280] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                    aria-label="Open network overview"
-                    title="Network overview"
-                  >
-                    <Menu className="h-5 w-5" />
-                  </button>
-                  <Link
-                    href="/connections"
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6b7280] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                    aria-label="Open connections"
-                    title="Connections"
-                  >
-                    <Handshake className="h-5 w-5" />
-                  </Link>
-                  <Link
-                    href="/jobs"
-                    className="inline-flex h-11 w-11 items-center justify-center rounded-lg text-[#6b7280] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                    aria-label="Open jobs board"
-                    title="Jobs board"
-                  >
-                    <Briefcase className="h-5 w-5" />
-                  </Link>
-                </div>
+  const activeFilterChips = useMemo(
+    () =>
+      [
+        { key: 'name', label: 'Name', value: appliedFilters.name },
+        { key: 'program', label: 'Program', value: appliedFilters.program },
+        {
+          key: 'graduation_year',
+          label: 'Graduation year',
+          value: appliedFilters.graduation_year,
+        },
+        {
+          key: 'occupation',
+          label: 'Occupation',
+          value: appliedFilters.occupation,
+        },
+      ].filter(
+        (filter): filter is { key: keyof DirectoryFilters; label: string; value: string } =>
+          Boolean(filter.value)
+      ),
+    [appliedFilters]
+  );
+
+  const showingStart = useMemo(() => {
+    if (pagination.total === 0 || profiles.length === 0) return 0;
+    return (pagination.page - 1) * pagination.page_size + 1;
+  }, [pagination.page, pagination.page_size, pagination.total, profiles.length]);
+
+  const showingEnd = useMemo(() => {
+    if (pagination.total === 0 || profiles.length === 0) return 0;
+    return Math.min(showingStart + profiles.length - 1, pagination.total);
+  }, [pagination.total, profiles.length, showingStart]);
+
+  const rightPanel = (
+    <DirectoryRightPanelCards
+      isProfilesLoading={isProfilesLoading}
+      isRequestsLoading={isRequestsLoading}
+      profilesCount={pagination.total}
+      connectedCount={connectedCount}
+      incomingPendingCount={incomingPendingCount}
+      outgoingPendingCount={outgoingPendingCount}
+    />
+  );
+
+  return (
+    <AppShell title="Alumni directory">
+      <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
+        <div className="mx-auto mt-6 w-full max-w-[1408px]">
+          <div className="grid gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
+            <aside className="hidden xl:block">
+              <div className="sticky top-20">
+                <DirectorySidebar
+                  viewer={viewer}
+                  pendingRequestsCount={
+                    isRequestsLoading
+                      ? null
+                      : incomingPendingCount + outgoingPendingCount
+                  }
+                  connectedCount={isRequestsLoading ? null : connectedCount}
+                  requestedCount={isRequestsLoading ? null : outgoingPendingCount}
+                />
               </div>
             </aside>
 
-            <main className="min-w-0 space-y-4 md:space-y-6">
-              <header className="flex items-start justify-between gap-3">
-                <div>
-                  <h1 className="text-[20px] font-semibold leading-7 text-[#1f2937]">
-                    My Network
-                  </h1>
-                  <p className="mt-1 text-[13px] text-[#6b7280]">
-                    Review invites and discover alumni you may know.
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setIsOverviewDrawerOpen(true)}
-                  className="inline-flex h-10 items-center gap-2 rounded-lg border border-[#d9dee6] bg-white px-3 text-[14px] font-medium text-[#1f2937] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2 md:h-11 xl:hidden"
-                >
-                  <Menu className="h-4 w-4" />
-                  Overview
-                </button>
-              </header>
+            <main className="min-w-0 space-y-4">
+              <ApprovalBanner />
 
-              <section className="rounded-xl border border-[#d9dee6] bg-white p-1">
-                <div role="tablist" aria-label="Network tabs" className="grid grid-cols-2">
-                  {TAB_ORDER.map((tab) => {
-                    const isActive = activeTab === tab;
-                    const label = tab === 'grow' ? 'Grow' : 'Catch up';
-                    return (
-                      <button
-                        key={tab}
-                        id={`directory-tab-${tab}`}
-                        type="button"
-                        role="tab"
-                        aria-selected={isActive}
-                        aria-controls={`directory-panel-${tab}`}
-                        tabIndex={isActive ? 0 : -1}
-                        onClick={() => setActiveTab(tab)}
-                        onKeyDown={(event) => handleTabKeyDown(event, tab)}
-                        className={cn(
-                          'relative h-11 rounded-lg text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2',
-                          isActive
-                            ? 'text-[#1f2937]'
-                            : 'text-[#6b7280] hover:bg-[#f5f7fa] hover:text-[#1f2937]'
-                        )}
-                      >
-                        {label}
-                        <span
-                          className={cn(
-                            'absolute bottom-0 left-1/2 h-[2px] w-16 -translate-x-1/2 rounded-full bg-[#0a66c2] transition-opacity',
-                            isActive ? 'opacity-100' : 'opacity-0'
-                          )}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </section>
+              <div className="xl:hidden">
+                <DirectorySidebar
+                  viewer={viewer}
+                  pendingRequestsCount={
+                    isRequestsLoading
+                      ? null
+                      : incomingPendingCount + outgoingPendingCount
+                  }
+                  connectedCount={isRequestsLoading ? null : connectedCount}
+                  requestedCount={isRequestsLoading ? null : outgoingPendingCount}
+                />
+              </div>
+
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardContent className="space-y-4 p-5">
+                  <div>
+                    <h1 className="text-[20px] font-semibold text-slate-900">
+                      Alumni directory
+                    </h1>
+                    <p className="mt-1 text-sm text-slate-500">
+                      Search verified alumni by name, program, graduation year,
+                      and occupation.
+                    </p>
+                  </div>
+
+                  <DirectoryFiltersBar
+                    filters={filters}
+                    activeFilters={activeFilterChips}
+                    onFilterChange={(field, value) =>
+                      setFilters((previous) => ({ ...previous, [field]: value }))
+                    }
+                    onSubmit={handleFilterSubmit}
+                    onClear={clearFilters}
+                  />
+                </CardContent>
+              </Card>
+
+              {profilesError ? (
+                <AlertBanner variant="error" title="Directory unavailable">
+                  {profilesError}
+                </AlertBanner>
+              ) : null}
 
               {actionError ? (
-                <div
-                  role="alert"
-                  className="rounded-xl border border-[#f3d4d0] bg-[#fff5f5] px-4 py-3 text-[14px] text-[#b42318]"
-                >
+                <AlertBanner variant="error" title="Action failed">
                   {actionError}
-                </div>
+                </AlertBanner>
               ) : null}
 
               {actionMessage ? (
-                <div
-                  role="status"
-                  aria-live="polite"
-                  className="rounded-xl border border-[#d4ebdb] bg-[#f2fbf5] px-4 py-3 text-[14px] text-[#166534]"
-                >
-                  {actionMessage}
-                </div>
+                <AlertBanner variant="success">{actionMessage}</AlertBanner>
               ) : null}
 
-              <section
-                id="directory-panel-grow"
-                role="tabpanel"
-                aria-labelledby="directory-tab-grow"
-                hidden={activeTab !== 'grow'}
-                className="space-y-4 md:space-y-6"
-              >
-                <article className="rounded-xl border border-[#d9dee6] bg-white p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#e8edf3] pb-4">
-                    <div className="flex items-center gap-2">
-                      <h2 className="text-[18px] font-semibold text-[#1f2937]">
-                        Invites received
-                      </h2>
-                      {inviteItems.length > 0 ? (
-                        <span
-                          className="inline-flex h-2.5 w-2.5 rounded-full bg-[#027a48]"
-                          aria-label="New invites"
-                          title="New invites"
-                        />
-                      ) : null}
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardHeader className="pb-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <CardTitle className="text-[18px] font-semibold text-slate-900">
+                        Verified alumni
+                      </CardTitle>
+                      <p className="mt-1 text-sm text-slate-500">
+                        {hasActiveFilters
+                          ? 'Showing filtered directory results.'
+                          : 'Showing all approved, visible alumni profiles.'}
+                      </p>
                     </div>
-                    <Link
-                      href="/connections"
-                      className="text-[13px] font-semibold text-[#0a66c2] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                    >
-                      Show all
-                    </Link>
+                    <span className="text-sm text-slate-500">
+                      {isProfilesLoading
+                        ? 'Loading...'
+                        : pagination.total === 0
+                          ? '0 results'
+                          : `Showing ${showingStart}-${showingEnd} of ${pagination.total}`}
+                    </span>
                   </div>
-
-                  {isRequestsLoading ? (
-                    <InvitesSkeleton />
-                  ) : requestsError ? (
-                    <div className="pt-4">
-                      <SectionError message={requestsError} onRetry={handleRetryLoad} />
+                </CardHeader>
+                <CardContent className="space-y-3 pt-0">
+                  {isProfilesLoading ? (
+                    <div className="space-y-3">
+                      {Array.from({ length: 4 }).map((_, index) => (
+                        <Card
+                          key={`directory-loading-${index}`}
+                          className="rounded-xl border border-[#E5E7EB] shadow-none"
+                        >
+                          <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
+                        </Card>
+                      ))}
                     </div>
-                  ) : inviteItems.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-                      <Users className="h-8 w-8 text-[#9aa4b2]" />
-                      <p className="text-[16px] font-semibold text-[#1f2937]">
-                        No invites right now
-                      </p>
-                      <p className="max-w-md text-[13px] text-[#6b7280]">
-                        Keep your profile updated and stay active to receive
-                        relevant connection requests.
-                      </p>
-                    </div>
+                  ) : profiles.length === 0 ? (
+                    <EmptyState
+                      title="No alumni found"
+                      description="Try adjusting your filters to widen the search."
+                    />
                   ) : (
-                    <ul className="divide-y divide-[#e8edf3]">
-                      {inviteItems.slice(0, INVITE_PREVIEW_LIMIT).map((item) => {
-                        const busy = Boolean(pendingInviteActions[item.request.id]);
-                        const fullName = formatName(item.profile);
-                        return (
-                          <li
-                            key={item.request.id}
-                            className="flex flex-col gap-3 py-4 sm:flex-row sm:items-center sm:justify-between"
-                          >
-                            <div className="flex min-w-0 items-center gap-3">
-                              <AlumniAvatar profile={item.profile} size="md" />
-                              <div className="min-w-0">
-                                <ProfileLink
-                                  username={item.profile.user.username}
-                                  title={fullName}
-                                  className="block truncate text-[16px] font-semibold text-[#1f2937]"
-                                >
-                                  {fullName}
-                                </ProfileLink>
-                                <p className="truncate text-[14px] text-[#4b5563]">
-                                  {item.profile.current_occupation || 'Alumni member'}
-                                </p>
-                                <p className="truncate text-[13px] text-[#6b7280]">
-                                  {getMutualLine(item.profile)}
-                                </p>
-                              </div>
-                            </div>
+                    <div className="space-y-3">
+                      {profiles.map((profile) => {
+                        const isSelf = viewerProfileId === profile.id;
+                        const connection = connectionByProfile[profile.id];
+                        const isConnectBusy = Boolean(pendingConnectIds[profile.id]);
+                        const isRequestBusy = Boolean(
+                          connection ? pendingRequestIds[connection.id] : false
+                        );
 
-                            <div className="flex items-center gap-2 sm:shrink-0">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleInviteDecision(item.request.id, 'declined')
-                                }
-                                className="inline-flex h-9 items-center justify-center rounded-lg px-3 text-[14px] font-medium text-[#6b7280] transition-colors hover:bg-[#f5f7fa] hover:text-[#1f2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2 disabled:opacity-60"
-                                aria-label={`Ignore invite from ${fullName}`}
-                              >
-                                Ignore
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() =>
-                                  handleInviteDecision(item.request.id, 'accepted')
-                                }
-                                className="inline-flex h-9 min-w-[88px] items-center justify-center rounded-lg border border-[#0a66c2] px-3 text-[14px] font-semibold text-[#0a66c2] transition-colors hover:bg-[#eaf3ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2 disabled:opacity-60"
-                                aria-label={`Accept invite from ${fullName}`}
-                              >
-                                {busy ? (
-                                  <Loader2 className="h-4 w-4 animate-spin" />
-                                ) : (
-                                  'Accept'
-                                )}
-                              </button>
-                            </div>
-                          </li>
+                        return (
+                          <AlumniCard
+                            key={profile.id}
+                            profile={profile}
+                            isSelf={isSelf}
+                            connection={connection}
+                            isConnectBusy={isConnectBusy}
+                            isRequestBusy={isRequestBusy}
+                            onConnect={() => void handleConnect(profile.id)}
+                            onAcceptIncoming={() => {
+                              if (!connection) return;
+                              void handleRequestStatus(connection.id, 'accepted');
+                            }}
+                            onDeclineIncoming={() => {
+                              if (!connection) return;
+                              void handleRequestStatus(connection.id, 'declined');
+                            }}
+                            onCancelOutgoing={() => {
+                              if (!connection) return;
+                              void handleRequestStatus(connection.id, 'canceled');
+                            }}
+                          />
                         );
                       })}
-                    </ul>
+                    </div>
                   )}
-                </article>
 
-                <article className="rounded-xl border border-[#d9dee6] bg-white p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#e8edf3] pb-4">
-                    <h2 className="text-[18px] font-semibold text-[#1f2937]">
-                      People you may know
-                    </h2>
-                    {suggestedProfiles.length > SUGGESTION_PREVIEW_LIMIT ? (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowAllSuggestions((previous) => !previous)
-                        }
-                        className="text-[13px] font-semibold text-[#0a66c2] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                      >
-                        {showAllSuggestions ? 'Show less' : 'Show all'}
-                      </button>
-                    ) : (
-                      <Link
-                        href="/connections"
-                        className="text-[13px] font-semibold text-[#0a66c2] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                      >
-                        Show all
-                      </Link>
-                    )}
-                  </div>
-
-                  <div className="pt-4">
-                    {isProfilesLoading || isRequestsLoading ? (
-                      <SuggestionsSkeleton />
-                    ) : profilesError ? (
-                      <SectionError message={profilesError} onRetry={handleRetryLoad} />
-                    ) : visibleSuggestionCards.length === 0 ? (
-                      <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-                        <Users className="h-8 w-8 text-[#9aa4b2]" />
-                        <p className="text-[16px] font-semibold text-[#1f2937]">
-                          Suggestions will appear soon
+                  {!isProfilesLoading && pagination.total > 0 ? (
+                    <div className="mt-1 flex flex-col gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="space-y-1">
+                        <p className="text-sm text-slate-600">
+                          Page {pagination.page} of {pagination.total_pages}
                         </p>
-                        <p className="max-w-md text-[13px] text-[#6b7280]">
-                          Continue engaging with alumni to improve suggestions.
+                        <p className="text-sm text-slate-500">
+                          Showing {showingStart}-{showingEnd} of {pagination.total}
                         </p>
                       </div>
-                    ) : (
-                      <div className="grid grid-cols-1 gap-4 min-[480px]:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
-                        {visibleSuggestionCards.map((profile) => {
-                          const fullName = formatName(profile);
-                          const connection = connectionByProfile[profile.id];
-                          const pending = Boolean(pendingConnectActions[profile.id]);
-                          const isConnected = connection?.status === 'accepted';
-                          const isPending = connection?.status === 'pending' || pending;
-                          const canConnect = !isConnected && !isPending;
-
-                          return (
-                            <article
-                              key={`suggestion-card-${profile.id}`}
-                              className="relative overflow-hidden rounded-xl border border-[#d9dee6] bg-white transition-shadow hover:shadow-[0_4px_14px_rgba(16,24,40,0.08)]"
-                            >
-                              <button
-                                type="button"
-                                onClick={() => dismissSuggestion(profile.id)}
-                                className="absolute right-2 top-2 inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/90 text-[#6b7280] transition-colors hover:bg-white hover:text-[#1f2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                                aria-label={`Dismiss ${fullName} suggestion`}
-                              >
-                                <X className="h-4 w-4" />
-                              </button>
-
-                              <div
-                                className={cn(
-                                  'h-14 w-full bg-gradient-to-r',
-                                  getCoverStripClass(profile.id)
-                                )}
-                              />
-
-                              <div className="px-4 pb-4">
-                                <div className="-mt-9">
-                                  <AlumniAvatar
-                                    profile={profile}
-                                    size="lg"
-                                    className="border-2 border-white"
-                                  />
-                                </div>
-
-                                <ProfileLink
-                                  username={profile.user.username}
-                                  title={fullName}
-                                  className="mt-3 block truncate text-[16px] font-semibold text-[#1f2937]"
-                                >
-                                  {fullName}
-                                </ProfileLink>
-                                <p className="truncate text-[14px] text-[#4b5563]">
-                                  {profile.current_occupation || 'Alumni member'}
-                                </p>
-                                <p className="mt-1 truncate text-[13px] text-[#6b7280]">
-                                  {getMutualLine(profile)}
-                                </p>
-
-                                {canConnect ? (
-                                  <button
-                                    type="button"
-                                    disabled={pending}
-                                    onClick={() => handleConnect(profile.id)}
-                                    className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg border border-[#0a66c2] px-3 text-[14px] font-semibold text-[#0a66c2] transition-colors hover:bg-[#eaf3ff] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2 disabled:opacity-60"
-                                  >
-                                    Connect
-                                  </button>
-                                ) : (
-                                  <span className="mt-4 inline-flex h-9 w-full items-center justify-center rounded-lg border border-[#d9dee6] bg-[#f5f7fa] px-3 text-[13px] font-semibold text-[#6b7280]">
-                                    {isConnected ? 'Connected' : 'Pending'}
-                                  </span>
-                                )}
-                              </div>
-                            </article>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                </article>
-              </section>
-
-              <section
-                id="directory-panel-catch-up"
-                role="tabpanel"
-                aria-labelledby="directory-tab-catch-up"
-                hidden={activeTab !== 'catch-up'}
-              >
-                <article className="rounded-xl border border-[#d9dee6] bg-white p-4 sm:p-5">
-                  <div className="flex items-center justify-between gap-3 border-b border-[#e8edf3] pb-4">
-                    <h2 className="text-[18px] font-semibold text-[#1f2937]">
-                      Recent network activity
-                    </h2>
-                    <Link
-                      href="/connections"
-                      className="text-[13px] font-semibold text-[#0a66c2] hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                    >
-                      Show all
-                    </Link>
-                  </div>
-
-                  {isRequestsLoading ? (
-                    <div className="py-4">
-                      <InvitesSkeleton />
-                    </div>
-                  ) : requestsError ? (
-                    <div className="pt-4">
-                      <SectionError message={requestsError} onRetry={handleRetryLoad} />
-                    </div>
-                  ) : recentConnections.length === 0 ? (
-                    <div className="flex flex-col items-center justify-center gap-2 py-10 text-center">
-                      <Users className="h-8 w-8 text-[#9aa4b2]" />
-                      <p className="text-[16px] font-semibold text-[#1f2937]">
-                        No recent updates yet
-                      </p>
-                      <p className="max-w-md text-[13px] text-[#6b7280]">
-                        Accept invites and connect with alumni to see updates here.
-                      </p>
-                    </div>
-                  ) : (
-                    <ul className="divide-y divide-[#e8edf3]">
-                      {recentConnections.map((item) => (
-                        <li
-                          key={`recent-${item.request.id}`}
-                          className="flex items-center justify-between gap-3 py-4"
+                      <div className="flex items-center gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
+                          onClick={handlePreviousPage}
+                          disabled={!pagination.has_prev || isProfilesLoading}
                         >
-                          <div className="flex min-w-0 items-center gap-3">
-                            <AlumniAvatar profile={item.profile} size="sm" />
-                            <div className="min-w-0">
-                              <ProfileLink
-                                username={item.profile.user.username}
-                                title={formatName(item.profile)}
-                                className="block truncate text-[15px] font-semibold text-[#1f2937]"
-                              >
-                                {formatName(item.profile)}
-                              </ProfileLink>
-                              <p className="truncate text-[13px] text-[#6b7280]">
-                                Connected {formatShortDate(item.request.created_at)}
-                              </p>
-                            </div>
-                          </div>
-                          <span className="inline-flex items-center rounded-full border border-[#d9dee6] bg-[#f5f7fa] px-2.5 py-1 text-[12px] font-semibold text-[#4b5563]">
-                            Connected
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </article>
-              </section>
+                          Previous
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
+                          onClick={handleNextPage}
+                          disabled={!pagination.has_next || isProfilesLoading}
+                        >
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
+                </CardContent>
+              </Card>
             </main>
 
-            {hasRightRail ? (
-              <aside className="hidden 2xl:block">
-                <div className="sticky top-20 space-y-4">
-                  <section className="rounded-xl border border-[#d9dee6] bg-white p-4 transition-shadow hover:shadow-[0_4px_14px_rgba(16,24,40,0.08)]">
-                    <h2 className="text-[16px] font-semibold text-[#1f2937]">
-                      Grow faster
-                    </h2>
-                    <ul className="mt-3 space-y-2 text-[13px] text-[#6b7280]">
-                      <li className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-[#f5f7fa]">
-                        <span className="inline-flex items-center gap-2">
-                          <Calendar className="h-4 w-4" />
-                          Join an alumni event
-                        </span>
-                        <ChevronRight className="h-4 w-4" />
-                      </li>
-                      <li className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-[#f5f7fa]">
-                        <span className="inline-flex items-center gap-2">
-                          <Briefcase className="h-4 w-4" />
-                          Follow new job posts
-                        </span>
-                        <ChevronRight className="h-4 w-4" />
-                      </li>
-                      <li className="flex items-center justify-between rounded-lg px-2 py-1.5 hover:bg-[#f5f7fa]">
-                        <span className="inline-flex items-center gap-2">
-                          <GraduationCap className="h-4 w-4" />
-                          Find a mentor
-                        </span>
-                        <ChevronRight className="h-4 w-4" />
-                      </li>
-                    </ul>
-                  </section>
-
-                  <section className="rounded-xl border border-[#d9dee6] bg-white p-4 transition-shadow hover:shadow-[0_4px_14px_rgba(16,24,40,0.08)]">
-                    <p className="text-[13px] text-[#6b7280]">
-                      Use alumni filters in Jobs, Mentorship, and Events to keep your
-                      network activity relevant.
-                    </p>
-                    <div className="mt-3 space-y-2">
-                      <Link
-                        href="/connections"
-                        className="inline-flex w-full items-center justify-between rounded-lg border border-[#d9dee6] px-3 py-2 text-[13px] font-semibold text-[#1f2937] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                      >
-                        Connections
-                        <Handshake className="h-4 w-4 text-[#6b7280]" />
-                      </Link>
-                      <Link
-                        href="/events"
-                        className="inline-flex w-full items-center justify-between rounded-lg border border-[#d9dee6] px-3 py-2 text-[13px] font-semibold text-[#1f2937] transition-colors hover:bg-[#f5f7fa] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                      >
-                        Events
-                        <Calendar className="h-4 w-4 text-[#6b7280]" />
-                      </Link>
-                    </div>
-                  </section>
-                </div>
-              </aside>
-            ) : null}
-          </div>
-        </div>
-
-        {isOverviewDrawerOpen ? (
-          <>
-            <button
-              type="button"
-              className="fixed inset-0 z-40 bg-slate-900/35"
-              onClick={() => setIsOverviewDrawerOpen(false)}
-              aria-label="Close network overview drawer"
-            />
-            <aside
-              role="dialog"
-              aria-modal="true"
-              aria-label="Network overview"
-              className="fixed left-0 top-0 z-50 h-full w-[min(320px,88vw)] overflow-y-auto border-r border-[#d9dee6] bg-white px-4 pb-6 pt-20 shadow-xl"
-            >
-              <button
-                type="button"
-                onClick={() => setIsOverviewDrawerOpen(false)}
-                className="absolute right-3 top-4 inline-flex h-8 w-8 items-center justify-center rounded-full text-[#6b7280] transition-colors hover:bg-[#f5f7fa] hover:text-[#1f2937] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0a66c2] focus-visible:ring-offset-2"
-                aria-label="Close overview drawer"
-              >
-                <X className="h-4 w-4" />
-              </button>
-
-              <div className="space-y-4">
-                <NetworkOverviewCard
-                  invitesSentCount={outgoingPendingCount}
-                  connectionsCount={acceptedCount}
-                  followingCount={followingCount}
-                />
-                <SecondaryRailCard />
-              </div>
+            <aside className="hidden xl:block">
+              <div className="sticky top-20">{rightPanel}</div>
             </aside>
-          </>
-        ) : null}
+          </div>
+
+          <div className="mt-6 xl:hidden">{rightPanel}</div>
+        </div>
       </div>
     </AppShell>
   );

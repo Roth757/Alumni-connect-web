@@ -77,6 +77,7 @@ class Profile(models.Model):
     notify_email = models.BooleanField(default=True)
     notify_sms = models.BooleanField(default=False)
     notify_in_app = models.BooleanField(default=True)
+    google_subject = models.CharField(max_length=255, unique=True, null=True, blank=True)
     terms_accepted_at = models.DateTimeField(null=True, blank=True)
     privacy_policy_accepted_at = models.DateTimeField(null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -84,3 +85,37 @@ class Profile(models.Model):
 
     def __str__(self) -> str:
         return f"{self.user.get_username()} ({self.role})"
+
+
+def ensure_superuser_profile(user):
+    if not user:
+        return None
+
+    try:
+        profile = user.profile
+    except Profile.DoesNotExist:
+        profile = None
+
+    if not user.is_superuser:
+        return profile
+    if not profile:
+        return Profile.objects.create(
+            user=user,
+            role=Profile.Role.ADMIN,
+            approval_status=Profile.ApprovalStatus.APPROVED,
+            contact_email=user.email or "",
+        )
+
+    updates = []
+    if profile.role != Profile.Role.ADMIN:
+        profile.role = Profile.Role.ADMIN
+        updates.append("role")
+    if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+        profile.approval_status = Profile.ApprovalStatus.APPROVED
+        updates.append("approval_status")
+    if not profile.contact_email and user.email:
+        profile.contact_email = user.email
+        updates.append("contact_email")
+    if updates:
+        profile.save(update_fields=updates)
+    return profile

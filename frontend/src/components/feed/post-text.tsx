@@ -40,16 +40,16 @@ export function PostText({
         linkHref ? (
           <Link
             href={linkHref}
-            className="block text-[15px] font-semibold text-foreground hover:text-primary-700"
+            className="block text-base font-semibold text-slate-900 hover:text-primary-700"
           >
             {title}
           </Link>
         ) : (
-          <p className="text-[15px] font-semibold text-foreground">{title}</p>
+          <p className="text-base font-semibold text-slate-900">{title}</p>
         )
       ) : null}
       {normalizedText ? (
-        <p className="whitespace-pre-line text-[15px] text-foreground">
+        <p className="whitespace-pre-line text-sm text-slate-700">
           {displayText}
         </p>
       ) : null}
@@ -57,7 +57,7 @@ export function PostText({
         <button
           type="button"
           onClick={() => setIsExpanded((prev) => !prev)}
-          className="text-sm font-semibold text-primary-600 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+          className="text-sm font-semibold text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
           aria-label={isExpanded ? collapseLabel : expandLabel}
         >
           {isExpanded ? collapseLabel : expandLabel}

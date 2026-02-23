@@ -85,7 +85,7 @@ export function PostHeader({
       <div className="flex items-start gap-3">
         <ProfileLink
           username={authorUsername}
-          className="relative h-10 w-10 overflow-hidden rounded-full border border-border bg-muted"
+          className="relative h-10 w-10 overflow-hidden rounded-full border border-[#E5E7EB] bg-white"
           title={authorName}
         >
           <Image
@@ -100,7 +100,7 @@ export function PostHeader({
           <div className="flex items-center gap-2">
             <ProfileLink
               username={authorUsername}
-              className="text-[15px] font-semibold text-foreground"
+              className="text-sm font-semibold text-slate-900"
               title={authorName}
             >
               {authorName}
@@ -109,17 +109,17 @@ export function PostHeader({
               <button
                 type="button"
                 onClick={onFollow}
-                className="text-xs font-semibold text-primary-600 hover:text-primary-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                className="text-xs font-semibold text-primary-700 hover:text-primary-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                 aria-label={`Follow ${authorName}`}
               >
                 Follow
               </button>
             ) : null}
           </div>
-          <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
+          <div className="flex items-center gap-2 text-xs text-slate-500">
             <span>{timestamp}</span>
-            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-muted-foreground/60" />
-            <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+            <span aria-hidden="true" className="h-1 w-1 rounded-full bg-slate-300" />
+            <Icon className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
             <span className="sr-only">{config.label} visibility</span>
           </div>
         </div>
@@ -131,14 +131,14 @@ export function PostHeader({
           size="icon"
           onClick={() => setIsMenuOpen((prev) => !prev)}
           aria-label="Post options"
-          className="h-8 w-8 text-muted-foreground"
+          className="h-8 w-8 text-slate-400 hover:bg-slate-100"
         >
           <MoreHorizontal className="h-4 w-4" />
         </Button>
         {isMenuOpen ? (
           <div
             className={cn(
-              'absolute right-0 z-10 mt-2 w-32 rounded-lg border border-border bg-card py-1 text-sm text-foreground shadow-md'
+              'absolute right-0 z-10 mt-2 w-32 rounded-lg border border-[#E5E7EB] bg-white py-1 text-sm text-slate-700 shadow-[0_12px_28px_rgba(15,23,42,0.12)]'
             )}
             role="menu"
             aria-label="Post options menu"
@@ -151,7 +151,7 @@ export function PostHeader({
                     setIsMenuOpen(false);
                     onEdit?.();
                   }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                   role="menuitem"
                 >
                   Edit
@@ -162,7 +162,7 @@ export function PostHeader({
                     setIsMenuOpen(false);
                     onDelete?.();
                   }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                   role="menuitem"
                 >
                   Delete
@@ -176,7 +176,7 @@ export function PostHeader({
                     setIsMenuOpen(false);
                     onReport?.();
                   }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                   role="menuitem"
                 >
                   Report
@@ -187,7 +187,7 @@ export function PostHeader({
                     setIsMenuOpen(false);
                     onHide?.();
                   }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                   role="menuitem"
                 >
                   Hide

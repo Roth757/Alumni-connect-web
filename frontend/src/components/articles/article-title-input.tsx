@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils';
 
 type ArticleTitleInputProps = {
   value: string;
-  onChange: (value: string) => void;
+  onChange: (_value: string) => void;
   placeholder?: string;
   readOnly?: boolean;
   error?: string;

@@ -1,14 +1,18 @@
 import base64
 import json
+import re
 from datetime import datetime
 
 from asgiref.sync import async_to_sync
+from django.conf import settings
 from django.contrib.auth import authenticate
 from django.contrib.auth.models import User
 from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
+from google.auth.transport import requests as google_requests
+from google.oauth2 import id_token
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -43,23 +47,6 @@ from .services import (
 
 def get_profile(request):
     return ensure_profile_for_user(request.user)
-
-
-def auth_payload(user):
-    profile = ensure_profile_for_user(user)
-    refresh = RefreshToken.for_user(user)
-    return {
-        "access": str(refresh.access_token),
-        "refresh": str(refresh),
-        "user": {
-            "id": user.id,
-            "username": user.get_username(),
-            "email": user.email,
-            "first_name": user.first_name,
-            "last_name": user.last_name,
-        },
-        "profile": serialize_profile(profile),
-    }
 
 
 def encode_cursor(message):
@@ -108,6 +95,55 @@ def is_staff_moderator(profile):
     return profile.role in {Profile.Role.ADMIN, Profile.Role.MODERATOR}
 
 
+def parse_boolean(value):
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value == 1
+    if isinstance(value, str):
+        return value.strip().lower() in {"1", "true", "yes", "on"}
+    return False
+
+
+def get_boolean(value, default=False):
+    if value is None:
+        return default
+    return parse_boolean(value)
+
+
+def approval_status_for_role(_role):
+    return Profile.ApprovalStatus.PENDING
+
+
+def build_unique_username(base_value):
+    base = re.sub(r"[^\w.@+-]", "", (base_value or "").strip()) or "user"
+    base = base[:140]
+    candidate = base
+    suffix = 1
+    while User.objects.filter(username__iexact=candidate).exists():
+        suffix_str = str(suffix)
+        trimmed = base[: 150 - len(suffix_str)]
+        candidate = f"{trimmed}{suffix_str}"
+        suffix += 1
+    return candidate
+
+
+def auth_payload_from_profile(user, profile):
+    refresh = RefreshToken.for_user(user)
+    return {
+        "access": str(refresh.access_token),
+        "refresh": str(refresh),
+        "user": {
+            "id": user.id,
+            "username": user.get_username(),
+            "email": user.email,
+            "first_name": user.first_name,
+            "last_name": user.last_name,
+        },
+        "profile": serialize_profile(profile),
+    }
+
+
 class RegisterView(APIView):
     permission_classes = [AllowAny]
 
@@ -124,12 +160,27 @@ class RegisterView(APIView):
                 first_name=validated.get("first_name", ""),
                 last_name=validated.get("last_name", ""),
             )
-            profile = ensure_profile_for_user(user)
-            profile.contact_email = user.email
-            profile.approval_status = Profile.ApprovalStatus.APPROVED
-            profile.save(update_fields=["contact_email", "approval_status"])
+            profile = Profile.objects.create(
+                user=user,
+                role=Profile.Role.STUDENT,
+                approval_status=Profile.ApprovalStatus.PENDING,
+                contact_email=user.email,
+            )
 
-        return Response(auth_payload(user), status=status.HTTP_201_CREATED)
+        return Response(
+            {
+                "detail": "Account pending approval.",
+                "user": {
+                    "id": user.id,
+                    "username": user.get_username(),
+                    "email": user.email,
+                    "first_name": user.first_name,
+                    "last_name": user.last_name,
+                },
+                "profile": serialize_profile(profile),
+            },
+            status=status.HTTP_201_CREATED,
+        )
 
 
 class LoginView(APIView):
@@ -149,7 +200,188 @@ class LoginView(APIView):
                 {"detail": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
-        return Response(auth_payload(user))
+        profile = ensure_profile_for_user(user)
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response(
+                {"detail": "Account pending approval."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        return Response(auth_payload_from_profile(user, profile))
+
+
+class GoogleAuthView(APIView):
+    permission_classes = [AllowAny]
+
+    def post(self, request):
+        if not settings.GOOGLE_OAUTH_CLIENT_ID:
+            return Response(
+                {"detail": "Google OAuth is not configured."},
+                status=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            )
+
+        token_value = request.data.get("id_token")
+        if not token_value:
+            return Response(
+                {"detail": "Missing Google token."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            token_info = id_token.verify_oauth2_token(
+                token_value,
+                google_requests.Request(),
+                settings.GOOGLE_OAUTH_CLIENT_ID,
+            )
+        except ValueError:
+            return Response(
+                {"detail": "Invalid Google token."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        email = token_info.get("email")
+        if not email:
+            return Response(
+                {"detail": "Google account email not available."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if not token_info.get("email_verified"):
+            return Response(
+                {"detail": "Google email is not verified."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        google_subject = token_info.get("sub")
+        if not google_subject:
+            return Response(
+                {"detail": "Google account identifier not available."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        profile = (
+            Profile.objects.select_related("user")
+            .filter(google_subject=google_subject)
+            .first()
+        )
+        user = profile.user if profile else None
+        created = False
+
+        if not user:
+            email_matches = list(User.objects.filter(email__iexact=email).order_by("id")[:2])
+            if len(email_matches) > 1:
+                return Response(
+                    {"detail": "Multiple accounts exist with this email. Contact support."},
+                    status=status.HTTP_409_CONFLICT,
+                )
+            if email_matches:
+                user = email_matches[0]
+            else:
+                requested_username = request.data.get("username") or email.split("@")[0]
+                username = build_unique_username(requested_username)
+                user = User.objects.create_user(
+                    username=username,
+                    email=email,
+                    password=None,
+                    first_name=token_info.get("given_name", ""),
+                    last_name=token_info.get("family_name", ""),
+                )
+                created = True
+
+        if not created:
+            updates = []
+            given_name = token_info.get("given_name")
+            family_name = token_info.get("family_name")
+            if given_name and not user.first_name:
+                user.first_name = given_name
+                updates.append("first_name")
+            if family_name and not user.last_name:
+                user.last_name = family_name
+                updates.append("last_name")
+            if updates:
+                user.save(update_fields=updates)
+
+        if not profile:
+            profile = getattr(user, "profile", None)
+        if profile and profile.google_subject and profile.google_subject != google_subject:
+            return Response(
+                {"detail": "Google account is already linked to another profile."},
+                status=status.HTTP_409_CONFLICT,
+            )
+        if not profile:
+            role = request.data.get("role", Profile.Role.STUDENT)
+            allowed_roles = {Profile.Role.STUDENT, Profile.Role.ALUMNI}
+            if role not in allowed_roles:
+                return Response(
+                    {"detail": "Role is not allowed for self-registration."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            terms_accepted = get_boolean(request.data.get("terms_accepted"))
+            privacy_accepted = get_boolean(request.data.get("privacy_accepted"))
+            if not terms_accepted:
+                return Response(
+                    {"detail": "You must accept the Terms of Service."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+            if not privacy_accepted:
+                return Response(
+                    {"detail": "You must accept the Privacy Policy."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            directory_visibility = request.data.get(
+                "directory_visibility", Profile.DirectoryVisibility.ALUMNI
+            )
+            if directory_visibility not in Profile.DirectoryVisibility.values:
+                return Response(
+                    {"detail": "Invalid directory visibility setting."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+
+            graduation_year = request.data.get("graduation_year") or None
+            if graduation_year is not None:
+                try:
+                    graduation_year = int(graduation_year)
+                except (TypeError, ValueError):
+                    return Response(
+                        {"detail": "Invalid graduation year."},
+                        status=status.HTTP_400_BAD_REQUEST,
+                    )
+
+            profile = Profile.objects.create(
+                user=user,
+                role=role,
+                approval_status=approval_status_for_role(role),
+                program=request.data.get("program", ""),
+                graduation_year=graduation_year,
+                current_occupation=request.data.get("current_occupation", ""),
+                contact_email=request.data.get("contact_email") or email,
+                contact_phone=request.data.get("contact_phone", ""),
+                directory_visibility=directory_visibility,
+                share_email=get_boolean(request.data.get("share_email")),
+                share_phone=get_boolean(request.data.get("share_phone")),
+                allow_messages=get_boolean(request.data.get("allow_messages"), default=True),
+                notify_email=get_boolean(request.data.get("notify_email"), default=True),
+                notify_sms=get_boolean(request.data.get("notify_sms")),
+                notify_in_app=get_boolean(request.data.get("notify_in_app"), default=True),
+                google_subject=google_subject,
+                terms_accepted_at=timezone.now() if terms_accepted else None,
+                privacy_policy_accepted_at=timezone.now() if privacy_accepted else None,
+            )
+        elif not profile.google_subject:
+            profile.google_subject = google_subject
+            profile.save(update_fields=["google_subject"])
+
+        if profile.approval_status != Profile.ApprovalStatus.APPROVED:
+            return Response(
+                {"detail": "Account pending approval."},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+
+        payload = auth_payload_from_profile(user, profile)
+        return Response(
+            payload,
+            status=status.HTTP_201_CREATED if created else status.HTTP_200_OK,
+        )
 
 
 class MeView(APIView):

@@ -15,10 +15,10 @@ type NewsCardProps = {
   commentDraft: string;
   isTogglingLike: number | null;
   isSubmittingComment: number | null;
-  onToggleComments: (postId: number) => void;
-  onLikeToggle: (post: NewsPost) => void;
-  onDraftChange: (postId: number, value: string) => void;
-  onSubmitComment: (postId: number) => void;
+  onToggleComments: (_postId: number) => void;
+  onLikeToggle: (_post: NewsPost) => void;
+  onDraftChange: (_postId: number, _value: string) => void;
+  onSubmitComment: (_postId: number) => void;
 };
 
 export function NewsCard({

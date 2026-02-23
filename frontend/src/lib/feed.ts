@@ -1,3 +1,4 @@
+import axios from 'axios';
 import api from '@/lib/api';
 
 export type UserSummary = {
@@ -158,6 +159,14 @@ export type ConnectionStatus =
   | { status: 'none' }
   | { status: 'pending' | 'accepted' | 'declined' | 'canceled'; direction: 'incoming' | 'outgoing'; request_id: number };
 
+export type ConnectionRequestSummary = {
+  id: number;
+  from_profile: number;
+  to_profile: number;
+  status: 'pending' | 'accepted' | 'declined' | 'canceled' | string;
+  is_incoming: boolean;
+};
+
 const PROFILE_ME_CACHE_TTL_MS = 30_000;
 let profileMeCache: ProfileMeResponse | null = null;
 let profileMeCacheExpiresAt = 0;
@@ -174,15 +183,59 @@ export const formatName = (profile: Profile) => {
   return fullName || profile.user.username;
 };
 
+const withTrailingSlashPath = (path: string) => {
+  if (!path || path.endsWith('/')) return path;
+  return `${path}/`;
+};
+
+const isNetworkAxiosError = (error: unknown) =>
+  axios.isAxiosError(error) && !error.response;
+
+const getWithSlashFallback = async <T = unknown>(path: string) => {
+  try {
+    return await api.get<T>(path);
+  } catch (error) {
+    if (!isNetworkAxiosError(error)) {
+      throw error;
+    }
+    const alternatePath = withTrailingSlashPath(path);
+    if (!alternatePath || alternatePath === path) {
+      throw error;
+    }
+    return api.get<T>(alternatePath);
+  }
+};
+
+const asList = <T>(value: unknown): T[] => {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (value && typeof value === 'object' && Array.isArray((value as { results?: unknown[] }).results)) {
+    return (value as { results: T[] }).results;
+  }
+  return [];
+};
+
 export const fetchFeed = async () => {
-  const [feedResponse, eventResponse] = await Promise.all([
-    api.get('/feed/'),
-    api.get('/events/'),
+  const [feedResult, eventsResult] = await Promise.allSettled([
+    getWithSlashFallback('/feed/'),
+    getWithSlashFallback('/events/'),
   ]);
 
+  const posts =
+    feedResult.status === 'fulfilled' ? asList<SocialPost>(feedResult.value.data) : [];
+  const events =
+    eventsResult.status === 'fulfilled'
+      ? asList<Event>(eventsResult.value.data)
+      : [];
+
+  if (feedResult.status === 'rejected' && eventsResult.status === 'rejected') {
+    throw feedResult.reason;
+  }
+
   return {
-    posts: (feedResponse.data?.results || []) as SocialPost[],
-    events: (eventResponse.data || []) as Event[],
+    posts,
+    events,
   };
 };
 
@@ -379,6 +432,19 @@ export const fetchProfileMe = async (options?: { force?: boolean }) => {
 export const fetchProfiles = async () => {
   const response = await api.get('/profiles/');
   return (response.data || []) as Profile[];
+};
+
+export const fetchSuggestedProfiles = async (options?: { limit?: number }) => {
+  const limit = typeof options?.limit === 'number' ? options.limit : 10;
+  const response = await api.get('/profiles/suggestions/', {
+    params: { limit },
+  });
+  return asList<Profile>(response.data);
+};
+
+export const fetchConnectionRequests = async () => {
+  const response = await api.get('/connections/');
+  return asList<ConnectionRequestSummary>(response.data);
 };
 
 export const fetchProfileByUsername = async (username: string) => {

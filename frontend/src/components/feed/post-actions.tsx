@@ -136,7 +136,36 @@ export function PostActions({
           {actionMessage}
         </div>
       ) : null}
-      <div className="border-t border-border pt-2">
+      <div className="space-y-2 border-t border-[#E5E7EB] pt-3">
+        <div className="flex items-center justify-between text-xs text-slate-500">
+          <div className="flex items-center gap-2">
+            <div className="flex -space-x-1">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
+                👍
+              </span>
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] text-white">
+                ❤️
+              </span>
+            </div>
+            <span className="font-semibold text-slate-900">{formattedLikes}</span>
+          </div>
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setIsExpanded(true)}
+              className="font-semibold text-slate-500 hover:text-slate-700"
+            >
+              {commentCount} {commentLabel}
+            </button>
+            <button
+              type="button"
+              className="font-semibold text-slate-500 hover:text-slate-700"
+            >
+              {shareCount} {shareLabel}
+            </button>
+          </div>
+        </div>
+
         <div className="flex items-center justify-between gap-2">
           <Button
             variant="ghost"
@@ -145,8 +174,8 @@ export function PostActions({
             disabled={isLiking}
             aria-label={likedByMe ? 'Unlike post' : 'Like post'}
             className={cn(
-              'flex flex-1 items-center justify-center gap-2 text-xs font-semibold',
-              likedByMe ? 'text-primary-600' : 'text-muted-foreground'
+              'flex flex-1 items-center justify-center gap-2 text-sm font-semibold',
+              likedByMe ? 'text-primary-700' : 'text-slate-500'
             )}
           >
             <ThumbsUp
@@ -160,7 +189,7 @@ export function PostActions({
             size="sm"
             onClick={handleToggleComments}
             aria-label="Comment on post"
-            className="flex flex-1 items-center justify-center gap-2 text-xs font-semibold text-muted-foreground"
+            className="flex flex-1 items-center justify-center gap-2 text-sm font-semibold text-slate-500"
           >
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             Comment
@@ -170,40 +199,11 @@ export function PostActions({
             size="sm"
             onClick={handleShare}
             aria-label="Share post"
-            className="flex flex-1 items-center justify-center gap-2 text-xs font-semibold text-muted-foreground"
+            className="flex flex-1 items-center justify-center gap-2 text-sm font-semibold text-slate-500"
           >
             <Share2 className="h-4 w-4" aria-hidden="true" />
             Share
           </Button>
-        </div>
-      </div>
-
-      <div className="flex items-center justify-between border-t border-border pt-3 text-xs text-muted-foreground">
-        <div className="flex items-center gap-2">
-          <div className="flex -space-x-1">
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
-              👍
-            </span>
-            <span className="flex h-5 w-5 items-center justify-center rounded-full bg-rose-500 text-[10px] text-white">
-              ❤️
-            </span>
-          </div>
-          <span className="font-semibold text-foreground">{formattedLikes}</span>
-        </div>
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setIsExpanded(true)}
-            className="font-semibold text-muted-foreground hover:text-foreground"
-          >
-            {commentCount} {commentLabel}
-          </button>
-          <button
-            type="button"
-            className="font-semibold text-muted-foreground hover:text-foreground"
-          >
-            {shareCount} {shareLabel}
-          </button>
         </div>
       </div>
 

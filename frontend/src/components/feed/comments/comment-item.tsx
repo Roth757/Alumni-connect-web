@@ -23,7 +23,7 @@ const formatRelativeTime = (dateValue: string) => {
 
 type CommentItemProps = {
   comment: PostComment;
-  onDelete?: (comment: PostComment) => void;
+  onDelete?: (_comment: PostComment) => void;
   isDeleting?: boolean;
 };
 

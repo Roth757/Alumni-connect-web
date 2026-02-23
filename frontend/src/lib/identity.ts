@@ -51,7 +51,7 @@ export const broadcastIdentityUpdate = (identity: UserIdentity) => {
   window.dispatchEvent(new CustomEvent<UserIdentity>(IDENTITY_UPDATE_EVENT, { detail: identity }));
 };
 
-export const subscribeIdentityUpdates = (handler: (identity: UserIdentity) => void) => {
+export const subscribeIdentityUpdates = (handler: (_identity: UserIdentity) => void) => {
   if (typeof window === 'undefined') {
     return () => {};
   }

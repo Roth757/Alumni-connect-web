@@ -43,7 +43,7 @@ type TopNavProps = {
 
 const centerNavItems = [
   { label: 'Home', href: '/home', icon: Home, match: ['/home', '/news'] },
-  { label: 'Alumni directory', href: '/directory', icon: Users },
+  { label: 'Alumni directory', href: '/directory', icon: Users, match: ['/directory', '/network'] },
   { label: 'Jobs board', href: '/jobs', icon: Briefcase },
   { label: 'Events', href: '/events', icon: Calendar },
   { label: 'Mentorship', href: '/mentorship', icon: GraduationCap },
@@ -51,7 +51,7 @@ const centerNavItems = [
 ];
 
 const actionItems = [
-  { label: 'Messages', href: '/messages', icon: MessagesSquare },
+  { label: 'Messages', href: '/messaging', icon: MessagesSquare },
   { label: 'Notifications', href: '/notifications', icon: Bell },
 ];
 
@@ -273,6 +273,7 @@ export function TopNav({
                   src={getAvatarSrc(viewer?.avatarUrl, viewer?.avatarVersion)}
                   alt={viewer?.displayName || 'Profile'}
                   fill
+                  sizes="28px"
                   className="object-cover"
                 />
               </span>

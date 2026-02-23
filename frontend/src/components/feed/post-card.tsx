@@ -56,8 +56,8 @@ export function PostCard({ post, viewerProfileId, viewer }: PostCardProps) {
   const media = useMemo(() => getPrimaryMedia(post), [post]);
 
   return (
-    <Card className="relative rounded-xl border border-slate-200/80 bg-white shadow-sm">
-      <div className="space-y-3 p-4">
+    <Card variant="panel" className="relative">
+      <div className="space-y-3 p-5">
         <PostHeader
           authorName={authorName}
           authorUsername={post.author_detail.user.username}

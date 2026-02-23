@@ -7,6 +7,7 @@ export type EmptyStateProps = {
   action?: ReactNode;
   icon?: ReactNode;
   className?: string;
+  variant?: 'default' | 'panel';
 };
 
 export function EmptyState({
@@ -15,7 +16,34 @@ export function EmptyState({
   action,
   icon,
   className,
+  variant = 'default',
 }: EmptyStateProps) {
+  if (variant === 'panel') {
+    return (
+      <div
+        className={cn(
+          'rounded-lg border border-[#E5E7EB] bg-white p-4',
+          className
+        )}
+      >
+        <div className="flex items-start gap-3">
+          {icon ? (
+            <span className="mt-0.5 inline-flex h-8 w-8 items-center justify-center rounded-full bg-slate-100 text-slate-500">
+              {icon}
+            </span>
+          ) : null}
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-semibold text-slate-900">{title}</p>
+            {description ? (
+              <p className="mt-1 text-sm text-slate-500">{description}</p>
+            ) : null}
+            {action ? <div className="mt-3">{action}</div> : null}
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div
       className={cn(

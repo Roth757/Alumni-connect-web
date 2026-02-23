@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
@@ -10,8 +10,15 @@ import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { Input } from '@/components/ui/input';
+import { PROGRAMS } from '@/constants/programs';
 import api from '@/lib/api';
 import { clearProfileMeCache } from '@/lib/feed';
+import {
+  getMaxGraduationYear,
+  isGraduationYearInput,
+  MIN_GRADUATION_YEAR,
+  validateGraduationYear,
+} from '@/lib/graduation-year';
 
 const initialFormState = {
   first_name: '',
@@ -45,6 +52,14 @@ export default function SettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const maxGraduationYear = getMaxGraduationYear();
+
+  const programOptions = useMemo(() => {
+    if (formState.program && !PROGRAMS.includes(formState.program)) {
+      return [formState.program, ...PROGRAMS];
+    }
+    return PROGRAMS;
+  }, [formState.program]);
 
   useEffect(() => {
     let isActive = true;
@@ -125,6 +140,13 @@ export default function SettingsPage() {
     event.preventDefault();
     setErrorMessage('');
     setSuccessMessage('');
+
+    const graduationYearError = validateGraduationYear(formState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
+      return;
+    }
+
     setIsSaving(true);
 
     try {
@@ -334,12 +356,20 @@ export default function SettingsPage() {
                     <label className="text-sm font-medium text-foreground" htmlFor="program">
                       Program
                     </label>
-                    <Input
+                    <select
                       id="program"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       value={formState.program}
                       onChange={(event) => handleChange('program', event.target.value)}
                       disabled={isLoading}
-                    />
+                    >
+                      <option value="">Select program</option>
+                      {programOptions.map((program) => (
+                        <option key={program} value={program}>
+                          {program}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -354,12 +384,19 @@ export default function SettingsPage() {
                     <Input
                       id="graduation_year"
                       type="number"
-                      min={1950}
-                      max={2100}
+                      className="no-spinner"
+                      min={MIN_GRADUATION_YEAR}
+                      max={maxGraduationYear}
+                      step={1}
+                      placeholder="e.g., 2026"
                       value={formState.graduation_year}
-                      onChange={(event) =>
-                        handleChange('graduation_year', event.target.value)
-                      }
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (!isGraduationYearInput(value)) {
+                          return;
+                        }
+                        handleChange('graduation_year', value);
+                      }}
                       disabled={isLoading}
                     />
                   </div>

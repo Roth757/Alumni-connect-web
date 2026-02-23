@@ -30,14 +30,14 @@ export const navItems: NavItem[] = [
     group: 'primary',
   },
   {
-    label: 'Connections',
-    href: '/connections',
+    label: 'Network',
+    href: '/network',
     icon: Handshake,
     group: 'networking',
   },
   {
     label: 'Messaging hub',
-    href: '/messages',
+    href: '/messaging',
     icon: MessagesSquare,
     group: 'networking',
   },

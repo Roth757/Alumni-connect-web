@@ -1,9 +1,11 @@
 'use client';
 
 import { useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import axios from 'axios';
+import { GoogleLogin, type CredentialResponse } from '@react-oauth/google';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -14,7 +16,16 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { SiteHeader } from '@/components/layout/site-header';
+import { chatApi } from '@/lib/chat-api';
+import { useAuth } from '@/lib/auth';
 import api from '@/lib/api';
+import { PROGRAMS } from '@/constants/programs';
+import {
+  getMaxGraduationYear,
+  isGraduationYearInput,
+  MIN_GRADUATION_YEAR,
+  validateGraduationYear,
+} from '@/lib/graduation-year';
 
 const roleOptions = [
   { value: 'student', label: 'Current Student' },
@@ -37,11 +48,15 @@ const initialFormState = {
 };
 
 export default function RegisterPage() {
+  const router = useRouter();
+  const { login } = useAuth();
   const [formState, setFormState] = useState(initialFormState);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [showVerificationSteps, setShowVerificationSteps] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+  const maxGraduationYear = getMaxGraduationYear();
 
   type FormState = typeof initialFormState;
 
@@ -54,6 +69,17 @@ export default function RegisterPage() {
     setErrorMessage('');
     setSuccessMessage('');
     setShowVerificationSteps(false);
+
+    if (!formState.program) {
+      setErrorMessage('Please select your program.');
+      return;
+    }
+    const graduationYearError = validateGraduationYear(formState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
+      return;
+    }
+
     setIsSubmitting(true);
 
     try {
@@ -88,6 +114,80 @@ export default function RegisterPage() {
     }
   };
 
+  const handleGoogleSuccess = async (credentialResponse: CredentialResponse) => {
+    setErrorMessage('');
+    setSuccessMessage('');
+    setShowVerificationSteps(false);
+
+    if (!credentialResponse.credential) {
+      setErrorMessage('Unable to sign in with Google. Please try again.');
+      return;
+    }
+
+    if (!formState.terms_accepted || !formState.privacy_accepted) {
+      setErrorMessage('Please accept the Terms and Privacy Policy to continue.');
+      return;
+    }
+    if (!formState.program) {
+      setErrorMessage('Please select your program.');
+      return;
+    }
+    const graduationYearError = validateGraduationYear(formState.graduation_year);
+    if (graduationYearError) {
+      setErrorMessage(graduationYearError);
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const payload = {
+        id_token: credentialResponse.credential,
+        username: formState.username || undefined,
+        role: formState.role,
+        program: formState.program,
+        graduation_year: formState.graduation_year
+          ? Number(formState.graduation_year)
+          : undefined,
+        current_occupation: formState.current_occupation,
+        contact_phone: formState.contact_phone,
+        terms_accepted: formState.terms_accepted,
+        privacy_accepted: formState.privacy_accepted,
+      };
+
+      const response = await chatApi.post('/auth/google', payload);
+      const token = response.data?.access;
+      const refreshToken = response.data?.refresh;
+
+      if (!token) {
+        throw new Error('Missing token');
+      }
+
+      login(token, refreshToken);
+      router.push('/home');
+    } catch (error) {
+      if (axios.isAxiosError(error)) {
+        const detail = error.response?.data?.detail;
+        if (error.response?.status === 403 && detail?.toLowerCase().includes('pending')) {
+          setSuccessMessage(
+            'Thanks for registering! Your account is pending approval by the alumni office.'
+          );
+          setShowVerificationSteps(true);
+          return;
+        }
+        setErrorMessage(detail || 'Unable to sign in with Google. Please try again.');
+        return;
+      }
+      setErrorMessage('Unable to sign in with Google. Please try again.');
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const handleGoogleError = () => {
+    setErrorMessage('Google sign-in failed. Please try again.');
+  };
+
   return (
     <main className="min-h-screen bg-gradient-to-br from-[#1e3a5f] via-[#2a4a73] to-[#1e3a5f]">
       <SiteHeader variant="glass" />
@@ -118,6 +218,20 @@ export default function RegisterPage() {
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={handleSubmit}>
+                {googleClientId ? (
+                  <div className="space-y-3">
+                    <GoogleLogin
+                      onSuccess={handleGoogleSuccess}
+                      onError={handleGoogleError}
+                      width="100%"
+                    />
+                    <div className="flex items-center gap-3 text-xs uppercase tracking-wide text-gray-400">
+                      <span className="h-px flex-1 bg-gray-200" />
+                      <span>or</span>
+                      <span className="h-px flex-1 bg-gray-200" />
+                    </div>
+                  </div>
+                ) : null}
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className="space-y-2">
                     <label className="text-sm font-medium text-gray-700" htmlFor="first_name">
@@ -191,11 +305,20 @@ export default function RegisterPage() {
                     <label className="text-sm font-medium text-gray-700" htmlFor="program">
                       Program
                     </label>
-                    <Input
+                    <select
                       id="program"
+                      className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       value={formState.program}
                       onChange={(event) => handleChange('program', event.target.value)}
-                    />
+                      required
+                    >
+                      <option value="">Select program</option>
+                      {PROGRAMS.map((program) => (
+                        <option key={program} value={program}>
+                          {program}
+                        </option>
+                      ))}
+                    </select>
                   </div>
                 </div>
 
@@ -210,10 +333,19 @@ export default function RegisterPage() {
                     <Input
                       id="graduation_year"
                       type="number"
-                      min={1950}
-                      max={2100}
+                      className="no-spinner"
+                      min={MIN_GRADUATION_YEAR}
+                      max={maxGraduationYear}
+                      step={1}
+                      placeholder="e.g., 2026"
                       value={formState.graduation_year}
-                      onChange={(event) => handleChange('graduation_year', event.target.value)}
+                      onChange={(event) => {
+                        const value = event.target.value;
+                        if (!isGraduationYearInput(value)) {
+                          return;
+                        }
+                        handleChange('graduation_year', value);
+                      }}
                     />
                   </div>
                   <div className="space-y-2">
