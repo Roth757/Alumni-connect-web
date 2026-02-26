@@ -191,6 +191,103 @@ class ProfileViewSet(ApprovedModelViewSet):
 
         return excluded_ids
 
+    def _direct_connection_ids(self, profile):
+        if not profile:
+            return set()
+
+        connected_ids = set()
+
+        accepted_request_rows = ConnectionRequest.objects.filter(
+            Q(from_profile=profile) | Q(to_profile=profile),
+            status=ConnectionRequest.Status.ACCEPTED,
+        ).values_list("from_profile_id", "to_profile_id")
+        for from_profile_id, to_profile_id in accepted_request_rows:
+            if from_profile_id == profile.id:
+                connected_ids.add(to_profile_id)
+            elif to_profile_id == profile.id:
+                connected_ids.add(from_profile_id)
+
+        active_connection_rows = Connection.objects.filter(
+            Q(profile_a=profile) | Q(profile_b=profile),
+            is_active=True,
+        ).values_list("profile_a_id", "profile_b_id")
+        for profile_a_id, profile_b_id in active_connection_rows:
+            if profile_a_id == profile.id:
+                connected_ids.add(profile_b_id)
+            elif profile_b_id == profile.id:
+                connected_ids.add(profile_a_id)
+
+        connected_ids.discard(profile.id)
+        return connected_ids
+
+    def _mutual_friend_counts(self, viewer_connection_ids, candidate_ids):
+        if not viewer_connection_ids or not candidate_ids:
+            return {}
+
+        viewer_connection_ids = set(viewer_connection_ids)
+        candidate_ids = set(candidate_ids)
+        viewer_connection_id_list = list(viewer_connection_ids)
+        candidate_id_list = list(candidate_ids)
+
+        mutual_friend_counts = {}
+        seen_candidate_mutual_pairs = set()
+
+        def record_pair(left_profile_id, right_profile_id):
+            if (
+                left_profile_id in viewer_connection_ids
+                and right_profile_id in candidate_ids
+            ):
+                mutual_id = left_profile_id
+                candidate_id = right_profile_id
+            elif (
+                right_profile_id in viewer_connection_ids
+                and left_profile_id in candidate_ids
+            ):
+                mutual_id = right_profile_id
+                candidate_id = left_profile_id
+            else:
+                return
+
+            pair_key = (candidate_id, mutual_id)
+            if pair_key in seen_candidate_mutual_pairs:
+                return
+            seen_candidate_mutual_pairs.add(pair_key)
+            mutual_friend_counts[candidate_id] = (
+                mutual_friend_counts.get(candidate_id, 0) + 1
+            )
+
+        active_connection_rows = Connection.objects.filter(
+            is_active=True,
+        ).filter(
+            Q(
+                profile_a_id__in=viewer_connection_id_list,
+                profile_b_id__in=candidate_id_list,
+            )
+            | Q(
+                profile_a_id__in=candidate_id_list,
+                profile_b_id__in=viewer_connection_id_list,
+            )
+        ).values_list("profile_a_id", "profile_b_id")
+        for profile_a_id, profile_b_id in active_connection_rows:
+            record_pair(profile_a_id, profile_b_id)
+
+        accepted_request_rows = ConnectionRequest.objects.filter(
+            status=ConnectionRequest.Status.ACCEPTED,
+        ).filter(
+            Q(
+                from_profile_id__in=viewer_connection_id_list,
+                to_profile_id__in=candidate_id_list,
+            )
+            | Q(
+                from_profile_id__in=candidate_id_list,
+                to_profile_id__in=viewer_connection_id_list,
+            )
+        ).values_list("from_profile_id", "to_profile_id")
+        for from_profile_id, to_profile_id in accepted_request_rows:
+            record_pair(from_profile_id, to_profile_id)
+
+        return mutual_friend_counts
+
     def _parse_suggestion_limit(self):
         raw_limit = self.request.query_params.get("limit")
         if not raw_limit:
@@ -371,15 +468,40 @@ class ProfileViewSet(ApprovedModelViewSet):
         )
 
         limit = self._parse_suggestion_limit()
-        suggestions = list(
-            queryset.annotate(
-                suggestion_score=same_program_score
-                + same_batch_score
-                + occupation_score
-            ).order_by("-suggestion_score", "user__last_name", "user__first_name", "id")[
-                :limit
-            ]
-        )
+        base_score = same_program_score + same_batch_score + occupation_score
+        annotated_queryset = queryset.annotate(base_suggestion_score=base_score)
+
+        viewer_connection_ids = self._direct_connection_ids(profile)
+        if not viewer_connection_ids:
+            suggestions = list(
+                annotated_queryset.order_by(
+                    "-base_suggestion_score",
+                    "user__last_name",
+                    "user__first_name",
+                    "id",
+                )[:limit]
+            )
+        else:
+            candidates = list(annotated_queryset)
+            mutual_friend_counts = self._mutual_friend_counts(
+                viewer_connection_ids=viewer_connection_ids,
+                candidate_ids=[candidate.id for candidate in candidates],
+            )
+            for candidate in candidates:
+                candidate.suggestion_score = (
+                    int(candidate.base_suggestion_score or 0)
+                    + mutual_friend_counts.get(candidate.id, 0)
+                )
+
+            suggestions = sorted(
+                candidates,
+                key=lambda candidate: (
+                    -int(getattr(candidate, "suggestion_score", 0)),
+                    candidate.user.last_name or "",
+                    candidate.user.first_name or "",
+                    candidate.id,
+                ),
+            )[:limit]
 
         serializer = self.get_serializer(suggestions, many=True)
         return Response(serializer.data)
