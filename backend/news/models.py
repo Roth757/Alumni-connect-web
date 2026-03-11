@@ -4,6 +4,11 @@ from users.models import Profile
 
 
 class NewsPost(models.Model):
+    class PostingStyle(models.TextChoices):
+        EVENT = "event", "Event"
+        FEED = "feed", "Feed"
+        NEWS = "news", "News"
+
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         PUBLISHED = "published", "Published"
@@ -14,6 +19,12 @@ class NewsPost(models.Model):
     )
     title = models.CharField(max_length=200)
     body = models.TextField()
+    body_rich = models.JSONField(blank=True, null=True)
+    posting_style = models.CharField(
+        max_length=20,
+        choices=PostingStyle.choices,
+        default=PostingStyle.NEWS,
+    )
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.DRAFT
     )
@@ -23,6 +34,9 @@ class NewsPost(models.Model):
 
     class Meta:
         db_table = "api_newspost"
+        indexes = [
+            models.Index(fields=["posting_style", "status", "-published_at"]),
+        ]
 
 
 class NewsComment(models.Model):

@@ -134,9 +134,9 @@ export default function JobApplicationsPage() {
                   {applications.length} applications • {contactableCount} with visible direct contact details.
                 </p>
               </div>
-              <Link href="/jobs/employer">
+              <Link href="/jobs/hiring">
                 <Button variant="outline" className="h-10 rounded-full border-[#D1D5DB]">
-                  Back to employer dashboard
+                  Back to hiring dashboard
                 </Button>
               </Link>
             </div>
@@ -197,14 +197,39 @@ export default function JobApplicationsPage() {
                           ? [applicantEmail, applicantPhone].filter(Boolean).join(' | ')
                           : 'Contact via platform'}
                       </p>
-                      <a
-                        href={application.resume}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex text-sm font-medium text-primary-800 hover:underline"
-                      >
-                        Download resume/CV
-                      </a>
+                      <div className="space-y-1">
+                        <p className="font-medium text-slate-700">Attachments</p>
+                        {(application.attachments && application.attachments.length > 0) ||
+                        application.resume ? (
+                          <ul className="space-y-1">
+                            {(application.attachments && application.attachments.length > 0
+                              ? application.attachments
+                              : application.resume
+                                ? [
+                                    {
+                                      id: null,
+                                      file: application.resume,
+                                      original_name: 'resume',
+                                    },
+                                  ]
+                                : []
+                            ).map((attachment) => (
+                              <li key={`${attachment.id ?? 'legacy'}-${attachment.file}`}>
+                                <a
+                                  href={attachment.file}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex text-sm font-medium text-primary-800 hover:underline"
+                                >
+                                  {attachment.original_name || 'Download attachment'}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        ) : (
+                          <p className="text-xs text-slate-500">No attachments uploaded.</p>
+                        )}
+                      </div>
                     </div>
 
                     <div className="mt-3 space-y-2">
@@ -216,7 +241,7 @@ export default function JobApplicationsPage() {
                             [application.id]: event.target.value,
                           }))
                         }
-                        placeholder="Employer notes"
+                        placeholder="Hiring notes"
                         className="h-10 rounded-xl border-[#E5E7EB]"
                       />
 

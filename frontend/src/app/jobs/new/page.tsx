@@ -4,12 +4,15 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isAxiosError } from 'axios';
+import type { JSONContent } from '@tiptap/react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '@/components/layout/app-shell';
+import { RichTextInput } from '@/components/rich-text/rich-text-input';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { extractTextFromTiptap } from '@/lib/article';
 import api from '@/lib/api';
 import {
   COMPANIES_QUERY_KEY,
@@ -22,6 +25,7 @@ import {
   updateJob,
   useCompanies,
 } from '@/lib/hooks/use-api';
+import { hasRichTextContent, richTextFromPlainText } from '@/lib/rich-text';
 
 type CompanySource = 'alumni' | 'partner';
 type SubmitMode = 'draft' | 'submit';
@@ -31,7 +35,7 @@ type JobFormState = {
   companySource: CompanySource;
   companyName: string;
   partnerCompanyId: string;
-  description: string;
+  descriptionRich: JSONContent;
   jobType: 'full_time' | 'part_time' | 'internship';
   location: string;
   applicationDeadline: string;
@@ -43,7 +47,7 @@ const initialForm: JobFormState = {
   companySource: 'alumni',
   companyName: '',
   partnerCompanyId: '',
-  description: '',
+  descriptionRich: richTextFromPlainText(''),
   jobType: 'full_time',
   location: '',
   applicationDeadline: '',
@@ -87,7 +91,7 @@ export default function NewJobPage() {
       companySource: existingJob.company ? 'partner' : 'alumni',
       companyName: existingJob.company_name || '',
       partnerCompanyId: existingJob.company ? String(existingJob.company) : '',
-      description: existingJob.description,
+      descriptionRich: (existingJob.description_rich as JSONContent) || richTextFromPlainText(existingJob.description),
       jobType: existingJob.job_type,
       location: existingJob.location,
       applicationDeadline: existingJob.application_deadline || '',
@@ -100,9 +104,14 @@ export default function NewJobPage() {
     return companies.find((company) => String(company.id) === form.partnerCompanyId);
   }, [companies, form.partnerCompanyId]);
 
+  const approvedPartnerCompanies = useMemo(
+    () => companies.filter((company) => company.status === 'approved'),
+    [companies]
+  );
+
   const validate = () => {
     if (!form.title.trim()) return 'Title is required.';
-    if (!form.description.trim()) return 'Description is required.';
+    if (!hasRichTextContent(form.descriptionRich)) return 'Description is required.';
     if (!form.location.trim()) return 'Location is required.';
     if (!form.applicationDeadline) return 'Application deadline is required.';
 
@@ -133,11 +142,22 @@ export default function NewJobPage() {
         website: newCompanyWebsite.trim(),
         is_partner: true,
       });
-      setForm((previous) => ({
-        ...previous,
-        companySource: 'partner',
-        partnerCompanyId: String(created.id),
-      }));
+      if (created.status === 'approved') {
+        setForm((previous) => ({
+          ...previous,
+          companySource: 'partner',
+          partnerCompanyId: String(created.id),
+        }));
+      } else {
+        setSuccessMessage(
+          'Partner company registration submitted for admin approval. You can post as alumni while it is pending.'
+        );
+        setForm((previous) => ({
+          ...previous,
+          companySource: 'alumni',
+          partnerCompanyId: '',
+        }));
+      }
       setNewCompanyName('');
       setNewCompanyEmail('');
       setNewCompanyWebsite('');
@@ -164,7 +184,8 @@ export default function NewJobPage() {
 
     const payload = {
       title: form.title.trim(),
-      description: form.description.trim(),
+      description: extractTextFromTiptap(form.descriptionRich).trim(),
+      description_rich: form.descriptionRich,
       job_type: form.jobType,
       location: form.location.trim(),
       application_deadline: form.applicationDeadline,
@@ -206,7 +227,7 @@ export default function NewJobPage() {
       );
       if (mode === 'submit') {
         window.setTimeout(() => {
-          router.push('/jobs/employer');
+          router.push('/jobs/hiring');
         }, 900);
       }
     } catch (error) {
@@ -308,12 +329,17 @@ export default function NewJobPage() {
                       className="h-10 w-full rounded-xl border border-[#E5E7EB] px-3 text-sm"
                     >
                       <option value="">Select partner company</option>
-                      {companies.map((company) => (
+                      {approvedPartnerCompanies.map((company) => (
                         <option key={company.id} value={String(company.id)}>
                           {company.name}
                         </option>
                       ))}
                     </select>
+                    {approvedPartnerCompanies.length === 0 ? (
+                      <p className="text-xs text-slate-500">
+                        No approved partner companies yet. Create one below to start the approval process.
+                      </p>
+                    ) : null}
 
                     <Button
                       type="button"
@@ -360,13 +386,11 @@ export default function NewJobPage() {
 
               <div className="space-y-1">
                 <label className="text-sm font-medium text-slate-700">Description</label>
-                <textarea
-                  value={form.description}
-                  onChange={(event) =>
-                    setForm((previous) => ({ ...previous, description: event.target.value }))
+                <RichTextInput
+                  value={form.descriptionRich}
+                  onChange={(nextValue) =>
+                    setForm((previous) => ({ ...previous, descriptionRich: nextValue }))
                   }
-                  className="min-h-40 w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-                  placeholder="Responsibilities, qualifications, and compensation details"
                 />
               </div>
 
@@ -451,7 +475,7 @@ export default function NewJobPage() {
                 >
                   Submit for approval
                 </Button>
-                <Link href="/jobs/employer" className="ml-auto">
+                <Link href="/jobs/hiring" className="ml-auto">
                   <Button type="button" variant="ghost" className="h-10 rounded-full">
                     Back
                   </Button>

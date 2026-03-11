@@ -26,6 +26,7 @@ def create_event(created_by):
         description="Meet and connect with alumni.",
         location="AUPP Campus",
         start_at=timezone.now() + timedelta(days=5),
+        category=Event.Category.NETWORKING,
         status=Event.Status.LIVE,
     )
 
@@ -86,3 +87,40 @@ class EventRegistrationTests(APITestCase):
             EventRegistration.objects.filter(event=event, profile=attendee.profile).count(),
             1,
         )
+
+    def test_event_filters_support_timeframe_category_and_query(self):
+        attendee = create_user("event_filter_attendee", "event_filter_attendee@example.com")
+        organizer = create_user("event_filter_organizer", "event_filter_organizer@example.com")
+
+        future_networking = Event.objects.create(
+            created_by=organizer.profile,
+            title="Future Networking Mixer",
+            description="Career connections.",
+            location="Campus Hall",
+            start_at=timezone.now() + timedelta(days=7),
+            category=Event.Category.NETWORKING,
+            status=Event.Status.LIVE,
+        )
+        Event.objects.create(
+            created_by=organizer.profile,
+            title="Past Workshop",
+            description="Resume training.",
+            location="Library",
+            start_at=timezone.now() - timedelta(days=2),
+            category=Event.Category.WORKSHOP,
+            status=Event.Status.COMPLETED,
+        )
+
+        self.client.force_authenticate(user=attendee)
+        response = self.client.get(
+            "/api/v1/events/",
+            {
+                "timeframe": "upcoming",
+                "category": Event.Category.NETWORKING,
+                "q": "mixer",
+            },
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        ids = [item["id"] for item in response.data]
+        self.assertEqual(ids, [future_networking.id])

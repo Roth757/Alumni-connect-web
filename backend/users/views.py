@@ -427,15 +427,20 @@ def profile_me(request):
     # For GET requests, use caching (5 minute TTL)
     if request.method == "GET":
         cache_key = f"profile_me_{user.id}"
-        cached_response = cache.get(cache_key)
-        if cached_response:
+        should_cache = not user.is_superuser
+        if not should_cache:
+            cache.delete(cache_key)
+
+        cached_response = cache.get(cache_key) if should_cache else None
+        if should_cache and cached_response:
             response = Response(cached_response)
             response["X-Cache"] = "HIT"
         else:
             response_data = build_profile_response(user, profile)
-            cache.set(cache_key, response_data, 300)  # 5 minutes
+            if should_cache:
+                cache.set(cache_key, response_data, 300)  # 5 minutes
             response = Response(response_data)
-            response["X-Cache"] = "MISS"
+            response["X-Cache"] = "MISS" if should_cache else "BYPASS"
         # Prevent browser from caching across different users
         response["Cache-Control"] = "no-store"
         response["Vary"] = "Authorization"

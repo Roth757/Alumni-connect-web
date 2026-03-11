@@ -3,14 +3,23 @@ from __future__ import annotations
 from django.utils import timezone
 from rest_framework import serializers
 
+from api.sanitizers import (
+    extract_plain_text_from_rich_text,
+    json_size,
+    sanitize_rich_text,
+)
 from users.serializers import ProfileSerializer
 
-from .models import Company, JobApplication, JobPost
+from .models import Company, JobApplication, JobApplicationAttachment, JobPost
 from .permissions import is_authorized_personnel
+
+
+MAX_RICH_TEXT_SIZE = 200_000
 
 
 class CompanySerializer(serializers.ModelSerializer):
     created_by_detail = serializers.SerializerMethodField()
+    reviewed_by_detail = serializers.SerializerMethodField()
 
     class Meta:
         model = Company
@@ -21,12 +30,22 @@ class CompanySerializer(serializers.ModelSerializer):
             "logo",
             "contact_email",
             "is_partner",
+            "status",
+            "review_feedback",
+            "reviewed_by",
+            "reviewed_by_detail",
+            "reviewed_at",
             "created_by",
             "created_by_detail",
             "created_at",
             "updated_at",
         )
         read_only_fields = (
+            "status",
+            "review_feedback",
+            "reviewed_by",
+            "reviewed_by_detail",
+            "reviewed_at",
             "created_by",
             "created_by_detail",
             "created_at",
@@ -35,6 +54,11 @@ class CompanySerializer(serializers.ModelSerializer):
 
     def get_created_by_detail(self, obj):
         return ProfileSerializer(obj.created_by, context=self.context).data
+
+    def get_reviewed_by_detail(self, obj):
+        if not obj.reviewed_by_id:
+            return None
+        return ProfileSerializer(obj.reviewed_by, context=self.context).data
 
 
 class JobPostSerializer(serializers.ModelSerializer):
@@ -47,6 +71,7 @@ class JobPostSerializer(serializers.ModelSerializer):
     can_apply = serializers.SerializerMethodField()
     is_owner = serializers.SerializerMethodField()
     effective_contact_email = serializers.SerializerMethodField()
+    reviewed_by_detail = serializers.SerializerMethodField()
 
     class Meta:
         model = JobPost
@@ -62,11 +87,15 @@ class JobPostSerializer(serializers.ModelSerializer):
             "effective_contact_email",
             "title",
             "description",
+            "description_rich",
             "job_type",
             "location",
             "application_deadline",
             "status",
             "review_feedback",
+            "reviewed_by",
+            "reviewed_by_detail",
+            "reviewed_at",
             "approved_at",
             "published_at",
             "filled_at",
@@ -80,12 +109,20 @@ class JobPostSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         )
+        extra_kwargs = {
+            "company_name": {"required": False, "allow_blank": True},
+            "description": {"required": False, "allow_blank": True},
+            "description_rich": {"required": False, "allow_null": True},
+        }
         read_only_fields = (
             "posted_by_profile",
             "posted_by_profile_detail",
             "company_detail",
             "company_display",
             "effective_contact_email",
+            "reviewed_by",
+            "reviewed_by_detail",
+            "reviewed_at",
             "approved_at",
             "published_at",
             "filled_at",
@@ -111,11 +148,36 @@ class JobPostSerializer(serializers.ModelSerializer):
                 {"company_name": "Company name is required for alumni postings."}
             )
 
-        application_deadline = attrs.get("application_deadline")
-        if application_deadline and application_deadline < timezone.localdate():
+        if "description_rich" in attrs:
+            rich_payload = sanitize_rich_text(attrs.get("description_rich"))
+            if rich_payload:
+                rich_size = json_size(rich_payload)
+                if rich_size is None or rich_size > MAX_RICH_TEXT_SIZE:
+                    raise serializers.ValidationError(
+                        {"description_rich": "Description content is too large."}
+                    )
+            attrs["description_rich"] = rich_payload
+            rich_plain = extract_plain_text_from_rich_text(rich_payload)
+            if rich_plain:
+                attrs["description"] = rich_plain
+
+        description = str(
+            attrs.get("description", getattr(instance, "description", "")) or ""
+        ).strip()
+        if not description:
             raise serializers.ValidationError(
-                {"application_deadline": "Application deadline cannot be in the past."}
+                {"description": "Description is required."}
             )
+
+        application_deadline = attrs.get(
+            "application_deadline",
+            getattr(instance, "application_deadline", None),
+        )
+        if application_deadline and application_deadline < timezone.localdate():
+            if not instance or application_deadline != instance.application_deadline:
+                raise serializers.ValidationError(
+                    {"application_deadline": "Application deadline cannot be in the past."}
+                )
 
         return attrs
 
@@ -170,23 +232,46 @@ class JobPostSerializer(serializers.ModelSerializer):
     def get_effective_contact_email(self, obj):
         return obj.effective_contact_email
 
+    def get_reviewed_by_detail(self, obj):
+        if not obj.reviewed_by_id:
+            return None
+        return ProfileSerializer(obj.reviewed_by, context=self.context).data
+
     def to_representation(self, instance):
         data = super().to_representation(instance)
         request = self.context.get("request")
         profile = getattr(request.user, "profile", None) if request else None
         if not (is_authorized_personnel(profile) or instance.is_owned_by(profile)):
             data.pop("review_feedback", None)
+            data.pop("reviewed_by", None)
+            data.pop("reviewed_by_detail", None)
+            data.pop("reviewed_at", None)
         return data
 
 
 class JobApplySerializer(serializers.Serializer):
-    resume = serializers.FileField()
     message = serializers.CharField(required=False, allow_blank=True)
+
+
+class JobApplicationAttachmentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = JobApplicationAttachment
+        fields = (
+            "id",
+            "file",
+            "original_name",
+            "content_type",
+            "file_size",
+            "created_at",
+        )
+        read_only_fields = fields
 
 
 class JobApplicationSerializer(serializers.ModelSerializer):
     job_post_detail = serializers.SerializerMethodField()
     applicant_detail = serializers.SerializerMethodField()
+    attachments = JobApplicationAttachmentSerializer(many=True, read_only=True)
+    primary_attachment = serializers.SerializerMethodField()
 
     class Meta:
         model = JobApplication
@@ -197,6 +282,8 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             "applicant_profile",
             "applicant_detail",
             "resume",
+            "attachments",
+            "primary_attachment",
             "message",
             "status",
             "employer_notes",
@@ -207,6 +294,8 @@ class JobApplicationSerializer(serializers.ModelSerializer):
             "applicant_profile",
             "job_post_detail",
             "applicant_detail",
+            "attachments",
+            "primary_attachment",
             "created_at",
             "updated_at",
         )
@@ -216,6 +305,24 @@ class JobApplicationSerializer(serializers.ModelSerializer):
 
     def get_applicant_detail(self, obj):
         return ProfileSerializer(obj.applicant_profile, context=self.context).data
+
+    def get_primary_attachment(self, obj):
+        first_attachment = obj.attachments.order_by("created_at", "id").first()
+        if first_attachment:
+            return JobApplicationAttachmentSerializer(
+                first_attachment,
+                context=self.context,
+            ).data
+        if obj.resume:
+            return {
+                "id": None,
+                "file": obj.resume.url,
+                "original_name": obj.resume.name.rsplit("/", 1)[-1],
+                "content_type": "",
+                "file_size": 0,
+                "created_at": obj.created_at,
+            }
+        return None
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
@@ -236,7 +343,7 @@ class JobApplicationSerializer(serializers.ModelSerializer):
 
 
 class JobModerationActionSerializer(serializers.Serializer):
-    review_feedback = serializers.CharField(required=False, allow_blank=False)
+    review_feedback = serializers.CharField(required=False, allow_blank=True)
 
 
 class JobApplicationUpdateSerializer(serializers.ModelSerializer):

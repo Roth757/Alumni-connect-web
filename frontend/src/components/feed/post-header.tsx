@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { Globe, Lock, MoreHorizontal, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';

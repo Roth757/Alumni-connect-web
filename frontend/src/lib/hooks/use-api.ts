@@ -12,13 +12,54 @@ import api from '@/lib/api';
 // Events
 // ---------------------------------------------------------------------------
 export const EVENTS_QUERY_KEY = ['events'] as const;
+export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop';
+export type EventTimeframe = 'upcoming' | 'past';
+export type EventStatus = 'draft' | 'live' | 'completed' | 'canceled';
+export type EventFilters = {
+  timeframe?: EventTimeframe;
+  q?: string;
+  category?: EventCategory;
+  status?: EventStatus | `${EventStatus},${string}` | string;
+  registered?: boolean;
+};
 
-export function useEvents(enabled = true) {
-  return useQuery<unknown[]>({
-    queryKey: EVENTS_QUERY_KEY,
+export type EventItem = {
+  id: number;
+  created_by: number;
+  created_by_detail?: {
+    id: number;
+    user?: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+  };
+  title: string;
+  description: string;
+  description_rich?: unknown | null;
+  location: string;
+  start_at: string;
+  end_at: string | null;
+  category: EventCategory;
+  capacity: number | null;
+  registration_fee: string | number;
+  registration_currency: string;
+  status: EventStatus;
+  posting_style?: 'event';
+  registration_count: number;
+  is_registered: boolean;
+  spots_remaining: number | null;
+  created_at: string;
+  updated_at: string;
+};
+
+export function useEvents(filters: EventFilters = {}, enabled = true) {
+  return useQuery<EventItem[]>({
+    queryKey: [...EVENTS_QUERY_KEY, filters],
     queryFn: async () => {
-      const res = await api.get('/events/');
-      return Array.isArray(res.data) ? res.data : [];
+      const res = await api.get('/events/', { params: compactParams(filters) });
+      return Array.isArray(res.data) ? (res.data as EventItem[]) : [];
     },
     staleTime: 60_000,
     enabled,
@@ -30,11 +71,57 @@ export function useInvalidateEvents() {
   return () => qc.invalidateQueries({ queryKey: EVENTS_QUERY_KEY });
 }
 
+export async function createEvent(
+  payload: Pick<
+    EventItem,
+    | 'title'
+    | 'description'
+    | 'location'
+    | 'start_at'
+    | 'end_at'
+    | 'category'
+    | 'capacity'
+    | 'registration_fee'
+    | 'registration_currency'
+    | 'status'
+  > & { description_rich?: unknown | null }
+) {
+  const res = await api.post('/events/', payload);
+  return res.data as EventItem;
+}
+
+export async function updateEvent(
+  eventId: number,
+  payload: Partial<
+    Pick<
+      EventItem,
+      | 'title'
+      | 'description'
+      | 'location'
+      | 'start_at'
+      | 'end_at'
+      | 'category'
+      | 'capacity'
+      | 'registration_fee'
+      | 'registration_currency'
+      | 'status'
+    > & { description_rich?: unknown | null }
+  >
+) {
+  const res = await api.patch(`/events/${eventId}/`, payload);
+  return res.data as EventItem;
+}
+
+export async function deleteEvent(eventId: number) {
+  await api.delete(`/events/${eventId}/`);
+}
+
 // ---------------------------------------------------------------------------
 // Jobs
 // ---------------------------------------------------------------------------
 export const JOBS_QUERY_KEY = ['jobs'] as const;
 export const COMPANIES_QUERY_KEY = ['companies'] as const;
+export const COMPANY_MODERATION_QUERY_KEY = ['companies', 'moderation'] as const;
 export const JOB_APPLICATIONS_QUERY_KEY = ['job-applications'] as const;
 
 export type JobType = 'full_time' | 'part_time' | 'internship';
@@ -61,6 +148,19 @@ export type Company = {
   logo: string;
   contact_email: string;
   is_partner: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+  review_feedback?: string;
+  reviewed_by?: number | null;
+  reviewed_by_detail?: {
+    id: number;
+    user?: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+  } | null;
+  reviewed_at?: string | null;
   created_by: number;
   created_at: string;
   updated_at: string;
@@ -76,11 +176,23 @@ export type JobPost = {
   effective_contact_email: string;
   title: string;
   description: string;
+  description_rich?: unknown | null;
   job_type: JobType;
   location: string;
   application_deadline: string | null;
   status: JobStatus;
   review_feedback?: string | null;
+  reviewed_by?: number | null;
+  reviewed_by_detail?: {
+    id: number;
+    user?: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+  } | null;
+  reviewed_at?: string | null;
   approved_at: string | null;
   published_at: string | null;
   filled_at: string | null;
@@ -95,11 +207,22 @@ export type JobPost = {
   updated_at: string;
 };
 
+export type JobApplicationAttachment = {
+  id: number | null;
+  file: string;
+  original_name?: string;
+  content_type?: string;
+  file_size?: number;
+  created_at?: string;
+};
+
 export type JobApplication = {
   id: number;
   job_post: number;
   applicant_profile: number;
-  resume: string;
+  resume?: string | null;
+  attachments?: JobApplicationAttachment[];
+  primary_attachment?: JobApplicationAttachment | null;
   message: string;
   status: ApplicationStatus;
   employer_notes?: string;
@@ -170,6 +293,7 @@ export function useInvalidateCompanies() {
 export async function createJob(payload: {
   title: string;
   description: string;
+  description_rich?: unknown | null;
   job_type: JobType;
   location: string;
   application_deadline: string;
@@ -187,6 +311,7 @@ export async function updateJob(
   payload: Partial<{
     title: string;
     description: string;
+    description_rich: unknown | null;
     job_type: JobType;
     location: string;
     application_deadline: string;
@@ -225,15 +350,21 @@ export async function markJobFilled(jobId: number) {
   return res.data as JobPost;
 }
 
-export async function applyToJob(jobId: number, payload: { resume: File; message?: string }) {
+export async function applyToJob(
+  jobId: number,
+  payload: { attachments?: File[]; resume?: File; message?: string }
+) {
   const formData = new FormData();
-  formData.append('resume', payload.resume);
+  const files = payload.attachments?.length
+    ? payload.attachments
+    : payload.resume
+      ? [payload.resume]
+      : [];
+  files.forEach((file) => formData.append('attachments', file));
   if (payload.message) {
     formData.append('message', payload.message);
   }
-  const res = await api.post(`/jobs/${jobId}/apply/`, formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  });
+  const res = await api.post(`/jobs/${jobId}/apply/`, formData);
   return res.data as JobApplication;
 }
 
@@ -266,6 +397,23 @@ export async function createCompany(payload: {
   return res.data as Company;
 }
 
+export async function getCompanyModerationQueue() {
+  const res = await api.get('/companies/moderation/queue/');
+  return Array.isArray(res.data) ? (res.data as Company[]) : [];
+}
+
+export async function approveCompany(companyId: number, review_feedback?: string) {
+  const res = await api.post(`/companies/${companyId}/approve/`, {
+    review_feedback: review_feedback || '',
+  });
+  return res.data as Company;
+}
+
+export async function rejectCompany(companyId: number, review_feedback: string) {
+  const res = await api.post(`/companies/${companyId}/reject/`, { review_feedback });
+  return res.data as Company;
+}
+
 export async function listCompanies(params?: { q?: string }) {
   const res = await api.get('/companies/', {
     params: params ? compactParams(params) : undefined,
@@ -274,7 +422,13 @@ export async function listCompanies(params?: { q?: string }) {
 }
 
 export async function getEmployerJobs() {
+  // Keep legacy method name for callers that still use employer wording.
   const res = await api.get('/jobs/employer/');
+  return Array.isArray(res.data) ? (res.data as JobPost[]) : [];
+}
+
+export async function getHiringJobs() {
+  const res = await api.get('/jobs/hiring/');
   return Array.isArray(res.data) ? (res.data as JobPost[]) : [];
 }
 
@@ -333,17 +487,81 @@ export function useInvalidateNotifications() {
 // News
 // ---------------------------------------------------------------------------
 export const NEWS_QUERY_KEY = ['news'] as const;
+export type NewsPostingStyle = 'event' | 'feed' | 'news';
+export type NewsStatus = 'draft' | 'published' | 'archived';
+export type NewsPost = {
+  id: number;
+  author: number;
+  author_detail: {
+    id: number;
+    user: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+    profile_picture_url?: string | null;
+    avatar_version?: number | null;
+  };
+  title: string;
+  body: string;
+  body_rich?: unknown | null;
+  posting_style: NewsPostingStyle;
+  status: NewsStatus;
+  published_at: string | null;
+  like_count: number;
+  comment_count: number;
+  is_liked: boolean;
+  created_at: string;
+  updated_at: string;
+};
 
-export function useNews(enabled = true) {
-  return useQuery<unknown[]>({
-    queryKey: NEWS_QUERY_KEY,
+export type NewsFilters = {
+  posting_style?: NewsPostingStyle;
+  q?: string;
+};
+
+export function useNews(filters: NewsFilters = {}, enabled = true) {
+  return useQuery<NewsPost[]>({
+    queryKey: [...NEWS_QUERY_KEY, filters],
     queryFn: async () => {
-      const res = await api.get('/news/posts/');
-      return Array.isArray(res.data) ? res.data : [];
+      const res = await api.get('/news/posts/', {
+        params: compactParams(filters),
+      });
+      return Array.isArray(res.data) ? (res.data as NewsPost[]) : [];
     },
     staleTime: 60_000,
     enabled,
   });
+}
+
+export async function createNewsPost(payload: {
+  title: string;
+  body: string;
+  body_rich?: unknown | null;
+  posting_style: NewsPostingStyle;
+  status: NewsStatus;
+}) {
+  const res = await api.post('/news/posts/', payload);
+  return res.data as NewsPost;
+}
+
+export async function updateNewsPost(
+  postId: number,
+  payload: Partial<{
+    title: string;
+    body: string;
+    body_rich: unknown | null;
+    posting_style: NewsPostingStyle;
+    status: NewsStatus;
+  }>
+) {
+  const res = await api.patch(`/news/posts/${postId}/`, payload);
+  return res.data as NewsPost;
+}
+
+export async function deleteNewsPost(postId: number) {
+  await api.delete(`/news/posts/${postId}/`);
 }
 
 // ---------------------------------------------------------------------------

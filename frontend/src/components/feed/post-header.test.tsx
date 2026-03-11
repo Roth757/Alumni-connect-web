@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import React, { useState } from 'react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PostHeader } from '@/components/feed/post-header';
 
 vi.mock('next/image', () => ({
@@ -32,6 +32,10 @@ function HeaderHarness({ isOwner }: { isOwner: boolean }) {
 }
 
 describe('PostHeader', () => {
+  afterEach(() => {
+    cleanup();
+  });
+
   it('renders Edit/Delete for owner', () => {
     render(<HeaderHarness isOwner />);
 

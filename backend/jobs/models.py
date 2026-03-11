@@ -11,11 +11,30 @@ from users.models import Profile
 
 
 class Company(models.Model):
+    class Status(models.TextChoices):
+        PENDING = "pending", "Pending"
+        APPROVED = "approved", "Approved"
+        REJECTED = "rejected", "Rejected"
+
     name = models.CharField(max_length=200)
     website = models.URLField(blank=True)
     logo = models.URLField(blank=True)
     contact_email = models.EmailField()
     is_partner = models.BooleanField(default=False)
+    status = models.CharField(
+        max_length=20,
+        choices=Status.choices,
+        default=Status.PENDING,
+    )
+    review_feedback = models.TextField(blank=True)
+    reviewed_by = models.ForeignKey(
+        Profile,
+        on_delete=models.SET_NULL,
+        related_name="company_reviews",
+        blank=True,
+        null=True,
+    )
+    reviewed_at = models.DateTimeField(blank=True, null=True)
     created_by = models.ForeignKey(
         Profile,
         on_delete=models.CASCADE,
@@ -29,6 +48,7 @@ class Company(models.Model):
         indexes = [
             models.Index(fields=["name"]),
             models.Index(fields=["is_partner"]),
+            models.Index(fields=["status"]),
         ]
 
     def __str__(self) -> str:
@@ -99,6 +119,7 @@ class JobPost(models.Model):
     )
     location = models.CharField(max_length=200)
     description = models.TextField()
+    description_rich = models.JSONField(blank=True, null=True)
     application_deadline = models.DateField(blank=True, null=True)
     status = models.CharField(
         max_length=20,
@@ -106,6 +127,14 @@ class JobPost(models.Model):
         default=Status.PENDING,
     )
     review_feedback = models.TextField(blank=True, null=True)
+    reviewed_by = models.ForeignKey(
+        Profile,
+        on_delete=models.SET_NULL,
+        related_name="job_reviews",
+        blank=True,
+        null=True,
+    )
+    reviewed_at = models.DateTimeField(blank=True, null=True)
     approved_at = models.DateTimeField(blank=True, null=True)
     published_at = models.DateTimeField(blank=True, null=True)
     filled_at = models.DateTimeField(blank=True, null=True)
@@ -203,7 +232,13 @@ class JobPost(models.Model):
 
         super().save(*args, **kwargs)
 
-    def mark_approved(self, *, by_save: bool = True):
+    def mark_approved(
+        self,
+        *,
+        review_feedback: str = "",
+        reviewed_by: Profile | None = None,
+        by_save: bool = True,
+    ):
         self.status = self.Status.APPROVED
         now = timezone.now()
         if not self.approved_at:
@@ -212,7 +247,9 @@ class JobPost(models.Model):
             self.published_at = now
         if not self.expires_at:
             self.expires_at = now + timedelta(days=60)
-        self.review_feedback = ""
+        self.review_feedback = (review_feedback or "").strip()
+        self.reviewed_by = reviewed_by
+        self.reviewed_at = now
         if by_save:
             self.save()
 
@@ -270,7 +307,7 @@ class JobApplication(models.Model):
         on_delete=models.CASCADE,
         related_name="job_applications",
     )
-    resume = models.FileField(upload_to="resumes/%Y/%m/")
+    resume = models.FileField(upload_to="resumes/%Y/%m/", blank=True, null=True)
     message = models.TextField(blank=True)
     status = models.CharField(
         max_length=20,
@@ -296,3 +333,29 @@ class JobApplication(models.Model):
 
     def __str__(self) -> str:
         return f"Application<{self.job_post_id}:{self.applicant_profile_id}>"
+
+
+class JobApplicationAttachment(models.Model):
+    application = models.ForeignKey(
+        JobApplication,
+        on_delete=models.CASCADE,
+        related_name="attachments",
+    )
+    file = models.FileField(upload_to="applications/%Y/%m/")
+    original_name = models.CharField(max_length=255, blank=True)
+    content_type = models.CharField(max_length=120, blank=True)
+    file_size = models.PositiveIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "api_jobapplicationattachment"
+        indexes = [
+            models.Index(fields=["application", "created_at"]),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.file and not self.original_name:
+            self.original_name = self.file.name.rsplit("/", 1)[-1]
+        if self.file and not self.file_size:
+            self.file_size = int(getattr(self.file, "size", 0) or 0)
+        super().save(*args, **kwargs)

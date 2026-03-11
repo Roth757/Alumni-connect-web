@@ -1,15 +1,19 @@
 from __future__ import annotations
 
+from django.conf import settings
 from django.db import IntegrityError
 from django.db.models import Q
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
+from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
 from rest_framework.response import Response
 
 from api.viewsets_base import ApprovedModelViewSet
+from events.models import Notification
 
-from .models import Company, JobApplication, JobPost
+from .models import Company, JobApplication, JobApplicationAttachment, JobPost
 from .permissions import can_post_jobs, is_authorized_personnel
 from .serializers import (
     CompanySerializer,
@@ -21,28 +25,77 @@ from .serializers import (
 )
 
 
+APPLICATION_MAX_ATTACHMENTS = int(
+    getattr(settings, "JOB_APPLICATION_MAX_ATTACHMENTS", 5)
+)
+APPLICATION_ATTACHMENT_MAX_BYTES = int(
+    getattr(settings, "JOB_APPLICATION_ATTACHMENT_MAX_BYTES", 10 * 1024 * 1024)
+)
+APPLICATION_ALLOWED_CONTENT_TYPES = set(
+    getattr(
+        settings,
+        "JOB_APPLICATION_ALLOWED_MIME_TYPES",
+        [
+            "application/pdf",
+            "application/msword",
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            "image/jpeg",
+            "image/png",
+        ],
+    )
+)
+
+
 class CompanyViewSet(ApprovedModelViewSet):
     serializer_class = CompanySerializer
     http_method_names = ["get", "post", "patch", "put", "delete"]
 
     def get_queryset(self):
-        queryset = Company.objects.select_related("created_by__user")
+        profile = self.get_profile()
+        queryset = Company.objects.select_related(
+            "created_by__user",
+            "reviewed_by__user",
+        )
+        if not is_authorized_personnel(profile):
+            if not profile:
+                return queryset.filter(status=Company.Status.APPROVED).order_by("name")
+            queryset = queryset.filter(
+                Q(status=Company.Status.APPROVED) | Q(created_by=profile)
+            )
+
         q = self.request.query_params.get("q", "").strip()
         if q:
             queryset = queryset.filter(name__icontains=q)
+
+        status_filter = self.request.query_params.get("status", "").strip()
+        if status_filter in Company.Status.values:
+            queryset = queryset.filter(status=status_filter)
         return queryset.order_by("name")
 
     def perform_create(self, serializer):
         profile = self.get_profile()
         if not can_post_jobs(profile):
             raise PermissionDenied("You do not have permission to create a company.")
-        serializer.save(created_by=profile)
+        is_reviewer = is_authorized_personnel(profile)
+        status_value = Company.Status.APPROVED if is_reviewer else Company.Status.PENDING
+        serializer.save(
+            created_by=profile,
+            status=status_value,
+            is_partner=is_reviewer,
+            reviewed_by=profile if is_reviewer else None,
+            reviewed_at=timezone.now() if is_reviewer else None,
+            review_feedback="",
+        )
 
     def perform_update(self, serializer):
         profile = self.get_profile()
         company = serializer.instance
         if not is_authorized_personnel(profile) and company.created_by_id != profile.id:
             raise PermissionDenied("Cannot update this company.")
+
+        if not is_authorized_personnel(profile):
+            if company.status not in {Company.Status.PENDING, Company.Status.REJECTED}:
+                raise PermissionDenied("Approved companies can only be edited by moderators.")
         serializer.save()
 
     def perform_destroy(self, instance):
@@ -50,6 +103,70 @@ class CompanyViewSet(ApprovedModelViewSet):
         if not is_authorized_personnel(profile) and instance.created_by_id != profile.id:
             raise PermissionDenied("Cannot delete this company.")
         instance.delete()
+
+    @action(detail=False, methods=["get"], url_path="moderation/queue")
+    def moderation_queue(self, request):
+        profile = self.get_profile()
+        if not is_authorized_personnel(profile):
+            raise PermissionDenied("Only authorized personnel can view company moderation.")
+
+        queryset = self.get_queryset().filter(
+            status__in=[Company.Status.PENDING, Company.Status.REJECTED]
+        )
+        return Response(self.get_serializer(queryset, many=True).data)
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        profile = self.get_profile()
+        if not is_authorized_personnel(profile):
+            raise PermissionDenied("Only authorized personnel can approve companies.")
+
+        company = self.get_object()
+        feedback = str(request.data.get("review_feedback", "")).strip()
+        company.status = Company.Status.APPROVED
+        company.is_partner = True
+        company.review_feedback = feedback
+        company.reviewed_by = profile
+        company.reviewed_at = timezone.now()
+        company.save(
+            update_fields=[
+                "status",
+                "is_partner",
+                "review_feedback",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
+        return Response(self.get_serializer(company).data)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        profile = self.get_profile()
+        if not is_authorized_personnel(profile):
+            raise PermissionDenied("Only authorized personnel can reject companies.")
+
+        feedback = str(request.data.get("review_feedback", "")).strip()
+        if not feedback:
+            raise ValidationError({"review_feedback": "Feedback is required."})
+
+        company = self.get_object()
+        company.status = Company.Status.REJECTED
+        company.is_partner = False
+        company.review_feedback = feedback
+        company.reviewed_by = profile
+        company.reviewed_at = timezone.now()
+        company.save(
+            update_fields=[
+                "status",
+                "is_partner",
+                "review_feedback",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
+        return Response(self.get_serializer(company).data)
 
 
 class JobPostViewSet(ApprovedModelViewSet):
@@ -60,7 +177,9 @@ class JobPostViewSet(ApprovedModelViewSet):
         return JobPost.objects.select_related(
             "posted_by_profile__user",
             "company__created_by__user",
-        ).prefetch_related("applications")
+            "reviewed_by__user",
+            "company__reviewed_by__user",
+        ).prefetch_related("applications__attachments")
 
     def _apply_filters(self, queryset):
         job_type = self.request.query_params.get("job_type", "").strip()
@@ -124,24 +243,22 @@ class JobPostViewSet(ApprovedModelViewSet):
         if company and not is_authorized_personnel(profile):
             if company.created_by_id != profile.id:
                 raise PermissionDenied("You can only post jobs for companies you created.")
+            if company.status != Company.Status.APPROVED:
+                raise PermissionDenied(
+                    "This company is pending approval. A moderator must approve it before use."
+                )
 
-        if is_authorized_personnel(profile):
-            allowed = {
-                JobPost.Status.DRAFT,
-                JobPost.Status.PENDING,
-                JobPost.Status.APPROVED,
-            }
-            status_value = requested_status if requested_status in allowed else JobPost.Status.PENDING
-        else:
-            status_value = (
-                requested_status
-                if requested_status in {JobPost.Status.DRAFT, JobPost.Status.PENDING}
-                else JobPost.Status.PENDING
-            )
+        status_value = (
+            requested_status
+            if requested_status in {JobPost.Status.DRAFT, JobPost.Status.PENDING}
+            else JobPost.Status.PENDING
+        )
 
         save_kwargs = {
             "status": status_value,
             "review_feedback": "",
+            "reviewed_by": None,
+            "reviewed_at": None,
         }
         if company:
             save_kwargs.update(
@@ -166,8 +283,16 @@ class JobPostViewSet(ApprovedModelViewSet):
         if requested_company and not is_authorized_personnel(profile):
             if requested_company.created_by_id != profile.id:
                 raise PermissionDenied("You can only attach companies you created.")
+            if requested_company.status != Company.Status.APPROVED:
+                raise PermissionDenied(
+                    "This company is pending approval. A moderator must approve it before use."
+                )
 
         if is_authorized_personnel(profile):
+            if requested_status and requested_status != job.status:
+                raise ValidationError(
+                    "Use moderation actions to change job status."
+                )
             save_kwargs = {}
             if requested_company:
                 save_kwargs["posted_by_profile"] = None
@@ -191,7 +316,6 @@ class JobPostViewSet(ApprovedModelViewSet):
         if requested_status and requested_status not in {
             JobPost.Status.DRAFT,
             JobPost.Status.PENDING,
-            JobPost.Status.NEEDS_REVISION,
         }:
             raise ValidationError("Invalid status update.")
 
@@ -239,6 +363,10 @@ class JobPostViewSet(ApprovedModelViewSet):
         serializer = self.get_serializer(queryset.order_by("-created_at"), many=True)
         return Response(serializer.data)
 
+    @action(detail=False, methods=["get"], url_path="hiring")
+    def hiring(self, request):
+        return self.employer(request)
+
     @action(detail=True, methods=["post"])
     def submit(self, request, pk=None):
         profile = self.get_profile()
@@ -250,7 +378,17 @@ class JobPostViewSet(ApprovedModelViewSet):
 
         job.status = JobPost.Status.PENDING
         job.review_feedback = ""
-        job.save(update_fields=["status", "review_feedback", "updated_at"])
+        job.reviewed_by = None
+        job.reviewed_at = None
+        job.save(
+            update_fields=[
+                "status",
+                "review_feedback",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
 
         serializer = self.get_serializer(job)
         return Response(serializer.data)
@@ -261,8 +399,16 @@ class JobPostViewSet(ApprovedModelViewSet):
         if not is_authorized_personnel(profile):
             raise PermissionDenied("Only authorized personnel can approve jobs.")
 
+        serializer = JobModerationActionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        feedback = str(serializer.validated_data.get("review_feedback", "")).strip()
+
         job = self.get_object()
-        job.mark_approved()
+        if job.status not in {JobPost.Status.PENDING, JobPost.Status.NEEDS_REVISION}:
+            raise ValidationError(
+                "Only pending or revision-requested jobs can be approved."
+            )
+        job.mark_approved(review_feedback=feedback, reviewed_by=profile)
         serializer = self.get_serializer(job)
         return Response(serializer.data)
 
@@ -279,9 +425,24 @@ class JobPostViewSet(ApprovedModelViewSet):
             raise ValidationError({"review_feedback": "Feedback is required."})
 
         job = self.get_object()
+        if job.status not in {JobPost.Status.PENDING, JobPost.Status.NEEDS_REVISION}:
+            raise ValidationError(
+                "Revision can only be requested for pending or revision-requested jobs."
+            )
+        now = timezone.now()
         job.status = JobPost.Status.NEEDS_REVISION
         job.review_feedback = feedback
-        job.save(update_fields=["status", "review_feedback", "updated_at"])
+        job.reviewed_by = profile
+        job.reviewed_at = now
+        job.save(
+            update_fields=[
+                "status",
+                "review_feedback",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
 
         return Response(self.get_serializer(job).data)
 
@@ -298,9 +459,24 @@ class JobPostViewSet(ApprovedModelViewSet):
             raise ValidationError({"review_feedback": "Feedback is required."})
 
         job = self.get_object()
+        if job.status not in {JobPost.Status.PENDING, JobPost.Status.NEEDS_REVISION}:
+            raise ValidationError(
+                "Only pending or revision-requested jobs can be rejected."
+            )
+        now = timezone.now()
         job.status = JobPost.Status.REJECTED
         job.review_feedback = feedback
-        job.save(update_fields=["status", "review_feedback", "updated_at"])
+        job.reviewed_by = profile
+        job.reviewed_at = now
+        job.save(
+            update_fields=[
+                "status",
+                "review_feedback",
+                "reviewed_by",
+                "reviewed_at",
+                "updated_at",
+            ]
+        )
 
         return Response(self.get_serializer(job).data)
 
@@ -316,7 +492,11 @@ class JobPostViewSet(ApprovedModelViewSet):
         job.mark_filled()
         return Response(self.get_serializer(job).data)
 
-    @action(detail=True, methods=["post"])
+    @action(
+        detail=True,
+        methods=["post"],
+        parser_classes=[MultiPartParser, FormParser, JSONParser],
+    )
     def apply(self, request, pk=None):
         profile = self.get_profile()
         if not profile:
@@ -333,16 +513,76 @@ class JobPostViewSet(ApprovedModelViewSet):
 
         serializer = JobApplySerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
+        attachments = list(request.FILES.getlist("attachments"))
+        legacy_resume = request.FILES.get("resume")
+        if legacy_resume and not attachments:
+            attachments = [legacy_resume]
+
+        if not attachments:
+            raise ValidationError(
+                {"attachments": "Please attach at least one file for your application."}
+            )
+        if len(attachments) > APPLICATION_MAX_ATTACHMENTS:
+            raise ValidationError(
+                {
+                    "attachments": (
+                        f"You can upload up to {APPLICATION_MAX_ATTACHMENTS} attachments."
+                    )
+                }
+            )
+
+        for upload in attachments:
+            if upload.size > APPLICATION_ATTACHMENT_MAX_BYTES:
+                raise ValidationError(
+                    {
+                        "attachments": (
+                            f"{upload.name} exceeds the maximum size of "
+                            f"{APPLICATION_ATTACHMENT_MAX_BYTES // (1024 * 1024)}MB."
+                        )
+                    }
+                )
+            content_type = str(getattr(upload, "content_type", "") or "").lower()
+            if content_type not in APPLICATION_ALLOWED_CONTENT_TYPES:
+                raise ValidationError(
+                    {
+                        "attachments": (
+                            f"{upload.name} has an unsupported file type."
+                        )
+                    }
+                )
 
         try:
             application = JobApplication.objects.create(
                 job_post=job,
                 applicant_profile=profile,
-                resume=serializer.validated_data["resume"],
+                resume=None,
                 message=serializer.validated_data.get("message", ""),
             )
         except IntegrityError:
             raise ValidationError("You have already applied to this job.")
+
+        for upload in attachments:
+            JobApplicationAttachment.objects.create(
+                application=application,
+                file=upload,
+                original_name=str(upload.name or ""),
+                content_type=str(getattr(upload, "content_type", "") or ""),
+                file_size=int(getattr(upload, "size", 0) or 0),
+            )
+
+        owner_profile = job.owner_profile
+        if owner_profile and owner_profile.id != application.applicant_profile_id:
+            applicant_user = application.applicant_profile.user
+            applicant_name = (
+                f"{applicant_user.first_name} {applicant_user.last_name}".strip()
+                or applicant_user.username
+            )
+            Notification.objects.create(
+                profile=owner_profile,
+                type=Notification.Type.JOB_APPLICATION_SUBMITTED,
+                title=f"New application for {job.title}",
+                body=f"{applicant_name} applied to your posting.",
+            )
 
         output = JobApplicationSerializer(application, context={"request": request})
         return Response(output.data, status=status.HTTP_201_CREATED)
@@ -358,6 +598,8 @@ class JobPostViewSet(ApprovedModelViewSet):
             "job_post__company__created_by__user",
             "job_post__posted_by_profile__user",
             "applicant_profile__user",
+        ).prefetch_related(
+            "attachments"
         ).order_by("-created_at")
 
         serializer = JobApplicationSerializer(
@@ -379,7 +621,7 @@ class JobApplicationViewSet(ApprovedModelViewSet):
             "job_post__posted_by_profile__user",
             "job_post__company__created_by__user",
             "applicant_profile__user",
-        )
+        ).prefetch_related("attachments")
         if is_authorized_personnel(profile):
             return queryset.order_by("-created_at")
         if profile:
@@ -402,7 +644,7 @@ class JobApplicationViewSet(ApprovedModelViewSet):
         if is_authorized_personnel(profile) or application.job_post.is_owned_by(profile):
             serializer.save()
             return
-        raise PermissionDenied("Only the employer can update this application.")
+        raise PermissionDenied("Only the hiring owner can update this application.")
 
     def partial_update(self, request, *args, **kwargs):
         partial = kwargs.pop("partial", True)
@@ -422,13 +664,32 @@ class JobApplicationViewSet(ApprovedModelViewSet):
         profile = self.get_profile()
         application = self.get_object()
         if not application.job_post.is_owned_by(profile) and not is_authorized_personnel(profile):
-            raise PermissionDenied("Only the employer can contact this applicant.")
+            raise PermissionDenied("Only the hiring owner can contact this applicant.")
 
         note = str(request.data.get("note", "")).strip()
         application.status = JobApplication.Status.CONTACTED
         if note:
             application.employer_notes = note
         application.save(update_fields=["status", "employer_notes", "updated_at"])
+
+        owner_profile = application.job_post.owner_profile
+        if owner_profile:
+            owner_user = owner_profile.user
+            owner_name = (
+                f"{owner_user.first_name} {owner_user.last_name}".strip()
+                or owner_user.username
+            )
+            body = (
+                note
+                if note
+                else f"{owner_name} asked you to continue the hiring conversation."
+            )
+            Notification.objects.create(
+                profile=application.applicant_profile,
+                type=Notification.Type.JOB_APPLICATION_CONTACTED,
+                title=f"Hiring team contacted you about {application.job_post.title}",
+                body=body,
+            )
 
         serializer = JobApplicationSerializer(application, context={"request": request})
         return Response(serializer.data)

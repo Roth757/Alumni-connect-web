@@ -6,11 +6,19 @@ import EventsPage from '@/app/events/page';
 const postMock = vi.fn();
 const getMock = vi.fn();
 const patchMock = vi.fn();
-const deleteMock = vi.fn();
-const setQueryDataMock = vi.fn();
-const invalidateEventsMock = vi.fn();
+const replaceMock = vi.fn();
+const setQueriesDataMock = vi.fn();
+const invalidateQueriesMock = vi.fn();
 const useEventsMock = vi.fn();
 const useProfileMeMock = vi.fn();
+
+const searchParams = new URLSearchParams();
+
+vi.mock('next/navigation', () => ({
+  useRouter: () => ({ replace: replaceMock }),
+  usePathname: () => '/events',
+  useSearchParams: () => searchParams,
+}));
 
 vi.mock('next/image', () => ({
   default: ({ src, alt, ...props }: Record<string, unknown>) => (
@@ -22,23 +30,18 @@ vi.mock('next/image', () => ({
   ),
 }));
 
-vi.mock('next/link', () => ({
-  default: ({
-    href,
-    children,
-    ...props
-  }: {
-    href: string | { pathname?: string };
-    children: React.ReactNode;
-  }) => (
-    <a href={typeof href === 'string' ? href : href?.pathname || '#'} {...props}>
-      {children}
-    </a>
-  ),
-}));
-
 vi.mock('@/components/layout/app-shell', () => ({
   AppShell: ({ children }: { children: React.ReactNode }) => <div>{children}</div>,
+}));
+
+vi.mock('@/components/rich-text/rich-text-input', () => ({
+  RichTextInput: () => <div data-testid="rich-text-input" />,
+}));
+
+vi.mock('@/components/rich-text/rich-text-content', () => ({
+  RichTextContent: ({ content }: { content: unknown }) => (
+    <div data-testid="rich-text-content">{JSON.stringify(content)}</div>
+  ),
 }));
 
 vi.mock('@/components/ui/empty-state', () => ({
@@ -64,7 +67,9 @@ vi.mock('@/components/ui/empty-state', () => ({
 vi.mock('@/lib/hooks/use-api', () => ({
   EVENTS_QUERY_KEY: ['events'],
   useEvents: (...args: unknown[]) => useEventsMock(...args),
-  useInvalidateEvents: () => invalidateEventsMock,
+  createEvent: vi.fn(),
+  updateEvent: vi.fn(),
+  deleteEvent: vi.fn(),
 }));
 
 vi.mock('@/lib/hooks/use-profile-me', () => ({
@@ -72,7 +77,10 @@ vi.mock('@/lib/hooks/use-profile-me', () => ({
 }));
 
 vi.mock('@tanstack/react-query', () => ({
-  useQueryClient: () => ({ setQueryData: setQueryDataMock }),
+  useQueryClient: () => ({
+    setQueriesData: setQueriesDataMock,
+    invalidateQueries: invalidateQueriesMock,
+  }),
 }));
 
 vi.mock('@/lib/api', () => ({
@@ -80,7 +88,6 @@ vi.mock('@/lib/api', () => ({
     post: (...args: unknown[]) => postMock(...args),
     get: (...args: unknown[]) => getMock(...args),
     patch: (...args: unknown[]) => patchMock(...args),
-    delete: (...args: unknown[]) => deleteMock(...args),
   },
 }));
 
@@ -88,10 +95,17 @@ const defaultEvent = {
   id: 101,
   title: 'Future Networking Night',
   description: 'Meet alumni and mentors from recent graduating classes.',
+  description_rich: {
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Rich event body' }] }],
+  },
   location: 'AUPP Hall',
   start_at: '2099-04-20T09:00:00.000Z',
   end_at: '2099-04-20T11:00:00.000Z',
+  category: 'networking',
   capacity: 100,
+  registration_fee: '0.00',
+  registration_currency: 'USD',
   status: 'live',
   registration_count: 12,
   is_registered: false,
@@ -102,19 +116,30 @@ beforeEach(() => {
   postMock.mockReset();
   getMock.mockReset();
   patchMock.mockReset();
-  deleteMock.mockReset();
-  setQueryDataMock.mockReset();
-  invalidateEventsMock.mockReset();
+  replaceMock.mockReset();
+  setQueriesDataMock.mockReset();
+  invalidateQueriesMock.mockReset();
   useEventsMock.mockReset();
   useProfileMeMock.mockReset();
 
+  searchParams.delete('tab');
+  searchParams.delete('category');
+  searchParams.delete('status');
+  searchParams.delete('q');
+  searchParams.delete('registered');
+  searchParams.delete('page');
+
   postMock.mockResolvedValue({});
 
-  useEventsMock.mockReturnValue({
-    data: [defaultEvent],
-    isLoading: false,
-    error: null,
-    isFetching: false,
+  useEventsMock.mockImplementation((filters: unknown) => {
+    const hasFilters = Boolean(filters && Object.keys(filters as Record<string, unknown>).length);
+    return {
+      data: [defaultEvent],
+      isLoading: false,
+      error: null,
+      isFetching: false,
+      ...(hasFilters ? {} : {}),
+    };
   });
 
   useProfileMeMock.mockReturnValue({
@@ -127,10 +152,6 @@ beforeEach(() => {
       },
       profile: {
         role: 'alumni',
-        current_occupation: 'Engineer',
-        location: 'Phnom Penh',
-        profile_picture_url: null,
-        avatar_version: null,
       },
     },
   });
@@ -145,8 +166,6 @@ describe('Events page interactions', () => {
     render(<EventsPage />);
 
     const registerButton = screen.getByRole('button', { name: 'Register' });
-    expect(registerButton.getAttribute('disabled')).toBeNull();
-
     fireEvent.click(registerButton);
 
     await waitFor(() => {
@@ -154,42 +173,29 @@ describe('Events page interactions', () => {
     });
   });
 
-  it('keeps hidden drawers non-interactive and preserves nearby actions', () => {
+  it('opens and closes the event details drawer', () => {
     render(<EventsPage />);
 
     const detailsDrawer = screen.getByLabelText('Event details');
-    const composerDrawer = screen.getByLabelText('Create event');
-
     expect(detailsDrawer.className).toContain('pointer-events-none');
-    expect(composerDrawer.className).toContain('pointer-events-none');
 
-    const detailsButton = screen.getByRole('button', { name: 'Details' });
-    fireEvent.click(detailsButton);
+    fireEvent.click(screen.getAllByRole('button', { name: 'Details' })[0]);
     expect(detailsDrawer.className).toContain('pointer-events-auto');
 
-    const saveButton = screen.getByRole('button', { name: 'Save event' });
-    fireEvent.click(saveButton);
-    expect(screen.getByRole('button', { name: 'Unsave event' })).toBeTruthy();
+    fireEvent.click(screen.getByLabelText('Close event details'));
+    expect(detailsDrawer.className).toContain('pointer-events-none');
   });
 
-  it('scrolls to registrations when the Events menu item is clicked', () => {
-    const scrollIntoViewMock = vi.fn();
-    const originalScrollIntoView = window.HTMLElement.prototype.scrollIntoView;
-    Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
-      configurable: true,
-      value: scrollIntoViewMock,
+  it('syncs timeframe filter to query params', async () => {
+    render(<EventsPage />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Past \(/ }));
+
+    await waitFor(() => {
+      expect(replaceMock).toHaveBeenCalled();
     });
 
-    try {
-      render(<EventsPage />);
-      const registrationsButtons = screen.getAllByRole('button', { name: 'Registrations' });
-      fireEvent.click(registrationsButtons[0]);
-      expect(scrollIntoViewMock).toHaveBeenCalledTimes(1);
-    } finally {
-      Object.defineProperty(window.HTMLElement.prototype, 'scrollIntoView', {
-        configurable: true,
-        value: originalScrollIntoView,
-      });
-    }
+    const lastCall = replaceMock.mock.calls[replaceMock.mock.calls.length - 1];
+    expect(lastCall?.[0]).toContain('tab=past');
   });
 });

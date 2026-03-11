@@ -27,6 +27,8 @@ export type NewsPost = {
   id: number;
   title: string;
   body: string;
+  body_rich?: unknown | null;
+  posting_style?: 'event' | 'feed' | 'news';
   published_at: string | null;
   created_at: string;
   author_detail: Profile;
@@ -90,6 +92,7 @@ export type PostComment = {
 export type SocialPost = {
   id: number;
   type: 'post' | 'article';
+  posting_style?: 'feed' | 'news' | 'event';
   text?: string | null;
   article_title?: string | null;
   article_content?: unknown | null;
@@ -115,10 +118,15 @@ export type Event = {
   id: number;
   title: string;
   description: string;
+  description_rich?: unknown | null;
   location: string;
   start_at: string;
   end_at: string | null;
+  category?: 'general' | 'reunion' | 'networking' | 'workshop';
+  registration_fee?: string | number;
+  registration_currency?: string;
   status: string;
+  posting_style?: 'event';
   is_registered: boolean;
   registration_count?: number;
   spots_remaining: number | null;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { MoreHorizontal, RefreshCcw, Search, SquarePen, X } from 'lucide-react';
 import { cn } from '@/lib/utils';

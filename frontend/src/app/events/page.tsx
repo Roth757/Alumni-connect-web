@@ -1,381 +1,459 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Image from 'next/image';
-import Link from 'next/link';
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { isAxiosError } from 'axios';
+import type { JSONContent } from '@tiptap/react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
-  AlertCircle,
-  Bookmark,
   CalendarDays,
   ChevronRight,
+  ClipboardCheck,
   Clock3,
   MapPin,
   PencilLine,
   Plus,
   Search,
-  Sparkles,
   Trash2,
+  UserRound,
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { RichTextContent } from '@/components/rich-text/rich-text-content';
+import { RichTextInput } from '@/components/rich-text/rich-text-input';
+import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { type ProfileMeResponse } from '@/lib/feed';
-import { getAvatarSrc } from '@/lib/identity';
+import { extractTextFromTiptap } from '@/lib/article';
 import api from '@/lib/api';
-import { cn } from '@/lib/utils';
+import {
+  createEvent,
+  deleteEvent,
+  EVENTS_QUERY_KEY,
+  type EventCategory,
+  type EventItem,
+  type EventStatus,
+  type EventTimeframe,
+  updateEvent,
+  useEvents,
+} from '@/lib/hooks/use-api';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
-import { useEvents, useInvalidateEvents, EVENTS_QUERY_KEY } from '@/lib/hooks/use-api';
-import { useQueryClient } from '@tanstack/react-query';
+import { getAvatarSrc } from '@/lib/identity';
+import { hasRichTextContent, richTextFromPlainText } from '@/lib/rich-text';
+import { cn } from '@/lib/utils';
 
-type Event = {
-  id: number;
-  title: string;
-  description: string;
-  location: string;
-  start_at: string;
-  end_at: string | null;
-  capacity: number | null;
-  status: string;
-  registration_count: number;
-  is_registered: boolean;
-  spots_remaining: number | null;
-  created_by_detail?: {
-    user?: {
-      first_name?: string;
-      last_name?: string;
-      username?: string;
-    };
-  };
-};
+const PAGE_SIZE = 6;
 
-type ViewerState = {
-  name: string;
-  role: string | null;
-  headline: string;
-  location: string;
-  avatarUrl: string | null;
-  avatarVersion: number | null;
-};
-
-type EventTab = 'upcoming' | 'past';
-type EventCategory = 'all' | 'reunions' | 'networking' | 'workshops';
+type CategoryFilter = 'all' | EventCategory;
+type StatusFilter = 'all' | EventStatus;
 type ComposerMode = 'create' | 'edit';
 
 type EventDraft = {
   title: string;
-  description: string;
+  descriptionRich: JSONContent;
   location: string;
-  start_at: string;
-  end_at: string;
+  startAt: string;
+  endAt: string;
+  category: EventCategory;
   capacity: string;
-  status: string;
+  registrationFee: string;
+  registrationCurrency: string;
+  status: EventStatus;
 };
 
-const SAVED_EVENTS_KEY = 'events:saved:v1';
-const FILTER_CHIPS: Array<{ key: EventCategory; label: string }> = [
-  { key: 'all', label: 'All' },
-  { key: 'reunions', label: 'Reunions' },
-  { key: 'networking', label: 'Networking' },
-  { key: 'workshops', label: 'Workshops' },
+const CATEGORY_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
+  { value: 'all', label: 'All' },
+  { value: 'general', label: 'General' },
+  { value: 'reunion', label: 'Reunion' },
+  { value: 'networking', label: 'Networking' },
+  { value: 'workshop', label: 'Workshop' },
 ];
 
-const DEFAULT_DRAFT: EventDraft = {
+const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'live', label: 'Live' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'canceled', label: 'Canceled' },
+];
+
+const CATEGORY_LABELS: Record<EventCategory, string> = {
+  general: 'General',
+  reunion: 'Reunion',
+  networking: 'Networking',
+  workshop: 'Workshop',
+};
+
+const ROLE_LABELS: Record<string, string> = {
+  admin: 'Admin',
+  moderator: 'Moderator',
+  staff: 'Faculty/Staff',
+};
+
+const initialDraft: EventDraft = {
   title: '',
-  description: '',
+  descriptionRich: richTextFromPlainText(''),
   location: '',
-  start_at: '',
-  end_at: '',
+  startAt: '',
+  endAt: '',
+  category: 'general',
   capacity: '',
+  registrationFee: '0',
+  registrationCurrency: 'USD',
   status: 'live',
 };
 
-const normalize = (value?: string | null) => String(value || '').trim().toLowerCase();
-const canManageEvents = (role?: string | null) =>
-  ['staff', 'admin', 'moderator'].includes(role || '');
+const parseTimeframe = (value: string | null): EventTimeframe =>
+  value === 'past' ? 'past' : 'upcoming';
 
-const viewerFromPayload = (payload: ProfileMeResponse): ViewerState => {
-  const fullName = `${payload.user?.first_name || ''} ${payload.user?.last_name || ''}`.trim();
-  const role = payload.profile?.role || null;
-  return {
-    name: fullName || payload.user?.username || 'Alumni member',
-    role,
-    headline:
-      payload.profile?.current_occupation || (role ? role.replace('_', ' ') : 'Alumni member'),
-    location: payload.profile?.location || 'Location not set',
-    avatarUrl: payload.profile?.profile_picture_url || null,
-    avatarVersion: payload.profile?.avatar_version ?? null,
-  };
+const parseCategory = (value: string | null): CategoryFilter => {
+  if (!value) return 'all';
+  if (['general', 'reunion', 'networking', 'workshop'].includes(value)) {
+    return value as EventCategory;
+  }
+  return 'all';
+};
+
+const parseStatus = (value: string | null): StatusFilter => {
+  if (!value) return 'all';
+  if (['draft', 'live', 'completed', 'canceled'].includes(value)) {
+    return value as EventStatus;
+  }
+  return 'all';
+};
+
+const parsePage = (value: string | null): number => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || parsed < 1) return 1;
+  return Math.floor(parsed);
+};
+
+const parseRegistered = (value: string | null): boolean => {
+  if (!value) return false;
+  return ['1', 'true', 'yes', 'on'].includes(value.toLowerCase());
+};
+
+const toLabel = (value?: string | null) => {
+  if (!value) return '';
+  return value
+    .replaceAll('_', ' ')
+    .split(' ')
+    .filter(Boolean)
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(' ');
 };
 
 const toDateTimeLocal = (value?: string | null) => {
   if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return '';
   const pad = (num: number) => String(num).padStart(2, '0');
-  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(
-    date.getDate()
-  )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  return `${parsed.getFullYear()}-${pad(parsed.getMonth() + 1)}-${pad(parsed.getDate())}T${pad(
+    parsed.getHours()
+  )}:${pad(parsed.getMinutes())}`;
 };
 
-const formatHost = (event: Event) => {
-  const user = event.created_by_detail?.user;
-  if (!user) return 'Hosted by AUPP Alumni';
-  const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim();
-  return `Hosted by ${fullName || user.username || 'AUPP Alumni'}`;
-};
-
-const formatDateBadge = (value: string) => {
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) {
-    return { month: 'TBD', day: '--' };
-  }
-  return {
-    month: date.toLocaleDateString(undefined, { month: 'short' }).toUpperCase(),
-    day: date.toLocaleDateString(undefined, { day: '2-digit' }),
-  };
-};
-
-const formatDateTimeRange = (startAt: string, endAt?: string | null) => {
-  const start = new Date(startAt);
-  if (Number.isNaN(start.getTime())) return 'Date to be announced';
-  const startLabel = start.toLocaleString(undefined, {
+const formatDateTime = (value?: string | null) => {
+  if (!value) return 'Time not available';
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return 'Time not available';
+  return parsed.toLocaleString(undefined, {
     month: 'short',
     day: 'numeric',
+    year: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
   });
-  if (!endAt) return startLabel;
-  const end = new Date(endAt);
-  if (Number.isNaN(end.getTime())) return startLabel;
-  return `${startLabel} - ${end.toLocaleString(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-  })}`;
 };
 
-const truncateText = (text: string, maxLength = 180) => {
-  if (text.length <= maxLength) return text;
-  return `${text.slice(0, maxLength).trim()}...`;
+const formatDateTimeRange = (startAt: string, endAt?: string | null) => {
+  const start = formatDateTime(startAt);
+  if (!endAt) return start;
+  const end = formatDateTime(endAt);
+  if (end === 'Time not available') return start;
+  return `${start} - ${end}`;
 };
 
-const matchesCategory = (event: Event, category: EventCategory) => {
-  if (category === 'all') return true;
-  const text = normalize(`${event.title} ${event.description}`);
-  if (category === 'reunions') {
-    return ['reunion', 'homecoming', 'class of', 'batch'].some((term) =>
-      text.includes(term)
-    );
+const formatFee = (event: EventItem) => {
+  const amount = Number(event.registration_fee || 0);
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return 'Free';
   }
-  if (category === 'networking') {
-    return ['network', 'meetup', 'career fair', 'mixer'].some((term) =>
-      text.includes(term)
-    );
-  }
-  return ['workshop', 'bootcamp', 'training', 'masterclass', 'session'].some((term) =>
-    text.includes(term)
-  );
+  const currency = (event.registration_currency || 'USD').toUpperCase();
+  return `${currency} ${amount.toFixed(2)}`;
 };
 
-const eventStartsInPast = (event: Event) => {
-  const timestamp = new Date(event.start_at).getTime();
-  if (Number.isNaN(timestamp)) return false;
+const isPastEvent = (event: EventItem) => {
+  const timestamp = Date.parse(event.start_at);
+  if (!Number.isFinite(timestamp)) return false;
   return timestamp < Date.now();
 };
 
-const isEventRegisterable = (event: Event) => {
+const canRegisterForEvent = (event: EventItem) => {
   if (event.status !== 'live') return false;
-  if (eventStartsInPast(event)) return false;
+  if (isPastEvent(event)) return false;
   if (event.spots_remaining === null) return true;
   return event.spots_remaining > 0;
 };
 
-const statusLabel = (status: string) => {
-  if (status === 'draft') return 'Draft';
-  if (status === 'completed') return 'Completed';
-  if (status === 'canceled') return 'Canceled';
-  return 'Live';
+const roleCanManageEvents = (role?: string | null) =>
+  ['staff', 'admin', 'moderator'].includes(role || '');
+
+const statusBadgeClass = (status: EventStatus) => {
+  if (status === 'live') return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+  if (status === 'draft') return 'border-slate-200 bg-slate-100 text-slate-700';
+  if (status === 'completed') return 'border-blue-200 bg-blue-50 text-blue-700';
+  return 'border-rose-200 bg-rose-50 text-rose-700';
+};
+
+const getOrganizerLabel = (event: EventItem) => {
+  const organizer = event.created_by_detail?.user;
+  if (!organizer) return 'Alumni Connect';
+  const fullName = `${organizer.first_name} ${organizer.last_name}`.trim();
+  return fullName || organizer.username || 'Alumni Connect';
+};
+
+const normalizePayloadError = (error: unknown, fallback: string) => {
+  if (!isAxiosError(error)) return fallback;
+  const payload = error.response?.data as
+    | { detail?: unknown; error?: unknown; [key: string]: unknown }
+    | undefined;
+  if (typeof payload?.detail === 'string' && payload.detail.trim()) {
+    return payload.detail;
+  }
+  if (typeof payload?.error === 'string' && payload.error.trim()) {
+    return payload.error;
+  }
+  const entries = payload ? Object.entries(payload) : [];
+  const [firstKey, firstValue] = entries[0] || [];
+  if (typeof firstValue === 'string') {
+    return firstKey ? `${firstKey}: ${firstValue}` : firstValue;
+  }
+  if (Array.isArray(firstValue) && firstValue.length > 0) {
+    return firstKey ? `${firstKey}: ${String(firstValue[0])}` : String(firstValue[0]);
+  }
+  return fallback;
 };
 
 export default function EventsPage() {
-  // ---- Data hooks (replaces manual useEffect fetching) ----
-  const {
-    data: eventsData,
-    isLoading: isEventsLoading,
-    error: eventsError,
-    isFetching: isRetrying,
-  } = useEvents();
-  const invalidateEvents = useInvalidateEvents();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const queryClient = useQueryClient();
-  const { data: profileData } = useProfileMe();
+  const { data: profileMe } = useProfileMe();
+  const eventsRef = useRef<HTMLDivElement | null>(null);
 
-  const events = useMemo(() => (eventsData ?? []) as Event[], [eventsData]);
+  const [activeTab, setActiveTab] = useState<EventTimeframe>(
+    parseTimeframe(searchParams.get('tab'))
+  );
+  const [activeCategory, setActiveCategory] = useState<CategoryFilter>(
+    parseCategory(searchParams.get('category'))
+  );
+  const [activeStatus, setActiveStatus] = useState<StatusFilter>(
+    parseStatus(searchParams.get('status'))
+  );
+  const [searchQuery, setSearchQuery] = useState((searchParams.get('q') || '').trim());
+  const [registeredOnly, setRegisteredOnly] = useState(
+    parseRegistered(searchParams.get('registered'))
+  );
+  const [currentPage, setCurrentPage] = useState(parsePage(searchParams.get('page')));
+  const [draftCategory, setDraftCategory] = useState<CategoryFilter>(
+    parseCategory(searchParams.get('category'))
+  );
+  const [draftStatus, setDraftStatus] = useState<StatusFilter>(
+    parseStatus(searchParams.get('status'))
+  );
+  const [draftSearchQuery, setDraftSearchQuery] = useState((searchParams.get('q') || '').trim());
+  const [draftRegisteredOnly, setDraftRegisteredOnly] = useState(
+    parseRegistered(searchParams.get('registered'))
+  );
 
-  const viewer = useMemo<ViewerState>(() => {
-    if (!profileData) {
-      return {
-        name: 'Alumni member',
-        role: null,
-        headline: 'Alumni member',
-        location: 'Location not set',
-        avatarUrl: null,
-        avatarVersion: null,
-      };
-    }
-    return viewerFromPayload(profileData);
-  }, [profileData]);
-
-  const [isLoading, setIsLoading] = useState(true);
-
-  useEffect(() => {
-    if (!isEventsLoading) setIsLoading(false);
-  }, [isEventsLoading]);
-
-  const [errorMessage, setErrorMessage] = useState('');
-
-  useEffect(() => {
-    if (eventsError) {
-      setErrorMessage(
-        isAxiosError(eventsError)
-          ? (eventsError.response?.data?.detail || eventsError.response?.data?.error || 'Unable to load events.')
-          : 'Unable to load events.'
-      );
-    }
-  }, [eventsError]);
-
-  const [isUpdatingEventId, setIsUpdatingEventId] = useState<number | null>(null);
-
-  const [activeTab, setActiveTab] = useState<EventTab>('upcoming');
-  const [activeCategory, setActiveCategory] = useState<EventCategory>('all');
-  const [searchQuery, setSearchQuery] = useState('');
-  const [savedEventIds, setSavedEventIds] = useState<number[]>([]);
-
-  const [isLeftRailOpen, setIsLeftRailOpen] = useState(false);
-  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
   const [selectedEventId, setSelectedEventId] = useState<number | null>(null);
+  const [isDetailsOpen, setIsDetailsOpen] = useState(false);
 
-  const [isComposerOpen, setIsComposerOpen] = useState(false);
   const [composerMode, setComposerMode] = useState<ComposerMode>('create');
   const [editingEventId, setEditingEventId] = useState<number | null>(null);
-  const [draft, setDraft] = useState<EventDraft>(DEFAULT_DRAFT);
-  const [composerMessage, setComposerMessage] = useState('');
+  const [isComposerOpen, setIsComposerOpen] = useState(false);
+  const [draft, setDraft] = useState<EventDraft>(initialDraft);
   const [composerError, setComposerError] = useState('');
-  const [isSubmittingEvent, setIsSubmittingEvent] = useState(false);
-  const [isSavingEvent, setIsSavingEvent] = useState(false);
+  const [composerSuccess, setComposerSuccess] = useState('');
 
-  const feedRef = useRef<HTMLDivElement | null>(null);
-  const desktopRegistrationsRef = useRef<HTMLDivElement | null>(null);
-  const mobileRegistrationsRef = useRef<HTMLDivElement | null>(null);
+  const [actionError, setActionError] = useState('');
+  const [actionSuccess, setActionSuccess] = useState('');
+  const [isSubmittingComposer, setIsSubmittingComposer] = useState(false);
+  const [isDeletingEventId, setIsDeletingEventId] = useState<number | null>(null);
+  const [isUpdatingEventId, setIsUpdatingEventId] = useState<number | null>(null);
+
+  const viewerRole = profileMe?.profile?.role || '';
+  const canManageContent = roleCanManageEvents(viewerRole);
+  const isLoggedIn = Boolean(profileMe?.profile?.id);
+  const viewerName = useMemo(() => {
+    const firstName = profileMe?.user?.first_name || '';
+    const lastName = profileMe?.user?.last_name || '';
+    const fullName = `${firstName} ${lastName}`.trim();
+    return fullName || profileMe?.user?.username || 'Alumni member';
+  }, [profileMe]);
+  const viewerHeadline =
+    profileMe?.profile?.current_occupation || toLabel(viewerRole) || 'Alumni member';
+  const viewerLocation = profileMe?.profile?.location || 'Location not set';
+  const viewerRoleLabel = ROLE_LABELS[viewerRole] || toLabel(viewerRole) || 'Member';
 
   useEffect(() => {
-    if (typeof window === 'undefined') return;
-    try {
-      const saved = JSON.parse(window.localStorage.getItem(SAVED_EVENTS_KEY) || '[]');
-      if (Array.isArray(saved)) {
-        setSavedEventIds(saved.filter((id) => Number.isFinite(id)));
-      }
-    } catch {
-      setSavedEventIds([]);
+    const nextTab = parseTimeframe(searchParams.get('tab'));
+    const nextCategory = parseCategory(searchParams.get('category'));
+    const nextStatus = parseStatus(searchParams.get('status'));
+    const nextQuery = (searchParams.get('q') || '').trim();
+    const nextRegistered = parseRegistered(searchParams.get('registered'));
+    const nextPage = parsePage(searchParams.get('page'));
+
+    setActiveTab(nextTab);
+    setActiveCategory(nextCategory);
+    setActiveStatus(nextStatus);
+    setSearchQuery(nextQuery);
+    setRegisteredOnly(nextRegistered);
+    setCurrentPage(nextPage);
+    setDraftCategory(nextCategory);
+    setDraftStatus(nextStatus);
+    setDraftSearchQuery(nextQuery);
+    setDraftRegisteredOnly(nextRegistered);
+  }, [searchParams]);
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    if (activeTab !== 'upcoming') params.set('tab', activeTab);
+    if (activeCategory !== 'all') params.set('category', activeCategory);
+    if (activeStatus !== 'all') params.set('status', activeStatus);
+    if (searchQuery.trim()) params.set('q', searchQuery.trim());
+    if (registeredOnly) params.set('registered', '1');
+    if (currentPage > 1) params.set('page', String(currentPage));
+
+    const nextQuery = params.toString();
+    const currentQuery = searchParams.toString();
+    if (nextQuery === currentQuery) {
+      return;
     }
-  }, []);
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    window.localStorage.setItem(SAVED_EVENTS_KEY, JSON.stringify(savedEventIds));
-  }, [savedEventIds]);
+    const href = nextQuery ? `${pathname}?${nextQuery}` : pathname;
+    router.replace(href, { scroll: false });
+  }, [
+    activeCategory,
+    activeStatus,
+    activeTab,
+    currentPage,
+    pathname,
+    registeredOnly,
+    router,
+    searchParams,
+    searchQuery,
+  ]);
 
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setIsLeftRailOpen(false);
-      setIsDetailsOpen(false);
-      setIsComposerOpen(false);
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+  const eventFilters = useMemo(
+    () => ({
+      timeframe: activeTab,
+      category: activeCategory === 'all' ? undefined : activeCategory,
+      status: activeStatus === 'all' ? undefined : activeStatus,
+      q: searchQuery.trim() || undefined,
+      registered: registeredOnly || undefined,
+    }),
+    [activeCategory, activeStatus, activeTab, registeredOnly, searchQuery]
+  );
 
-  const canManageContent = canManageEvents(viewer.role);
+  const {
+    data: filteredEvents = [],
+    isLoading,
+    error,
+    isFetching,
+  } = useEvents(eventFilters);
+  const { data: allEvents = [] } = useEvents({}, true);
 
   const selectedEvent = useMemo(
-    () => events.find((event) => event.id === selectedEventId) || null,
-    [events, selectedEventId]
+    () => allEvents.find((event) => event.id === selectedEventId) || null,
+    [allEvents, selectedEventId]
   );
 
   useEffect(() => {
     if (!selectedEventId) return;
-    if (events.some((event) => event.id === selectedEventId)) return;
+    if (allEvents.some((event) => event.id === selectedEventId)) return;
     setSelectedEventId(null);
     setIsDetailsOpen(false);
-  }, [events, selectedEventId]);
-
-  const sortedEvents = useMemo(
-    () =>
-      [...events].sort(
-        (left, right) =>
-          new Date(left.start_at).getTime() - new Date(right.start_at).getTime()
-      ),
-    [events]
-  );
-
-  const tabEvents = useMemo(
-    () =>
-      sortedEvents.filter((event) =>
-        activeTab === 'upcoming' ? !eventStartsInPast(event) : eventStartsInPast(event)
-      ),
-    [activeTab, sortedEvents]
-  );
-
-  const filteredEvents = useMemo(() => {
-    const query = normalize(searchQuery);
-    return tabEvents.filter((event) => {
-      if (!matchesCategory(event, activeCategory)) return false;
-      if (!query) return true;
-      return normalize(`${event.title} ${event.description} ${event.location}`).includes(query);
-    });
-  }, [activeCategory, searchQuery, tabEvents]);
-
-  const registeredEvents = useMemo(
-    () =>
-      sortedEvents
-        .filter((event) => event.is_registered)
-        .sort(
-          (left, right) =>
-            new Date(left.start_at).getTime() - new Date(right.start_at).getTime()
-        ),
-    [sortedEvents]
-  );
+  }, [allEvents, selectedEventId]);
 
   const upcomingCount = useMemo(
-    () => sortedEvents.filter((event) => !eventStartsInPast(event)).length,
-    [sortedEvents]
+    () => allEvents.filter((event) => !isPastEvent(event)).length,
+    [allEvents]
   );
-
   const pastCount = useMemo(
-    () => sortedEvents.filter((event) => eventStartsInPast(event)).length,
-    [sortedEvents]
+    () => allEvents.filter((event) => isPastEvent(event)).length,
+    [allEvents]
   );
-
-  const suggestedEvents = useMemo(
+  const registeredCount = useMemo(
+    () => allEvents.filter((event) => event.is_registered).length,
+    [allEvents]
+  );
+  const openRegistrationCount = useMemo(
+    () => allEvents.filter((event) => canRegisterForEvent(event)).length,
+    [allEvents]
+  );
+  const hasActiveFilters = Boolean(
+    activeTab !== 'upcoming' ||
+      activeCategory !== 'all' ||
+      activeStatus !== 'all' ||
+      searchQuery.trim() ||
+      registeredOnly
+  );
+  const activeFilterChips = useMemo(
     () =>
-      sortedEvents
-        .filter(
-          (event) =>
-            !event.is_registered &&
-            !eventStartsInPast(event) &&
-            isEventRegisterable(event)
-        )
-        .slice(0, 3),
-    [sortedEvents]
+      [
+        activeTab === 'past' ? { key: 'tab', label: 'Timeframe', value: 'Past' } : null,
+        activeCategory !== 'all'
+          ? {
+              key: 'category',
+              label: 'Category',
+              value: CATEGORY_LABELS[activeCategory as EventCategory] || activeCategory,
+            }
+          : null,
+        activeStatus !== 'all'
+          ? { key: 'status', label: 'Status', value: toLabel(activeStatus) || activeStatus }
+          : null,
+        searchQuery.trim() ? { key: 'q', label: 'Search', value: searchQuery.trim() } : null,
+        registeredOnly ? { key: 'registered', label: 'Audience', value: 'Registered only' } : null,
+      ].filter(
+        (
+          chip
+        ): chip is {
+          key: string;
+          label: string;
+          value: string;
+        } => Boolean(chip?.value)
+      ),
+    [activeCategory, activeStatus, activeTab, registeredOnly, searchQuery]
   );
 
-  const updateEventState = (eventId: number, isRegistered: boolean) => {
-    queryClient.setQueryData<unknown[]>(EVENTS_QUERY_KEY, (old) =>
-      (old ?? []).map((item) => {
-        const event = item as Event;
+  const totalPages = useMemo(
+    () => Math.max(1, Math.ceil(filteredEvents.length / PAGE_SIZE)),
+    [filteredEvents.length]
+  );
+
+  useEffect(() => {
+    if (currentPage <= totalPages) return;
+    setCurrentPage(totalPages);
+  }, [currentPage, totalPages]);
+
+  const pageStart = (currentPage - 1) * PAGE_SIZE;
+  const pagedEvents = useMemo(
+    () => filteredEvents.slice(pageStart, pageStart + PAGE_SIZE),
+    [filteredEvents, pageStart]
+  );
+
+  const updateEventCache = (eventId: number, isRegistered: boolean) => {
+    queryClient.setQueriesData<EventItem[]>({ queryKey: EVENTS_QUERY_KEY }, (previous) => {
+      if (!Array.isArray(previous)) {
+        return previous;
+      }
+      return previous.map((event) => {
         if (event.id !== eventId) return event;
         const nextCount = isRegistered
           ? event.registration_count + 1
@@ -390,171 +468,175 @@ export default function EventsPage() {
           is_registered: isRegistered,
           spots_remaining: nextSpots,
         };
-      })
-    );
+      });
+    });
   };
 
   const handleRegister = async (eventId: number) => {
+    setActionError('');
+    setActionSuccess('');
     setIsUpdatingEventId(eventId);
-    setErrorMessage('');
     try {
       await api.post('/event-registrations/', { event: eventId });
-      updateEventState(eventId, true);
-    } catch (error) {
-      let message = 'Unable to register for event.';
-      if (isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
+      updateEventCache(eventId, true);
+      setActionSuccess('Registration confirmed.');
+    } catch (nextError) {
+      setActionError(normalizePayloadError(nextError, 'Unable to register for this event.'));
     } finally {
       setIsUpdatingEventId(null);
     }
   };
 
-  const handleCancel = async (eventId: number) => {
+  const handleCancelRegistration = async (eventId: number) => {
+    setActionError('');
+    setActionSuccess('');
     setIsUpdatingEventId(eventId);
-    setErrorMessage('');
     try {
       const response = await api.get('/event-registrations/', { params: { event: eventId } });
       const registration = response.data?.[0];
       if (registration?.id) {
-        await api.patch(`/event-registrations/${registration.id}/`, {
-          status: 'canceled',
-        });
+        await api.patch(`/event-registrations/${registration.id}/`, { status: 'canceled' });
       }
-      updateEventState(eventId, false);
-    } catch (error) {
-      let message = 'Unable to update registration.';
-      if (isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
+      updateEventCache(eventId, false);
+      setActionSuccess('Registration canceled.');
+    } catch (nextError) {
+      setActionError(normalizePayloadError(nextError, 'Unable to update registration.'));
     } finally {
       setIsUpdatingEventId(null);
     }
   };
 
-  const toggleSavedEvent = (eventId: number) => {
-    setSavedEventIds((previous) =>
-      previous.includes(eventId)
-        ? previous.filter((id) => id !== eventId)
-        : [eventId, ...previous]
-    );
-  };
-
-  const openDetails = (eventId: number) => {
-    setSelectedEventId(eventId);
-    setIsDetailsOpen(true);
-  };
-
-  const openCreateComposer = () => {
+  const openComposerCreate = () => {
     setComposerMode('create');
     setEditingEventId(null);
-    setDraft(DEFAULT_DRAFT);
+    setDraft(initialDraft);
     setComposerError('');
-    setComposerMessage('');
+    setComposerSuccess('');
     setIsComposerOpen(true);
   };
 
-  const openEditComposer = (event: Event) => {
+  const openComposerEdit = (event: EventItem) => {
     setComposerMode('edit');
     setEditingEventId(event.id);
     setDraft({
       title: event.title,
-      description: event.description || '',
+      descriptionRich: (event.description_rich as JSONContent) || richTextFromPlainText(event.description),
       location: event.location || '',
-      start_at: toDateTimeLocal(event.start_at),
-      end_at: toDateTimeLocal(event.end_at),
-      capacity:
-        event.capacity === null || event.capacity === undefined ? '' : String(event.capacity),
+      startAt: toDateTimeLocal(event.start_at),
+      endAt: toDateTimeLocal(event.end_at),
+      category: event.category,
+      capacity: event.capacity === null ? '' : String(event.capacity),
+      registrationFee: String(event.registration_fee || 0),
+      registrationCurrency: (event.registration_currency || 'USD').toUpperCase(),
       status: event.status,
     });
     setComposerError('');
-    setComposerMessage('');
+    setComposerSuccess('');
     setIsComposerOpen(true);
-    setIsDetailsOpen(false);
   };
 
-  const submitComposer = async () => {
+  const validateDraft = () => {
     const title = draft.title.trim();
-    const startAt = draft.start_at.trim();
-    if (!title || !startAt) {
-      setComposerError('Title and start time are required.');
-      setComposerMessage('');
+    const startAt = draft.startAt.trim();
+    if (!title) return 'Title is required.';
+    if (!startAt) return 'Start time is required.';
+    if (!hasRichTextContent(draft.descriptionRich)) {
+      return 'Description is required.';
+    }
+
+    const startTs = Date.parse(startAt);
+    if (!Number.isFinite(startTs)) {
+      return 'Start time is invalid.';
+    }
+
+    if (draft.endAt.trim()) {
+      const endTs = Date.parse(draft.endAt);
+      if (!Number.isFinite(endTs)) {
+        return 'End time is invalid.';
+      }
+      if (endTs < startTs) {
+        return 'End time must be after the start time.';
+      }
+    }
+
+    if (draft.capacity.trim()) {
+      const capacity = Number(draft.capacity);
+      if (!Number.isFinite(capacity) || capacity < 0 || !Number.isInteger(capacity)) {
+        return 'Capacity must be a whole number greater than or equal to 0.';
+      }
+    }
+
+    const fee = Number(draft.registrationFee || 0);
+    if (!Number.isFinite(fee) || fee < 0) {
+      return 'Registration fee must be 0 or greater.';
+    }
+
+    const currency = draft.registrationCurrency.trim().toUpperCase();
+    if (!/^[A-Z]{3}$/.test(currency)) {
+      return 'Currency must be a 3-letter code (for example USD).';
+    }
+
+    return '';
+  };
+
+  const persistEvent = async () => {
+    const validationMessage = validateDraft();
+    setComposerError('');
+    setComposerSuccess('');
+    if (validationMessage) {
+      setComposerError(validationMessage);
       return;
     }
 
-    const startTimestamp = new Date(startAt).getTime();
-    const endTimestamp = draft.end_at ? new Date(draft.end_at).getTime() : null;
-    if (draft.end_at && (!endTimestamp || endTimestamp < startTimestamp)) {
-      setComposerError('End time must be after start time.');
-      setComposerMessage('');
-      return;
-    }
-
-    const payload: Record<string, unknown> = {
-      title,
-      description: draft.description.trim(),
+    const description = extractTextFromTiptap(draft.descriptionRich).trim();
+    const payload = {
+      title: draft.title.trim(),
+      description,
+      description_rich: hasRichTextContent(draft.descriptionRich)
+        ? draft.descriptionRich
+        : richTextFromPlainText(description),
       location: draft.location.trim(),
-      start_at: new Date(startAt).toISOString(),
+      start_at: new Date(draft.startAt).toISOString(),
+      end_at: draft.endAt.trim() ? new Date(draft.endAt).toISOString() : null,
+      category: draft.category,
+      capacity: draft.capacity.trim() ? Number(draft.capacity) : null,
+      registration_fee: Number(draft.registrationFee || 0).toFixed(2),
+      registration_currency: draft.registrationCurrency.trim().toUpperCase(),
       status: draft.status,
     };
-    if (draft.end_at.trim()) {
-      payload.end_at = new Date(draft.end_at).toISOString();
-    }
-    if (draft.capacity.trim()) {
-      const capacityValue = Number(draft.capacity);
-      if (!Number.isNaN(capacityValue)) {
-        payload.capacity = capacityValue;
-      }
-    }
 
-    setComposerError('');
-    setComposerMessage('');
-
-    if (composerMode === 'create') {
-      setIsSubmittingEvent(true);
-      try {
-        await api.post('/events/', payload);
-        setComposerMessage('Event created.');
-        setDraft(DEFAULT_DRAFT);
-        invalidateEvents();
-      } catch (error) {
-        let message = 'Unable to create event.';
-        if (isAxiosError(error)) {
-          message = error.response?.data?.detail || error.response?.data?.error || message;
-        }
-        setComposerError(message);
-      } finally {
-        setIsSubmittingEvent(false);
-      }
-      return;
-    }
-
-    if (!editingEventId) return;
-
-    setIsSavingEvent(true);
+    setIsSubmittingComposer(true);
     try {
-      await api.patch(`/events/${editingEventId}/`, payload);
-      setComposerMessage('Event updated.');
-      invalidateEvents();
-    } catch (error) {
-      let message = 'Unable to update event.';
-      if (isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
+      if (composerMode === 'create') {
+        await createEvent(payload);
+        setComposerSuccess('Event created successfully.');
+        setDraft(initialDraft);
+      } else if (editingEventId) {
+        await updateEvent(editingEventId, payload);
+        setComposerSuccess('Event updated successfully.');
       }
-      setComposerError(message);
+      await queryClient.invalidateQueries({ queryKey: EVENTS_QUERY_KEY });
+      setCurrentPage(1);
+    } catch (nextError) {
+      setComposerError(normalizePayloadError(nextError, 'Unable to save this event.'));
     } finally {
-      setIsSavingEvent(false);
+      setIsSubmittingComposer(false);
     }
   };
 
-  const deleteEvent = async (eventId: number) => {
+  const removeEvent = async (eventId: number) => {
+    if (typeof window !== 'undefined') {
+      const shouldDelete = window.confirm('Delete this event? This action cannot be undone.');
+      if (!shouldDelete) return;
+    }
+
     setComposerError('');
-    setComposerMessage('');
+    setComposerSuccess('');
+    setIsDeletingEventId(eventId);
     try {
-      await api.delete(`/events/${eventId}/`);
-      invalidateEvents();
+      await deleteEvent(eventId);
+      setComposerSuccess('Event deleted successfully.');
+      await queryClient.invalidateQueries({ queryKey: EVENTS_QUERY_KEY });
       if (selectedEventId === eventId) {
         setSelectedEventId(null);
         setIsDetailsOpen(false);
@@ -562,41 +644,48 @@ export default function EventsPage() {
       if (editingEventId === eventId) {
         setEditingEventId(null);
         setComposerMode('create');
-        setDraft(DEFAULT_DRAFT);
+        setDraft(initialDraft);
       }
-      setComposerMessage('Event deleted.');
-    } catch (error) {
-      let message = 'Unable to delete event.';
-      if (isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setComposerError(message);
+    } catch (nextError) {
+      setComposerError(normalizePayloadError(nextError, 'Unable to delete this event.'));
+    } finally {
+      setIsDeletingEventId(null);
     }
   };
 
+  const setTimeframe = (nextTab: EventTimeframe) => {
+    setActiveTab(nextTab);
+    setCurrentPage(1);
+  };
+
+  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setActiveCategory(draftCategory);
+    setActiveStatus(draftStatus);
+    setSearchQuery(draftSearchQuery.trim());
+    setRegisteredOnly(draftRegisteredOnly);
+    setCurrentPage(1);
+  };
+
   const clearFilters = () => {
+    setActiveTab('upcoming');
     setActiveCategory('all');
+    setActiveStatus('all');
     setSearchQuery('');
+    setRegisteredOnly(false);
+    setCurrentPage(1);
+
+    setDraftCategory('all');
+    setDraftStatus('all');
+    setDraftSearchQuery('');
+    setDraftRegisteredOnly(false);
   };
 
-  const scrollToRegistrations = () => {
-    const isDesktopViewport =
-      typeof window !== 'undefined' &&
-      typeof window.matchMedia === 'function' &&
-      window.matchMedia('(min-width: 1280px)').matches;
-
-    const primaryTarget = isDesktopViewport
-      ? desktopRegistrationsRef.current
-      : mobileRegistrationsRef.current;
-
-    (primaryTarget ?? mobileRegistrationsRef.current ?? desktopRegistrationsRef.current)?.scrollIntoView(
-      { behavior: 'smooth', block: 'start' }
-    );
-    setIsLeftRailOpen(false);
+  const showRegisteredEvents = () => {
+    setDraftRegisteredOnly(true);
+    setRegisteredOnly(true);
+    setCurrentPage(1);
   };
-
-  const hasAppliedFilters = activeCategory !== 'all' || Boolean(searchQuery.trim());
-  const hasEventsForTab = tabEvents.length > 0;
 
   const leftRail = (
     <div className="space-y-4">
@@ -604,16 +693,19 @@ export default function EventsPage() {
         <CardContent className="p-5">
           <div className="flex items-center gap-3">
             <Image
-              src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
-              alt={`${viewer.name} profile`}
+              src={getAvatarSrc(
+                profileMe?.profile?.profile_picture_url || null,
+                profileMe?.profile?.avatar_version ?? null
+              )}
+              alt={`${viewerName} profile`}
               width={48}
               height={48}
               className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
             />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{viewer.name}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.headline}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.location}</p>
+              <p className="truncate text-sm font-semibold text-slate-900">{viewerName}</p>
+              <p className="truncate text-xs text-slate-500">{viewerHeadline}</p>
+              <p className="truncate text-xs text-slate-500">{viewerLocation}</p>
             </div>
           </div>
         </CardContent>
@@ -626,25 +718,29 @@ export default function EventsPage() {
         <CardContent className="space-y-2 pt-0">
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('upcoming');
-              setIsLeftRailOpen(false);
-              feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
+            onClick={() => eventsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Search className="h-4 w-4 text-slate-500" />
+              Browse events
+            </span>
+            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
+              {filteredEvents.length}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setTimeframe('upcoming')}
             className={cn(
-              'relative flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
+              'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
               activeTab === 'upcoming'
-                ? 'bg-primary-50 font-medium text-primary-900'
+                ? 'bg-primary-50 text-primary-800'
                 : 'text-slate-700 hover:bg-slate-100'
             )}
           >
-            <span
-              className={cn(
-                'absolute left-0 top-0 h-full w-1 rounded-r bg-primary-700 transition-opacity',
-                activeTab === 'upcoming' ? 'opacity-100' : 'opacity-0'
-              )}
-            />
-            <span className="flex items-center gap-2">
+            <span className="inline-flex items-center gap-2">
               <CalendarDays className="h-4 w-4 text-slate-500" />
               Upcoming
             </span>
@@ -655,107 +751,50 @@ export default function EventsPage() {
 
           <button
             type="button"
-            onClick={() => {
-              setActiveTab('past');
-              setIsLeftRailOpen(false);
-              feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-            }}
+            onClick={() => setTimeframe('past')}
             className={cn(
-              'relative flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
+              'flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm transition-colors',
               activeTab === 'past'
-                ? 'bg-primary-50 font-medium text-primary-900'
+                ? 'bg-primary-50 text-primary-800'
                 : 'text-slate-700 hover:bg-slate-100'
             )}
           >
-            <span
-              className={cn(
-                'absolute left-0 top-0 h-full w-1 rounded-r bg-primary-700 transition-opacity',
-                activeTab === 'past' ? 'opacity-100' : 'opacity-0'
-              )}
-            />
-            <span className="flex items-center gap-2">
-              <CalendarDays className="h-4 w-4 text-slate-500" />
-              Past
+            <span className="inline-flex items-center gap-2">
+              <Clock3 className="h-4 w-4 text-slate-500" />
+              Past events
             </span>
             <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
               {pastCount}
             </span>
           </button>
 
-          <button
-            type="button"
-            onClick={scrollToRegistrations}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <span className="flex items-center gap-2">
-              <Bookmark className="h-4 w-4 text-slate-500" />
-              Registrations
-            </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-              {registeredEvents.length}
-            </span>
-          </button>
+          {isLoggedIn ? (
+            <button
+              type="button"
+              onClick={showRegisteredEvents}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
+            >
+              <span className="inline-flex items-center gap-2">
+                <ClipboardCheck className="h-4 w-4 text-slate-500" />
+                My registrations
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400" />
+            </button>
+          ) : null}
 
-          <div className="rounded-lg border border-[#E5E7EB] bg-slate-50 px-3 py-2 text-xs text-slate-500">
-            Saved events: {savedEventIds.length}
-          </div>
-
-          <Link
-            href="/news"
-            className="inline-flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            Back to news
-            <ChevronRight className="h-4 w-4" />
-          </Link>
-        </CardContent>
-      </Card>
-    </div>
-  );
-
-  const renderRightRailContent = (
-    registrationsAnchorRef: React.RefObject<HTMLDivElement | null>
-  ) => (
-    <>
-      <Card ref={registrationsAnchorRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Your registrations</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 pt-0">
-          {isLoading ? (
-            <>
-              <div className="h-16 animate-pulse rounded-xl border border-[#E5E7EB] bg-slate-100" />
-              <div className="h-16 animate-pulse rounded-xl border border-[#E5E7EB] bg-slate-100" />
-            </>
-          ) : registeredEvents.length === 0 ? (
-            <EmptyState
-              title="No registrations yet"
-              description="Register for an event to see it here."
-              className="rounded-xl border-[#E5E7EB] bg-white px-4 py-6"
-            />
-          ) : (
-            registeredEvents.slice(0, 4).map((event) => {
-              const badge = formatDateBadge(event.start_at);
-              return (
-                <button
-                  key={`registered-event-${event.id}`}
-                  type="button"
-                  onClick={() => openDetails(event.id)}
-                  className="flex w-full items-center gap-3 rounded-lg border border-[#E5E7EB] p-3 text-left transition-colors hover:bg-slate-50"
-                >
-                  <div className="flex w-10 shrink-0 flex-col items-center rounded-md border border-[#E5E7EB] bg-slate-50 py-1">
-                    <span className="text-[10px] font-semibold text-slate-500">{badge.month}</span>
-                    <span className="text-sm font-semibold text-slate-900">{badge.day}</span>
-                  </div>
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium text-slate-900">{event.title}</p>
-                    <p className="truncate text-xs text-slate-500">
-                      {new Date(event.start_at).toLocaleDateString()}
-                    </p>
-                  </div>
-                </button>
-              );
-            })
-          )}
+          {canManageContent ? (
+            <button
+              type="button"
+              onClick={openComposerCreate}
+              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Plus className="h-4 w-4 text-slate-500" />
+                Create event
+              </span>
+              <ChevronRight className="h-4 w-4 text-slate-400" />
+            </button>
+          ) : null}
         </CardContent>
       </Card>
 
@@ -764,32 +803,89 @@ export default function EventsPage() {
           <CardTitle className="text-base font-semibold text-slate-900">Event tips</CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <p>Arrive 10 minutes early to check in and meet other alumni.</p>
-          <p>Save event details so you can revisit time and location quickly.</p>
-          <p>Bring one clear question to get better networking outcomes.</p>
+          <p>Review the event timeline before registering.</p>
+          <p>Use the details panel for venue and capacity updates.</p>
+          <p>Hosts can keep status current to avoid confusion.</p>
+        </CardContent>
+      </Card>
+    </div>
+  );
+
+  const rightRailContent = (
+    <>
+      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold text-slate-900">Events summary</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
+          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+            <span>Upcoming events</span>
+            <span className="font-semibold text-slate-900">{upcomingCount}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+            <span>Past events</span>
+            <span className="font-semibold text-slate-900">{pastCount}</span>
+          </div>
+          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+            <span>Open registration</span>
+            <span className="font-semibold text-slate-900">{openRegistrationCount}</span>
+          </div>
+          {isLoggedIn ? (
+            <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+              <span>Your registrations</span>
+              <span className="font-semibold text-slate-900">{registeredCount}</span>
+            </div>
+          ) : null}
         </CardContent>
       </Card>
 
-      {suggestedEvents.length > 0 ? (
-        <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-          <CardHeader className="pb-2">
-            <CardTitle className="text-base font-semibold text-slate-900">Suggested events</CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2 pt-0">
-            {suggestedEvents.map((event) => (
-              <button
-                key={`suggested-event-${event.id}`}
-                type="button"
-                onClick={() => openDetails(event.id)}
-                className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
-              >
-                <span className="truncate">{event.title}</span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-              </button>
-            ))}
-          </CardContent>
-        </Card>
-      ) : null}
+      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold text-slate-900">Hosting tips</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
+          <p>Publish complete location details early.</p>
+          <p>Keep attendee capacity and status updated.</p>
+          <p>Share event edits promptly with registrants.</p>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold text-slate-900">Access</CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0 text-sm text-slate-600">
+          <p>
+            Signed in as <span className="font-semibold text-slate-900">{viewerRoleLabel}</span>
+          </p>
+          <button
+            type="button"
+            onClick={showRegisteredEvents}
+            className="inline-flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
+          >
+            <span className="inline-flex items-center gap-2">
+              <ClipboardCheck className="h-4 w-4 text-slate-500" />
+              My registrations
+            </span>
+            <ChevronRight className="h-4 w-4 text-slate-400" />
+          </button>
+          {canManageContent ? (
+            <button
+              type="button"
+              onClick={openComposerCreate}
+              className="inline-flex w-full items-center justify-between rounded-lg border border-primary-200 bg-primary-50 px-3 py-2 text-left text-sm font-medium text-primary-800 transition-colors hover:bg-primary-100"
+            >
+              <span className="inline-flex items-center gap-2">
+                <UserRound className="h-4 w-4" />
+                Create or manage events
+              </span>
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          ) : (
+            <p>Event creation tools are available to staff, admins, and moderators.</p>
+          )}
+        </CardContent>
+      </Card>
     </>
   );
 
@@ -803,370 +899,406 @@ export default function EventsPage() {
             </aside>
 
             <main className="min-w-0 space-y-4">
+              <div className="xl:hidden">{leftRail}</div>
+
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardContent className="space-y-4 p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
                       <h1 className="text-[20px] font-semibold text-slate-900">Events</h1>
                       <p className="mt-1 text-sm text-slate-500">
-                        Find reunions, networking meetups, and learning sessions.
+                        Discover alumni events, register early, and keep track of upcoming sessions.
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-10 rounded-full border-[#E5E7EB] text-slate-700 xl:hidden"
-                        onClick={() => setIsLeftRailOpen(true)}
-                      >
-                        Events menu
-                        <ChevronRight className="ml-1 h-4 w-4" />
-                      </Button>
+                    <div className="flex flex-wrap items-center gap-2">
                       {canManageContent ? (
                         <Button
                           type="button"
                           className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                          onClick={openCreateComposer}
+                          onClick={openComposerCreate}
                         >
-                          <Plus className="mr-1.5 h-4 w-4" />
+                          <Plus className="mr-2 h-4 w-4" />
                           Create event
                         </Button>
-                      ) : (
-                        <Link href="/news">
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="h-10 rounded-full border-[#E5E7EB] text-slate-700"
-                          >
-                            Back to news
-                          </Button>
-                        </Link>
-                      )}
+                      ) : null}
+                      {isLoggedIn ? (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-10 rounded-full border-[#E5E7EB]"
+                          onClick={showRegisteredEvents}
+                        >
+                          <ClipboardCheck className="mr-2 h-4 w-4" />
+                          My registrations
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 rounded-full border-[#E5E7EB]"
+                        onClick={() => eventsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                      >
+                        Browse events
+                      </Button>
                     </div>
                   </div>
+
+                  {!canManageContent ? (
+                    <p className="text-sm text-slate-500">
+                      Only staff, moderators, and admins can create or edit events.
+                    </p>
+                  ) : null}
 
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
-                      onClick={() => setActiveTab('upcoming')}
+                      onClick={() => setTimeframe('upcoming')}
                       className={cn(
-                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2',
+                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors',
                         activeTab === 'upcoming'
                           ? 'border-primary-200 bg-primary-50 text-primary-800'
                           : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
                       )}
                     >
-                      Upcoming
+                      Upcoming ({upcomingCount})
                     </button>
                     <button
                       type="button"
-                      onClick={() => setActiveTab('past')}
+                      onClick={() => setTimeframe('past')}
                       className={cn(
-                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2',
+                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors',
                         activeTab === 'past'
                           ? 'border-primary-200 bg-primary-50 text-primary-800'
                           : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
                       )}
                     >
-                      Past
+                      Past ({pastCount})
                     </button>
                   </div>
 
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {FILTER_CHIPS.map((chip) => (
-                      <button
-                        key={chip.key}
-                        type="button"
-                        onClick={() => setActiveCategory(chip.key)}
-                        className={cn(
-                          'whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2',
-                          activeCategory === chip.key
-                            ? 'border-primary-200 bg-primary-50 text-primary-800'
-                            : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
-                        )}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
+                  <form
+                    className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_180px_auto_auto]"
+                    onSubmit={handleFilterSubmit}
+                  >
+                    <div className="relative md:col-span-2 xl:col-span-1">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                      <Input
+                        value={draftSearchQuery}
+                        onChange={(event) => setDraftSearchQuery(event.target.value)}
+                        placeholder="Search title, description, or location"
+                        className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-9 text-slate-700 placeholder:text-slate-400"
+                      />
+                      {draftSearchQuery ? (
+                        <button
+                          type="button"
+                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                          onClick={() => setDraftSearchQuery('')}
+                          aria-label="Clear search"
+                        >
+                          <X className="h-4 w-4" />
+                        </button>
+                      ) : null}
+                    </div>
 
-                  <div className="relative max-w-[320px]">
-                    <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                    <Input
-                      value={searchQuery}
-                      onChange={(event) => setSearchQuery(event.target.value)}
-                      placeholder="Search events"
-                      aria-label="Search events"
-                      className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-9"
-                    />
-                    {searchQuery ? (
-                      <button
-                        type="button"
-                        aria-label="Clear event search"
-                        className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                        onClick={() => setSearchQuery('')}
-                      >
-                        <X className="h-4 w-4" />
-                      </button>
-                    ) : null}
-                  </div>
+                    <select
+                      value={draftCategory}
+                      onChange={(event) => setDraftCategory(event.target.value as CategoryFilter)}
+                      className="h-10 w-full rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
+                    >
+                      {CATEGORY_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.value === 'all' ? 'All categories' : option.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={draftStatus}
+                      onChange={(event) => setDraftStatus(event.target.value as StatusFilter)}
+                      className="h-10 w-full rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
+                    >
+                      {STATUS_OPTIONS.map((option) => (
+                        <option key={option.value} value={option.value}>
+                          {option.label}
+                        </option>
+                      ))}
+                    </select>
+
+                    <label className="inline-flex h-10 w-full items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700">
+                      <input
+                        type="checkbox"
+                        checked={draftRegisteredOnly}
+                        onChange={(event) => setDraftRegisteredOnly(event.target.checked)}
+                        className="h-4 w-4"
+                      />
+                      Registered only
+                    </label>
+
+                    <Button
+                      type="submit"
+                      className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                    >
+                      Apply filters
+                    </Button>
+
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      className="h-10 rounded-full px-4 text-slate-700 hover:bg-slate-100"
+                      onClick={clearFilters}
+                    >
+                      Clear
+                    </Button>
+                  </form>
+
+                  {activeFilterChips.length ? (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="text-slate-500">Active filters:</span>
+                      {activeFilterChips.map((chip) => (
+                        <span
+                          key={`${chip.key}-${chip.value}`}
+                          className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1 font-medium text-primary-800"
+                        >
+                          {chip.label}: {chip.value}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
 
-              {errorMessage ? (
-                <Card
-                  role="alert"
-                  aria-live="polite"
-                  className="rounded-xl border border-red-200 bg-red-50/70 shadow-none"
-                >
-                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 text-red-700" />
-                      <div>
-                        <p className="text-sm font-semibold text-red-800">Unable to load events</p>
-                        <p className="text-sm text-red-700">{errorMessage}</p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 rounded-full border-red-200 bg-white text-red-700 hover:bg-red-50"
-                      onClick={() => void invalidateEvents()}
-                      disabled={isRetrying}
-                    >
-                      {isRetrying ? 'Retrying...' : 'Retry'}
-                    </Button>
-                  </CardContent>
-                </Card>
+              {error ? (
+                <AlertBanner variant="error" title="Unable to load events">
+                  {normalizePayloadError(error, 'Unable to load events.')}
+                </AlertBanner>
               ) : null}
 
-              <Card ref={feedRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
+              {actionError ? (
+                <AlertBanner variant="error" title="Action failed">
+                  {actionError}
+                </AlertBanner>
+              ) : null}
+              {actionSuccess ? (
+                <AlertBanner variant="success" title="Updated">
+                  {actionSuccess}
+                </AlertBanner>
+              ) : null}
+
+              <Card ref={eventsRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <CardTitle className="text-[18px] font-semibold text-slate-900">
                       {activeTab === 'upcoming' ? 'Upcoming events' : 'Past events'}
                     </CardTitle>
-                    <span className="text-sm text-slate-500">{filteredEvents.length} results</span>
+                    <span className="text-sm text-slate-500">
+                      {filteredEvents.length} result{filteredEvents.length === 1 ? '' : 's'}
+                      {isFetching ? ' • updating...' : ''}
+                    </span>
                   </div>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                   {isLoading ? (
                     <>
                       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-28 animate-pulse rounded-xl bg-slate-100" />
+                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
                       </Card>
                       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-28 animate-pulse rounded-xl bg-slate-100" />
+                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
                       </Card>
                       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-28 animate-pulse rounded-xl bg-slate-100" />
+                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
                       </Card>
                     </>
-                  ) : !hasEventsForTab && !hasAppliedFilters ? (
-                    <Card className="rounded-xl border border-dashed border-[#CBD5E1] bg-white shadow-none">
-                      <CardContent className="space-y-3 p-6 text-center">
-                        <Sparkles className="mx-auto h-5 w-5 text-slate-400" />
-                        <div>
-                          <p className="text-base font-semibold text-slate-900">
-                            {activeTab === 'upcoming'
-                              ? 'No upcoming events right now'
-                              : 'No past events yet'}
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {activeTab === 'upcoming'
-                              ? 'Browse again soon for new events.'
-                              : 'Completed events will appear here.'}
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-10 rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
-                          onClick={() => setActiveTab('upcoming')}
-                        >
-                          Browse upcoming events
-                        </Button>
+                  ) : pagedEvents.length === 0 ? (
+                    <Card className="rounded-xl border border-[#E5E7EB] bg-white shadow-none">
+                      <CardContent className="p-6">
+                        <EmptyState
+                          variant="panel"
+                          title="No events match this filter"
+                          description={
+                            hasActiveFilters
+                              ? 'Try adjusting the active filters to broaden your results.'
+                              : 'Check back soon for newly scheduled alumni events.'
+                          }
+                          action={
+                            hasActiveFilters ? (
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-10 rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
+                                onClick={clearFilters}
+                              >
+                                Reset filters
+                              </Button>
+                            ) : canManageContent ? (
+                              <Button
+                                type="button"
+                                className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                                onClick={openComposerCreate}
+                              >
+                                Create event
+                              </Button>
+                            ) : null
+                          }
+                        />
                       </CardContent>
                     </Card>
-                  ) : filteredEvents.length === 0 ? (
-                    <EmptyState
-                      title="No results for this filter"
-                      description="Try a different search or reset filters."
-                      action={
+                  ) : (
+                    pagedEvents.map((event) => (
+                      <Card
+                        key={event.id}
+                        className="rounded-xl border border-[#E5E7EB] shadow-none transition-shadow hover:shadow-[0_6px_20px_rgba(15,23,42,0.06)]"
+                      >
+                        <CardContent className="p-5">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="min-w-0">
+                              <h2 className="truncate text-base font-semibold text-slate-900">{event.title}</h2>
+                              <p className="mt-1 text-sm font-medium text-slate-700">
+                                Hosted by {getOrganizerLabel(event)}
+                              </p>
+                              <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
+                                <span className="rounded-full border border-[#D1D5DB] px-2 py-1 text-slate-700">
+                                  {CATEGORY_LABELS[event.category] || toLabel(event.category)}
+                                </span>
+                                <span className="rounded-full border border-[#D1D5DB] px-2 py-1 text-slate-700">
+                                  {formatFee(event)}
+                                </span>
+                                <span
+                                  className={cn(
+                                    'rounded-full border px-2 py-1 font-medium',
+                                    statusBadgeClass(event.status)
+                                  )}
+                                >
+                                  {toLabel(event.status)}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-slate-500">
+                                  <MapPin className="h-3.5 w-3.5" />
+                                  {event.location || 'Location to be announced'}
+                                </span>
+                                <span className="inline-flex items-center gap-1 text-slate-500">
+                                  <CalendarDays className="h-3.5 w-3.5" />
+                                  {formatDateTimeRange(event.start_at, event.end_at)}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              {event.is_registered ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="h-9 rounded-full border-[#E5E7EB]"
+                                  disabled={isUpdatingEventId === event.id}
+                                  onClick={() => void handleCancelRegistration(event.id)}
+                                >
+                                  {isUpdatingEventId === event.id ? 'Updating...' : 'Cancel registration'}
+                                </Button>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                                  disabled={isUpdatingEventId === event.id || !canRegisterForEvent(event)}
+                                  onClick={() => void handleRegister(event.id)}
+                                >
+                                  {isUpdatingEventId === event.id
+                                    ? 'Registering...'
+                                    : canRegisterForEvent(event)
+                                      ? 'Register'
+                                      : 'Unavailable'}
+                                </Button>
+                              )}
+
+                              <Button
+                                type="button"
+                                variant="outline"
+                                className="h-9 rounded-full border-[#E5E7EB]"
+                                onClick={() => {
+                                  setSelectedEventId(event.id);
+                                  setIsDetailsOpen(true);
+                                }}
+                              >
+                                Details
+                              </Button>
+
+                              {canManageContent ? (
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="h-9 rounded-full border-[#E5E7EB]"
+                                  onClick={() => openComposerEdit(event)}
+                                >
+                                  <PencilLine className="mr-2 h-4 w-4" />
+                                  Edit
+                                </Button>
+                              ) : null}
+                            </div>
+                          </div>
+
+                          {event.description_rich ? (
+                            <div className="mt-3">
+                              <RichTextContent
+                                content={event.description_rich as JSONContent}
+                                className="border-[#E5E7EB] bg-slate-50"
+                              />
+                            </div>
+                          ) : (
+                            <p className="mt-3 whitespace-pre-line text-sm text-slate-600">
+                              {event.description || 'No event description provided.'}
+                            </p>
+                          )}
+
+                          <div className="mt-3 text-xs text-slate-500">
+                            {event.registration_count} registered
+                            {event.spots_remaining !== null
+                              ? ` • ${event.spots_remaining} spots remaining`
+                              : ' • Unlimited spots'}
+                          </div>
+                        </CardContent>
+                      </Card>
+                    ))
+                  )}
+
+                  {filteredEvents.length > PAGE_SIZE ? (
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E5E7EB] pt-3">
+                      <p className="text-xs text-slate-500">
+                        Page {currentPage} of {totalPages}
+                      </p>
+                      <div className="flex items-center gap-2">
                         <Button
                           type="button"
                           variant="outline"
-                          className="rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
-                          onClick={clearFilters}
+                          className="h-9 rounded-full border-[#E5E7EB]"
+                          disabled={currentPage <= 1}
+                          onClick={() => setCurrentPage((previous) => Math.max(previous - 1, 1))}
                         >
-                          Clear filters
+                          Previous
                         </Button>
-                      }
-                    />
-                  ) : (
-                    filteredEvents.map((event) => {
-                      const badge = formatDateBadge(event.start_at);
-                      const isSaved = savedEventIds.includes(event.id);
-                      const registerable = isEventRegisterable(event);
-                      return (
-                        <Card
-                          key={event.id}
-                          className="rounded-xl border border-[#E5E7EB] shadow-none transition-shadow hover:shadow-[0_6px_20px_rgba(15,23,42,0.06)]"
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full border-[#E5E7EB]"
+                          disabled={currentPage >= totalPages}
+                          onClick={() =>
+                            setCurrentPage((previous) => Math.min(previous + 1, totalPages))
+                          }
                         >
-                          <CardContent className="p-5">
-                            <div className="flex gap-4">
-                              <div className="flex h-14 w-14 shrink-0 flex-col items-center justify-center rounded-xl border border-[#E5E7EB] bg-slate-50">
-                                <span className="text-[10px] font-semibold text-slate-500">
-                                  {badge.month}
-                                </span>
-                                <span className="text-lg font-semibold text-slate-900">{badge.day}</span>
-                              </div>
-
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <button
-                                      type="button"
-                                      onClick={() => openDetails(event.id)}
-                                      className="truncate text-left text-base font-semibold text-primary-800 hover:underline"
-                                    >
-                                      {event.title}
-                                    </button>
-                                    <p className="mt-1 text-sm text-slate-600">{formatHost(event)}</p>
-                                    <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-slate-500">
-                                      <span className="inline-flex items-center gap-1">
-                                        <Clock3 className="h-4 w-4 text-slate-400" />
-                                        {formatDateTimeRange(event.start_at, event.end_at)}
-                                      </span>
-                                      <span className="inline-flex items-center gap-1">
-                                        <MapPin className="h-4 w-4 text-slate-400" />
-                                        {event.location || 'Location to be announced'}
-                                      </span>
-                                    </div>
-                                  </div>
-
-                                  <div className="flex items-center gap-2">
-                                    {event.is_registered ? (
-                                      <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-                                        Registered
-                                      </span>
-                                    ) : (
-                                      <Button
-                                        type="button"
-                                        className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                                        onClick={() => void handleRegister(event.id)}
-                                        disabled={isUpdatingEventId === event.id || !registerable}
-                                      >
-                                        {isUpdatingEventId === event.id
-                                          ? 'Registering...'
-                                          : registerable
-                                            ? 'Register'
-                                            : 'Unavailable'}
-                                      </Button>
-                                    )}
-
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      className="h-9 rounded-full border-[#E5E7EB] px-4"
-                                      onClick={() => openDetails(event.id)}
-                                    >
-                                      Details
-                                    </Button>
-
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon"
-                                      aria-label={isSaved ? 'Unsave event' : 'Save event'}
-                                      title={isSaved ? 'Unsave event' : 'Save event'}
-                                      className={cn(
-                                        'h-9 w-9 rounded-full border border-[#E5E7EB] bg-white',
-                                        isSaved && 'border-primary-200 bg-primary-50 text-primary-800'
-                                      )}
-                                      onClick={() => toggleSavedEvent(event.id)}
-                                    >
-                                      <Bookmark className={cn('h-4 w-4', isSaved && 'fill-current')} />
-                                    </Button>
-                                  </div>
-                                </div>
-
-                                <p className="mt-3 text-sm text-slate-600">
-                                  {event.description
-                                    ? truncateText(event.description)
-                                    : 'No event description provided.'}
-                                </p>
-
-                                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                                  <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-0.5 text-slate-600">
-                                    {statusLabel(event.status)}
-                                  </span>
-                                  <span className="text-slate-500">
-                                    {event.registration_count} registered
-                                  </span>
-                                  {event.spots_remaining !== null ? (
-                                    <>
-                                      <span className="text-slate-300">|</span>
-                                      <span className="text-slate-500">
-                                        {event.spots_remaining} spots left
-                                      </span>
-                                    </>
-                                  ) : null}
-                                </div>
-                              </div>
-                            </div>
-                          </CardContent>
-                        </Card>
-                      );
-                    })
-                  )}
+                          Next
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </CardContent>
               </Card>
 
-              <div className="space-y-4 xl:hidden">
-                {renderRightRailContent(mobileRegistrationsRef)}
-              </div>
+              <div className="space-y-4 xl:hidden">{rightRailContent}</div>
             </main>
 
             <aside className="hidden xl:block">
-              <div className="sticky top-20 space-y-4">
-                {renderRightRailContent(desktopRegistrationsRef)}
-              </div>
+              <div className="sticky top-20 space-y-4">{rightRailContent}</div>
             </aside>
           </div>
         </div>
       </div>
-
-      {isLeftRailOpen ? (
-        <div
-          className="fixed inset-0 z-40 bg-slate-900/40 xl:hidden"
-          role="presentation"
-          onClick={() => setIsLeftRailOpen(false)}
-        />
-      ) : null}
-      <aside
-        aria-label="Events navigation"
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 w-[320px] max-w-[88vw] overflow-y-auto border-r border-[#E5E7EB] bg-white p-4 transition-transform xl:hidden',
-          isLeftRailOpen
-            ? 'pointer-events-auto translate-x-0'
-            : 'pointer-events-none -translate-x-full'
-        )}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-900">Events navigation</p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Close events navigation"
-            onClick={() => setIsLeftRailOpen(false)}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-        {leftRail}
-      </aside>
 
       {isDetailsOpen ? (
         <div
@@ -1175,6 +1307,7 @@ export default function EventsPage() {
           onClick={() => setIsDetailsOpen(false)}
         />
       ) : null}
+
       <aside
         aria-label="Event details"
         className={cn(
@@ -1188,7 +1321,7 @@ export default function EventsPage() {
           <div>
             <h2 className="text-lg font-semibold text-slate-900">Event details</h2>
             <p className="mt-1 text-sm text-slate-500">
-              Review event information and registration status.
+              Registration and event status are controlled by the organizer and moderators.
             </p>
           </div>
           <Button
@@ -1206,7 +1339,22 @@ export default function EventsPage() {
           <div className="space-y-4">
             <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-4">
               <p className="text-lg font-semibold text-slate-900">{selectedEvent.title}</p>
-              <p className="mt-1 text-sm text-slate-600">{formatHost(selectedEvent)}</p>
+              <div className="mt-2 flex flex-wrap gap-2 text-xs">
+                <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-1 text-slate-700">
+                  {CATEGORY_LABELS[selectedEvent.category] || toLabel(selectedEvent.category)}
+                </span>
+                <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-1 text-slate-700">
+                  {formatFee(selectedEvent)}
+                </span>
+                <span
+                  className={cn(
+                    'rounded-full border px-2 py-1 font-medium',
+                    statusBadgeClass(selectedEvent.status)
+                  )}
+                >
+                  {toLabel(selectedEvent.status)}
+                </span>
+              </div>
               <p className="mt-2 inline-flex items-center gap-1 text-sm text-slate-600">
                 <Clock3 className="h-4 w-4 text-slate-400" />
                 {formatDateTimeRange(selectedEvent.start_at, selectedEvent.end_at)}
@@ -1217,23 +1365,31 @@ export default function EventsPage() {
               </p>
             </div>
 
-            <p className="text-sm text-slate-600">
-              {selectedEvent.description || 'No event description provided.'}
-            </p>
+            {selectedEvent.description_rich ? (
+              <RichTextContent
+                content={selectedEvent.description_rich as JSONContent}
+                className="border-[#E5E7EB] bg-white"
+              />
+            ) : (
+              <p className="whitespace-pre-line text-sm text-slate-600">
+                {selectedEvent.description || 'No event description provided.'}
+              </p>
+            )}
 
             <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-sm text-slate-600">
               <p>
                 Registered:{' '}
-                <span className="font-semibold text-slate-900">{selectedEvent.registration_count}</span>
+                <span className="font-semibold text-slate-900">
+                  {selectedEvent.registration_count}
+                </span>
               </p>
-              {selectedEvent.spots_remaining !== null ? (
-                <p className="mt-1">
-                  Spots remaining:{' '}
-                  <span className="font-semibold text-slate-900">{selectedEvent.spots_remaining}</span>
-                </p>
-              ) : null}
               <p className="mt-1">
-                Status: <span className="font-semibold text-slate-900">{statusLabel(selectedEvent.status)}</span>
+                Spots:{' '}
+                <span className="font-semibold text-slate-900">
+                  {selectedEvent.spots_remaining === null
+                    ? 'Unlimited'
+                    : selectedEvent.spots_remaining}
+                </span>
               </p>
             </div>
 
@@ -1243,28 +1399,29 @@ export default function EventsPage() {
                   type="button"
                   variant="outline"
                   className="h-10 rounded-full border-[#E5E7EB]"
-                  onClick={() => void handleCancel(selectedEvent.id)}
                   disabled={isUpdatingEventId === selectedEvent.id}
+                  onClick={() => void handleCancelRegistration(selectedEvent.id)}
                 >
                   {isUpdatingEventId === selectedEvent.id ? 'Updating...' : 'Cancel registration'}
                 </Button>
               ) : (
                 <Button
                   type="button"
-                  className="h-10 rounded-full bg-primary-800 px-5 text-white hover:bg-primary-900"
+                  className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                  disabled={isUpdatingEventId === selectedEvent.id || !canRegisterForEvent(selectedEvent)}
                   onClick={() => void handleRegister(selectedEvent.id)}
-                  disabled={isUpdatingEventId === selectedEvent.id || !isEventRegisterable(selectedEvent)}
                 >
                   {isUpdatingEventId === selectedEvent.id ? 'Registering...' : 'Register'}
                 </Button>
               )}
+
               {canManageContent ? (
                 <>
                   <Button
                     type="button"
                     variant="outline"
                     className="h-10 rounded-full border-[#E5E7EB]"
-                    onClick={() => openEditComposer(selectedEvent)}
+                    onClick={() => openComposerEdit(selectedEvent)}
                   >
                     <PencilLine className="mr-2 h-4 w-4" />
                     Edit event
@@ -1273,10 +1430,11 @@ export default function EventsPage() {
                     type="button"
                     variant="outline"
                     className="h-10 rounded-full border-red-200 text-red-700 hover:bg-red-50"
-                    onClick={() => void deleteEvent(selectedEvent.id)}
+                    disabled={isDeletingEventId === selectedEvent.id}
+                    onClick={() => void removeEvent(selectedEvent.id)}
                   >
                     <Trash2 className="mr-2 h-4 w-4" />
-                    Delete
+                    {isDeletingEventId === selectedEvent.id ? 'Deleting...' : 'Delete'}
                   </Button>
                 </>
               ) : null}
@@ -1294,10 +1452,11 @@ export default function EventsPage() {
           onClick={() => setIsComposerOpen(false)}
         />
       ) : null}
+
       <aside
         aria-label={composerMode === 'create' ? 'Create event' : 'Edit event'}
         className={cn(
-          'fixed inset-y-0 right-0 z-[85] w-full max-w-[560px] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform',
+          'fixed inset-y-0 right-0 z-[85] w-full max-w-[620px] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform',
           isComposerOpen
             ? 'pointer-events-auto translate-x-0'
             : 'pointer-events-none translate-x-full'
@@ -1310,8 +1469,8 @@ export default function EventsPage() {
             </h2>
             <p className="mt-1 text-sm text-slate-500">
               {composerMode === 'create'
-                ? 'Share key details so alumni can register quickly.'
-                : 'Update event details and publish changes.'}
+                ? 'Share rich details, category, and fee settings before publishing.'
+                : 'Update details and keep attendees informed.'}
             </p>
           </div>
           <Button
@@ -1325,126 +1484,165 @@ export default function EventsPage() {
           </Button>
         </div>
 
-        <div className="space-y-3">
+        <div className="space-y-4">
           {composerError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">
+            <AlertBanner variant="error" title="Unable to save">
               {composerError}
-            </div>
+            </AlertBanner>
           ) : null}
-          {composerMessage ? (
-            <div
-              aria-live="polite"
-              className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800"
-            >
-              {composerMessage}
-            </div>
+          {composerSuccess ? (
+            <AlertBanner variant="success" title="Saved">
+              {composerSuccess}
+            </AlertBanner>
           ) : null}
 
-          <div className="space-y-2">
+          <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700">Title</label>
             <Input
               value={draft.title}
               onChange={(event) =>
                 setDraft((previous) => ({ ...previous, title: event.target.value }))
               }
-              placeholder="Event name"
+              placeholder="Event title"
               className="h-10 rounded-xl border-[#E5E7EB]"
             />
           </div>
 
-          <div className="space-y-2">
+          <div className="space-y-1">
             <label className="text-sm font-medium text-slate-700">Description</label>
-            <textarea
-              className="min-h-[110px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-              value={draft.description}
-              onChange={(event) =>
-                setDraft((previous) => ({ ...previous, description: event.target.value }))
+            <RichTextInput
+              value={draft.descriptionRich}
+              onChange={(nextValue) =>
+                setDraft((previous) => ({ ...previous, descriptionRich: nextValue }))
               }
-              placeholder="Event details"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Location</label>
-            <Input
-              value={draft.location}
-              onChange={(event) =>
-                setDraft((previous) => ({ ...previous, location: event.target.value }))
-              }
-              placeholder="AUPP campus or online"
-              className="h-10 rounded-xl border-[#E5E7EB]"
             />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-slate-700">Category</label>
+              <select
+                value={draft.category}
+                onChange={(event) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    category: event.target.value as EventCategory,
+                  }))
+                }
+                className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm"
+              >
+                <option value="general">General</option>
+                <option value="reunion">Reunion</option>
+                <option value="networking">Networking</option>
+                <option value="workshop">Workshop</option>
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-slate-700">Location</label>
+              <Input
+                value={draft.location}
+                onChange={(event) =>
+                  setDraft((previous) => ({ ...previous, location: event.target.value }))
+                }
+                placeholder="On-campus / online"
+                className="h-10 rounded-xl border-[#E5E7EB]"
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
               <label className="text-sm font-medium text-slate-700">Start time</label>
               <Input
                 type="datetime-local"
-                value={draft.start_at}
+                value={draft.startAt}
                 onChange={(event) =>
-                  setDraft((previous) => ({ ...previous, start_at: event.target.value }))
+                  setDraft((previous) => ({ ...previous, startAt: event.target.value }))
                 }
                 className="h-10 rounded-xl border-[#E5E7EB]"
               />
             </div>
-            <div className="space-y-2">
+            <div className="space-y-1">
               <label className="text-sm font-medium text-slate-700">End time</label>
               <Input
                 type="datetime-local"
-                value={draft.end_at}
+                value={draft.endAt}
                 onChange={(event) =>
-                  setDraft((previous) => ({ ...previous, end_at: event.target.value }))
+                  setDraft((previous) => ({ ...previous, endAt: event.target.value }))
                 }
                 className="h-10 rounded-xl border-[#E5E7EB]"
               />
             </div>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-2">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1">
               <label className="text-sm font-medium text-slate-700">Capacity</label>
               <Input
                 type="number"
+                min={0}
                 value={draft.capacity}
                 onChange={(event) =>
                   setDraft((previous) => ({ ...previous, capacity: event.target.value }))
                 }
                 placeholder="Optional"
-                className="no-spinner h-10 rounded-xl border-[#E5E7EB]"
+                className="h-10 rounded-xl border-[#E5E7EB]"
               />
             </div>
-            <div className="space-y-2">
-              <label className="text-sm font-medium text-slate-700">Status</label>
-              <select
-                value={draft.status}
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-slate-700">Registration fee</label>
+              <Input
+                type="number"
+                min={0}
+                step="0.01"
+                value={draft.registrationFee}
                 onChange={(event) =>
-                  setDraft((previous) => ({ ...previous, status: event.target.value }))
+                  setDraft((previous) => ({ ...previous, registrationFee: event.target.value }))
                 }
-                className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-              >
-                <option value="live">Live</option>
-                <option value="draft">Draft</option>
-                <option value="completed">Completed</option>
-                <option value="canceled">Canceled</option>
-              </select>
+                className="h-10 rounded-xl border-[#E5E7EB]"
+              />
             </div>
+            <div className="space-y-1">
+              <label className="text-sm font-medium text-slate-700">Currency</label>
+              <Input
+                value={draft.registrationCurrency}
+                onChange={(event) =>
+                  setDraft((previous) => ({
+                    ...previous,
+                    registrationCurrency: event.target.value.toUpperCase(),
+                  }))
+                }
+                placeholder="USD"
+                maxLength={3}
+                className="h-10 rounded-xl border-[#E5E7EB] uppercase"
+              />
+            </div>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-slate-700">Status</label>
+            <select
+              value={draft.status}
+              onChange={(event) =>
+                setDraft((previous) => ({ ...previous, status: event.target.value as EventStatus }))
+              }
+              className="h-10 w-full rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm"
+            >
+              <option value="live">Live</option>
+              <option value="draft">Draft</option>
+              <option value="completed">Completed</option>
+              <option value="canceled">Canceled</option>
+            </select>
           </div>
 
           <div className="flex gap-2 pt-1">
             <Button
               type="button"
               className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900"
-              onClick={() => void submitComposer()}
-              disabled={isSubmittingEvent || isSavingEvent}
+              disabled={isSubmittingComposer}
+              onClick={() => void persistEvent()}
             >
-              {composerMode === 'create'
-                ? isSubmittingEvent
-                  ? 'Publishing...'
-                  : 'Publish event'
-                : isSavingEvent
-                  ? 'Saving...'
-                  : 'Save changes'}
+              {isSubmittingComposer ? 'Saving...' : composerMode === 'create' ? 'Publish event' : 'Save changes'}
             </Button>
             <Button
               type="button"
@@ -1455,6 +1653,18 @@ export default function EventsPage() {
               Close
             </Button>
           </div>
+
+          {composerMode === 'edit' && editingEventId ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 w-full rounded-full border-red-200 text-red-700 hover:bg-red-50"
+              disabled={isDeletingEventId === editingEventId}
+              onClick={() => void removeEvent(editingEventId)}
+            >
+              {isDeletingEventId === editingEventId ? 'Deleting...' : 'Delete event'}
+            </Button>
+          ) : null}
         </div>
       </aside>
     </AppShell>

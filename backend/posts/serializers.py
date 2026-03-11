@@ -16,6 +16,7 @@ class PostSerializer(serializers.ModelSerializer):
     media = PostMediaSerializer(many=True, read_only=True)
     stats = serializers.SerializerMethodField()
     viewer = serializers.SerializerMethodField()
+    posting_style = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -33,6 +34,7 @@ class PostSerializer(serializers.ModelSerializer):
             "media",
             "stats",
             "viewer",
+            "posting_style",
             "created_at",
             "updated_at",
         )
@@ -64,6 +66,9 @@ class PostSerializer(serializers.ModelSerializer):
             "liked": liked,
             "canEdit": bool(profile and obj.author_id == profile.id),
         }
+
+    def get_posting_style(self, _obj):
+        return "feed"
 
 
 class PostCommentSerializer(serializers.ModelSerializer):
