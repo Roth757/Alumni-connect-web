@@ -687,6 +687,11 @@ export default function EventsPage() {
     setCurrentPage(1);
   };
 
+  const filterControlClass =
+    'h-11 w-full rounded-xl border border-[#D1D5DB] bg-white px-3.5 text-sm text-slate-700 shadow-[0_1px_2px_rgba(15,23,42,0.04)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-1';
+  const filterLabelClass =
+    'mb-1.5 block text-xs font-semibold uppercase tracking-[0.02em] text-slate-500';
+
   const leftRail = (
     <div className="space-y-4">
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
@@ -902,45 +907,44 @@ export default function EventsPage() {
               <div className="xl:hidden">{leftRail}</div>
 
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h1 className="text-[20px] font-semibold text-slate-900">Events</h1>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Discover alumni events, register early, and keep track of upcoming sessions.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {canManageContent ? (
-                        <Button
-                          type="button"
-                          className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                          onClick={openComposerCreate}
-                        >
-                          <Plus className="mr-2 h-4 w-4" />
-                          Create event
-                        </Button>
-                      ) : null}
-                      {isLoggedIn ? (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-10 rounded-full border-[#E5E7EB]"
-                          onClick={showRegisteredEvents}
-                        >
-                          <ClipboardCheck className="mr-2 h-4 w-4" />
-                          My registrations
-                        </Button>
-                      ) : null}
+                <CardContent className="space-y-6 p-5 sm:p-6">
+                  <div className="space-y-2">
+                    <h1 className="text-[20px] font-semibold text-slate-900">Events</h1>
+                    <p className="text-sm text-slate-500">
+                      Discover alumni events, register early, and keep track of upcoming sessions.
+                    </p>
+                  </div>
+
+                  <div className="flex flex-col gap-2.5 sm:flex-row sm:flex-wrap sm:items-center">
+                    {canManageContent ? (
+                      <Button
+                        type="button"
+                        className="h-10 w-full rounded-xl bg-primary-800 px-4 text-white hover:bg-primary-900 sm:w-auto"
+                        onClick={openComposerCreate}
+                      >
+                        <Plus className="mr-2 h-4 w-4" />
+                        Create event
+                      </Button>
+                    ) : null}
+                    {isLoggedIn ? (
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-10 rounded-full border-[#E5E7EB]"
-                        onClick={() => eventsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                        className="h-10 w-full rounded-xl border-[#D1D5DB] px-4 sm:w-auto"
+                        onClick={showRegisteredEvents}
                       >
-                        Browse events
+                        <ClipboardCheck className="mr-2 h-4 w-4" />
+                        My registrations
                       </Button>
-                    </div>
+                    ) : null}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="h-10 w-full rounded-xl border-[#D1D5DB] px-4 sm:w-auto"
+                      onClick={() => eventsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+                    >
+                      Browse events
+                    </Button>
                   </div>
 
                   {!canManageContent ? (
@@ -949,107 +953,147 @@ export default function EventsPage() {
                     </p>
                   ) : null}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setTimeframe('upcoming')}
-                      className={cn(
-                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors',
-                        activeTab === 'upcoming'
-                          ? 'border-primary-200 bg-primary-50 text-primary-800'
-                          : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
-                      )}
-                    >
-                      Upcoming ({upcomingCount})
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setTimeframe('past')}
-                      className={cn(
-                        'h-9 rounded-full border px-4 text-sm font-medium transition-colors',
-                        activeTab === 'past'
-                          ? 'border-primary-200 bg-primary-50 text-primary-800'
-                          : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
-                      )}
-                    >
-                      Past ({pastCount})
-                    </button>
+                  <div className="space-y-3 border-t border-[#E5E7EB] pt-5">
+                    <p className="text-xs font-semibold uppercase tracking-[0.02em] text-slate-500">
+                      Timeframe
+                    </p>
+                    <div className="inline-flex w-full max-w-[360px] rounded-xl bg-slate-100 p-1">
+                      <button
+                        type="button"
+                        onClick={() => setTimeframe('upcoming')}
+                        className={cn(
+                          'flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+                          activeTab === 'upcoming'
+                            ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                            : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        Upcoming ({upcomingCount})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setTimeframe('past')}
+                        className={cn(
+                          'flex-1 rounded-lg px-4 py-2 text-sm font-medium transition-colors',
+                          activeTab === 'past'
+                            ? 'bg-white text-slate-900 shadow-[0_1px_2px_rgba(15,23,42,0.08)]'
+                            : 'text-slate-600 hover:text-slate-900'
+                        )}
+                      >
+                        Past ({pastCount})
+                      </button>
+                    </div>
                   </div>
 
-                  <form
-                    className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_180px_auto_auto]"
-                    onSubmit={handleFilterSubmit}
-                  >
-                    <div className="relative md:col-span-2 xl:col-span-1">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <Input
-                        value={draftSearchQuery}
-                        onChange={(event) => setDraftSearchQuery(event.target.value)}
-                        placeholder="Search title, description, or location"
-                        className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-9 text-slate-700 placeholder:text-slate-400"
-                      />
-                      {draftSearchQuery ? (
-                        <button
-                          type="button"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                          onClick={() => setDraftSearchQuery('')}
-                          aria-label="Clear search"
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      ) : null}
+                  <div className="rounded-2xl border border-[#E5E7EB] bg-slate-50/70 p-4 sm:p-5">
+                    <div className="mb-4">
+                      <h2 className="text-sm font-semibold text-slate-900">Filters</h2>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Refine events by keyword, category, status, and registration.
+                      </p>
                     </div>
 
-                    <select
-                      value={draftCategory}
-                      onChange={(event) => setDraftCategory(event.target.value as CategoryFilter)}
-                      className="h-10 w-full rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
-                    >
-                      {CATEGORY_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.value === 'all' ? 'All categories' : option.label}
-                        </option>
-                      ))}
-                    </select>
+                    <form className="space-y-4" onSubmit={handleFilterSubmit}>
+                      <div className="grid gap-3 md:grid-cols-3 xl:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,0.95fr)]">
+                        <div className="md:col-span-3 xl:col-span-1">
+                          <label htmlFor="events-filter-search" className={filterLabelClass}>
+                            Search
+                          </label>
+                          <div className="relative">
+                            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                            <Input
+                              id="events-filter-search"
+                              value={draftSearchQuery}
+                              onChange={(event) => setDraftSearchQuery(event.target.value)}
+                              placeholder="Search title, description, or location"
+                              className={cn(filterControlClass, 'pl-9 pr-9 placeholder:text-slate-400')}
+                            />
+                            {draftSearchQuery ? (
+                              <button
+                                type="button"
+                                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-md p-1 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+                                onClick={() => setDraftSearchQuery('')}
+                                aria-label="Clear search"
+                              >
+                                <X className="h-4 w-4" />
+                              </button>
+                            ) : null}
+                          </div>
+                        </div>
 
-                    <select
-                      value={draftStatus}
-                      onChange={(event) => setDraftStatus(event.target.value as StatusFilter)}
-                      className="h-10 w-full rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
-                    >
-                      {STATUS_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                          {option.label}
-                        </option>
-                      ))}
-                    </select>
+                        <div>
+                          <label htmlFor="events-filter-category" className={filterLabelClass}>
+                            Category
+                          </label>
+                          <select
+                            id="events-filter-category"
+                            value={draftCategory}
+                            onChange={(event) => setDraftCategory(event.target.value as CategoryFilter)}
+                            className={filterControlClass}
+                          >
+                            {CATEGORY_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.value === 'all' ? 'All categories' : option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                    <label className="inline-flex h-10 w-full items-center gap-2 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700">
-                      <input
-                        type="checkbox"
-                        checked={draftRegisteredOnly}
-                        onChange={(event) => setDraftRegisteredOnly(event.target.checked)}
-                        className="h-4 w-4"
-                      />
-                      Registered only
-                    </label>
+                        <div>
+                          <label htmlFor="events-filter-status" className={filterLabelClass}>
+                            Status
+                          </label>
+                          <select
+                            id="events-filter-status"
+                            value={draftStatus}
+                            onChange={(event) => setDraftStatus(event.target.value as StatusFilter)}
+                            className={filterControlClass}
+                          >
+                            {STATUS_OPTIONS.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
 
-                    <Button
-                      type="submit"
-                      className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                    >
-                      Apply filters
-                    </Button>
+                        <div>
+                          <span className={filterLabelClass}>Registration</span>
+                          <label
+                            htmlFor="events-filter-registered"
+                            className={cn(filterControlClass, 'inline-flex cursor-pointer items-center gap-2.5')}
+                          >
+                            <input
+                              id="events-filter-registered"
+                              type="checkbox"
+                              checked={draftRegisteredOnly}
+                              onChange={(event) => setDraftRegisteredOnly(event.target.checked)}
+                              className="h-4 w-4 rounded border-[#94A3B8] text-primary-700 focus-visible:ring-primary-700"
+                            />
+                            Registered only
+                          </label>
+                        </div>
+                      </div>
 
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-10 rounded-full px-4 text-slate-700 hover:bg-slate-100"
-                      onClick={clearFilters}
-                    >
-                      Clear
-                    </Button>
-                  </form>
+                      <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-end">
+                        <Button
+                          type="submit"
+                          className="h-11 w-full rounded-xl bg-primary-800 px-5 text-sm font-semibold text-white hover:bg-primary-900 sm:w-auto"
+                        >
+                          Apply filters
+                        </Button>
+
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-11 w-full rounded-xl px-4 text-sm text-slate-700 hover:bg-slate-100 sm:w-auto"
+                          onClick={clearFilters}
+                        >
+                          Clear
+                        </Button>
+                      </div>
+                    </form>
+                  </div>
 
                   {activeFilterChips.length ? (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
