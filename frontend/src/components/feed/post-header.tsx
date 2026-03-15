@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { Globe, Lock, MoreHorizontal, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -23,7 +23,9 @@ type PostHeaderProps = {
   avatarVersion?: number | string | null;
   createdAt: string;
   visibility: Visibility;
-  canEdit: boolean;
+  isOwner: boolean;
+  isMenuOpen: boolean;
+  onMenuOpenChange: (_open: boolean) => void;
   showFollow?: boolean;
   onFollow?: () => void;
   onEdit?: () => void;
@@ -39,7 +41,9 @@ export function PostHeader({
   avatarVersion,
   createdAt,
   visibility,
-  canEdit,
+  isOwner,
+  isMenuOpen,
+  onMenuOpenChange,
   showFollow = false,
   onFollow,
   onEdit,
@@ -47,7 +51,6 @@ export function PostHeader({
   onReport,
   onHide,
 }: PostHeaderProps) {
-  const [isMenuOpen, setIsMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
   const timestamp = new Date(createdAt).toLocaleString();
   const config = visibilityConfig[visibility] || visibilityConfig.public;
@@ -62,12 +65,12 @@ export function PostHeader({
         return;
       }
       if (!menuRef.current.contains(event.target as Node)) {
-        setIsMenuOpen(false);
+        onMenuOpenChange(false);
       }
     };
     const handleEscape = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
-        setIsMenuOpen(false);
+        onMenuOpenChange(false);
       }
     };
 
@@ -78,7 +81,7 @@ export function PostHeader({
       document.removeEventListener('mousedown', handleClickOutside);
       document.removeEventListener('keydown', handleEscape);
     };
-  }, [isMenuOpen]);
+  }, [isMenuOpen, onMenuOpenChange]);
 
   return (
     <div className="flex items-start justify-between gap-3">
@@ -129,7 +132,9 @@ export function PostHeader({
         <Button
           variant="ghost"
           size="icon"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
+          onClick={() => onMenuOpenChange(!isMenuOpen)}
+          aria-expanded={isMenuOpen}
+          aria-haspopup="menu"
           aria-label="Post options"
           className="h-8 w-8 text-slate-400 hover:bg-slate-100"
         >
@@ -143,12 +148,12 @@ export function PostHeader({
             role="menu"
             aria-label="Post options menu"
           >
-            {canEdit ? (
+            {isOwner ? (
               <>
                 <button
                   type="button"
                   onClick={() => {
-                    setIsMenuOpen(false);
+                    onMenuOpenChange(false);
                     onEdit?.();
                   }}
                   className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
@@ -159,7 +164,7 @@ export function PostHeader({
                 <button
                   type="button"
                   onClick={() => {
-                    setIsMenuOpen(false);
+                    onMenuOpenChange(false);
                     onDelete?.();
                   }}
                   className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
@@ -173,24 +178,24 @@ export function PostHeader({
                 <button
                   type="button"
                   onClick={() => {
-                    setIsMenuOpen(false);
-                    onReport?.();
-                  }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                  role="menuitem"
-                >
-                  Report
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMenuOpen(false);
+                    onMenuOpenChange(false);
                     onHide?.();
                   }}
                   className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
                   role="menuitem"
                 >
                   Hide
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onMenuOpenChange(false);
+                    onReport?.();
+                  }}
+                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                  role="menuitem"
+                >
+                  Report
                 </button>
               </>
             )}

@@ -50,6 +50,21 @@ def sanitize_rich_text(value):
     return value
 
 
+def extract_plain_text_from_rich_text(value):
+    if value is None:
+        return ""
+    if isinstance(value, str):
+        return sanitize_plain_text(value) or ""
+    if isinstance(value, list):
+        parts = [extract_plain_text_from_rich_text(item) for item in value]
+        return " ".join(part for part in parts if part).strip()
+    if isinstance(value, dict):
+        if "text" in value:
+            return sanitize_plain_text(value.get("text")) or ""
+        return extract_plain_text_from_rich_text(value.get("content"))
+    return ""
+
+
 def json_size(value):
     try:
         return len(json.dumps(value))

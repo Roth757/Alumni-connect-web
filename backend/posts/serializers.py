@@ -2,7 +2,7 @@ from rest_framework import serializers
 
 from users.serializers import ProfileSerializer
 
-from .models import Post, PostComment, PostMedia
+from .models import Post, PostComment, PostMedia, PostReport
 
 
 class PostMediaSerializer(serializers.ModelSerializer):
@@ -16,6 +16,7 @@ class PostSerializer(serializers.ModelSerializer):
     media = PostMediaSerializer(many=True, read_only=True)
     stats = serializers.SerializerMethodField()
     viewer = serializers.SerializerMethodField()
+    posting_style = serializers.SerializerMethodField()
 
     class Meta:
         model = Post
@@ -33,6 +34,7 @@ class PostSerializer(serializers.ModelSerializer):
             "media",
             "stats",
             "viewer",
+            "posting_style",
             "created_at",
             "updated_at",
         )
@@ -64,6 +66,9 @@ class PostSerializer(serializers.ModelSerializer):
             "liked": liked,
             "canEdit": bool(profile and obj.author_id == profile.id),
         }
+
+    def get_posting_style(self, _obj):
+        return "feed"
 
 
 class PostCommentSerializer(serializers.ModelSerializer):
@@ -129,6 +134,7 @@ class PostCreateSerializer(serializers.Serializer):
 
 
 class PostUpdateSerializer(serializers.Serializer):
+    content = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     text = serializers.CharField(required=False, allow_blank=True, max_length=3000)
     visibility = serializers.ChoiceField(
         choices=Post.Visibility.choices, required=False
@@ -149,3 +155,18 @@ class ArticleDraftSerializer(serializers.Serializer):
     visibility = serializers.ChoiceField(
         choices=Post.Visibility.choices, default=Post.Visibility.ALUMNI
     )
+
+
+class PostReportInputSerializer(serializers.Serializer):
+    reason = serializers.ChoiceField(choices=PostReport.Reason.choices)
+    details = serializers.CharField(required=False, allow_blank=True, max_length=2000)
+
+    def validate_details(self, value):
+        return value.strip()
+
+
+class PostReportSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = PostReport
+        fields = ("id", "post", "reporter", "reason", "details", "status", "created_at")
+        read_only_fields = ("post", "reporter", "status", "created_at")

@@ -1,20 +1,12 @@
-
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import React from 'react';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import axios from 'axios';
-import {
-  AlertCircle,
-  ChevronRight,
-  Filter,
-  Search,
-  Sparkles,
-  UserCheck,
-  Users,
-  X,
-} from 'lucide-react';
+import { CalendarDays, MessageCircle, Search, Star, UserCheck, Users } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -51,6 +43,13 @@ type MentorProfile = {
   is_active: boolean;
 };
 
+type MentorshipRequestStatus =
+  | 'pending'
+  | 'approved'
+  | 'declined'
+  | 'scheduled'
+  | 'completed';
+
 type MentorshipRequest = {
   id: number;
   mentor: number;
@@ -58,9 +57,42 @@ type MentorshipRequest = {
   mentee: number;
   mentee_detail: Profile;
   message: string;
-  status: 'pending' | 'approved' | 'declined' | 'scheduled' | 'completed';
+  status: MentorshipRequestStatus;
   scheduled_at: string | null;
+  scheduled_timezone: string;
+  scheduled_location: string;
+  session_duration_minutes: number | null;
+  schedule_note: string;
+  approved_at: string | null;
+  completed_at: string | null;
+  connection_id: number | null;
+  conversation_id: string | null;
+  is_active: boolean;
+  has_feedback: boolean;
   created_at: string;
+  updated_at: string;
+};
+
+type MentorshipFeedback = {
+  id: number;
+  mentorship: number;
+  author: number;
+  rating: number;
+  notes: string;
+  created_at: string;
+};
+
+type MentorshipDashboard = {
+  stats: {
+    active_total: number;
+    active_as_mentor: number;
+    active_as_mentee: number;
+    pending_incoming: number;
+    pending_outgoing: number;
+    completed_total: number;
+  };
+  active_mentorships: MentorshipRequest[];
+  upcoming_sessions: MentorshipRequest[];
 };
 
 type ViewerState = {
@@ -68,7 +100,6 @@ type ViewerState = {
   name: string;
   role: string | null;
   headline: string;
-  location: string;
   avatarUrl: string | null;
   avatarVersion: number | null;
 };
@@ -80,98 +111,85 @@ type MentorFormState = {
   is_active: boolean;
 };
 
-type DiscoverFilters = {
-  career: boolean;
-  tech: boolean;
-  business: boolean;
-  available: boolean;
+type ScheduleDraft = {
+  scheduledAtLocal: string;
+  timezone: string;
+  location: string;
+  durationMinutes: string;
+  note: string;
 };
 
-const FILTER_LABELS: Array<{ key: keyof DiscoverFilters; label: string }> = [
-  { key: 'career', label: 'Career' },
-  { key: 'tech', label: 'Tech' },
-  { key: 'business', label: 'Business' },
-  { key: 'available', label: 'Available' },
-];
-
-const DEFAULT_FILTERS: DiscoverFilters = {
-  career: false,
-  tech: false,
-  business: false,
-  available: false,
+type RatingDraft = {
+  rating: string;
+  notes: string;
 };
 
-const defaultMentorForm: MentorFormState = {
+type MentorSearchFilters = {
+  q?: string;
+  field_of_study?: string;
+  industry?: string;
+  available?: boolean;
+};
+
+const DEFAULT_MENTOR_FORM: MentorFormState = {
   expertise: '',
   bio: '',
   availability: '',
   is_active: true,
 };
 
-const normalize = (value?: string | number | null) => String(value ?? '').trim().toLowerCase();
-const includesAny = (value: string, terms: string[]) => terms.some((term) => value.includes(term));
-
-const formatName = (profile: Profile) => {
-  const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
-  return fullName || profile.user.username;
+const DEFAULT_VIEWER: ViewerState = {
+  id: null,
+  name: 'Alumni member',
+  role: null,
+  headline: 'Alumni member',
+  avatarUrl: null,
+  avatarVersion: null,
 };
 
-const requestStatusLabel = (status: MentorshipRequest['status']) => {
-  if (status === 'approved') return 'Accepted';
+const requestStatusLabel = (status: MentorshipRequestStatus) => {
+  if (status === 'approved') return 'Approved';
   if (status === 'declined') return 'Declined';
   if (status === 'scheduled') return 'Scheduled';
   if (status === 'completed') return 'Completed';
   return 'Pending';
 };
 
-const mentorTags = (mentor: MentorProfile) =>
-  mentor.expertise
-    .split(',')
-    .map((item) => item.trim())
-    .filter(Boolean)
-    .slice(0, 3);
+const getErrorMessage = (error: unknown, fallback: string) => {
+  if (!axios.isAxiosError(error)) return fallback;
+  const detail = error.response?.data?.detail;
+  if (typeof detail === 'string' && detail) return detail;
+  const customError = error.response?.data?.error;
+  if (typeof customError === 'string' && customError) return customError;
+  if (error.response?.data && typeof error.response.data === 'object') {
+    const first = Object.values(error.response.data)[0];
+    if (typeof first === 'string' && first) return first;
+    if (Array.isArray(first) && typeof first[0] === 'string') return first[0];
+  }
+  return fallback;
+};
 
-const matchesFilter = (mentor: MentorProfile, key: keyof DiscoverFilters) => {
-  const text = normalize(
-    `${mentor.expertise} ${mentor.bio} ${mentor.availability} ${mentor.profile_detail.current_occupation || ''}`
-  );
+const formatName = (profile: Profile) => {
+  const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
+  return fullName || profile.user.username;
+};
 
-  if (key === 'career') {
-    return includesAny(text, [
-      'career',
-      'resume',
-      'interview',
-      'leadership',
-      'growth',
-      'coaching',
-      'transition',
-    ]);
-  }
-  if (key === 'tech') {
-    return includesAny(text, [
-      'tech',
-      'software',
-      'developer',
-      'engineering',
-      'data',
-      'product',
-      'design',
-      'ai',
-    ]);
-  }
-  if (key === 'business') {
-    return includesAny(text, [
-      'business',
-      'sales',
-      'marketing',
-      'finance',
-      'operations',
-      'strategy',
-      'management',
-      'startup',
-    ]);
-  }
-  return mentor.is_active;
+const formatDateTime = (isoValue?: string | null) => {
+  if (!isoValue) return 'Not scheduled';
+  const parsed = new Date(isoValue);
+  if (Number.isNaN(parsed.getTime())) return 'Not scheduled';
+  return parsed.toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+};
+
+const toLocalDateTimeInput = (isoValue?: string | null) => {
+  if (!isoValue) return '';
+  const parsed = new Date(isoValue);
+  if (Number.isNaN(parsed.getTime())) return '';
+  const local = new Date(parsed.getTime() - parsed.getTimezoneOffset() * 60_000);
+  return local.toISOString().slice(0, 16);
 };
 
 const viewerFromPayload = (payload: ProfileMeResponse): ViewerState => {
@@ -182,210 +200,51 @@ const viewerFromPayload = (payload: ProfileMeResponse): ViewerState => {
     name: fullName || payload.user?.username || 'Alumni member',
     role,
     headline: payload.profile?.current_occupation || (role ? role.replace('_', ' ') : 'Alumni member'),
-    location: payload.profile?.location || 'Location not set',
     avatarUrl: payload.profile?.profile_picture_url || null,
     avatarVersion: payload.profile?.avatar_version ?? null,
   };
 };
 
+const getCounterpart = (request: MentorshipRequest, viewerId: number | null) => {
+  if (viewerId && request.mentor_detail.profile === viewerId) {
+    return request.mentee_detail;
+  }
+  return request.mentor_detail.profile_detail;
+};
+
 export default function MentorshipPage() {
+  const router = useRouter();
+
+  const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
   const [mentors, setMentors] = useState<MentorProfile[]>([]);
   const [requests, setRequests] = useState<MentorshipRequest[]>([]);
-  const [viewer, setViewer] = useState<ViewerState>({
-    id: null,
-    name: 'Alumni member',
-    role: null,
-    headline: 'Alumni member',
-    location: 'Location not set',
-    avatarUrl: null,
-    avatarVersion: null,
-  });
+  const [feedback, setFeedback] = useState<MentorshipFeedback[]>([]);
+  const [dashboard, setDashboard] = useState<MentorshipDashboard | null>(null);
 
-  const [mentorForm, setMentorForm] = useState<MentorFormState>(defaultMentorForm);
-  const [keywordInput, setKeywordInput] = useState('');
-  const [activeKeyword, setActiveKeyword] = useState('');
-  const [filters, setFilters] = useState<DiscoverFilters>(DEFAULT_FILTERS);
-  const [isFiltersOpen, setIsFiltersOpen] = useState(false);
-  const [isMobileViewport, setIsMobileViewport] = useState(false);
-  const [openFiltersAbove, setOpenFiltersAbove] = useState(false);
-  const [isLeftRailOpen, setIsLeftRailOpen] = useState(false);
-  const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
-  const [isProfileSheetOpen, setIsProfileSheetOpen] = useState(false);
-  const [showAllIncoming, setShowAllIncoming] = useState(false);
+  const [mentorForm, setMentorForm] = useState<MentorFormState>(DEFAULT_MENTOR_FORM);
+  const [requestMessageByMentor, setRequestMessageByMentor] = useState<Record<number, string>>(
+    {}
+  );
+  const [scheduleDraftByRequest, setScheduleDraftByRequest] = useState<
+    Record<number, ScheduleDraft>
+  >({});
+  const [ratingDraftByRequest, setRatingDraftByRequest] = useState<Record<number, RatingDraft>>(
+    {}
+  );
 
+  const [searchQuery, setSearchQuery] = useState('');
+  const [fieldOfStudy, setFieldOfStudy] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [onlyAvailable, setOnlyAvailable] = useState(false);
+
+  const [activeScheduleRequestId, setActiveScheduleRequestId] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
-  const [isRetrying, setIsRetrying] = useState(false);
+  const [isLoadingMentors, setIsLoadingMentors] = useState(false);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
-  const [isSendingRequestId, setIsSendingRequestId] = useState<number | null>(null);
-  const [isUpdatingRequestId, setIsUpdatingRequestId] = useState<number | null>(null);
+  const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
-
-  const discoverRef = useRef<HTMLDivElement | null>(null);
-  const incomingRef = useRef<HTMLDivElement | null>(null);
-  const profileRef = useRef<HTMLDivElement | null>(null);
-  const filtersTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const filtersPanelRef = useRef<HTMLDivElement | null>(null);
-  const filtersMobileSheetRef = useRef<HTMLElement | null>(null);
-
-  const closeFiltersPanel = useCallback((returnFocus = true) => {
-    setIsFiltersOpen(false);
-    if (returnFocus) {
-      window.requestAnimationFrame(() => {
-        filtersTriggerRef.current?.focus();
-      });
-    }
-  }, []);
-
-  const updateFiltersPlacement = useCallback(() => {
-    if (!isFiltersOpen || isMobileViewport) return;
-    const triggerRect = filtersTriggerRef.current?.getBoundingClientRect();
-    if (!triggerRect) return;
-
-    const panelHeight = filtersPanelRef.current?.offsetHeight ?? 300;
-    const spaceBelow = window.innerHeight - triggerRect.bottom;
-    const spaceAbove = triggerRect.top;
-    setOpenFiltersAbove(spaceBelow < panelHeight + 16 && spaceAbove > spaceBelow);
-  }, [isFiltersOpen, isMobileViewport]);
-
-  const loadData = useCallback(async () => {
-    setIsLoading(true);
-    setLoadError('');
-    await Promise.all([
-      (async () => {
-        try {
-          const response = await api.get('/mentors/');
-          setMentors(Array.isArray(response.data) ? response.data : []);
-        } catch (error) {
-          let message = 'Unable to load mentors.';
-          if (axios.isAxiosError(error)) {
-            message = error.response?.data?.detail || error.response?.data?.error || message;
-          }
-          setLoadError(message);
-        }
-      })(),
-      (async () => {
-        try {
-          const response = await api.get('/mentorship-requests/');
-          setRequests(Array.isArray(response.data) ? response.data : []);
-        } catch {
-          setRequests([]);
-        }
-      })(),
-      (async () => {
-        try {
-          const response = await fetchProfileMe();
-          setViewer(viewerFromPayload(response));
-        } catch {
-          setViewer({
-            id: null,
-            name: 'Alumni member',
-            role: null,
-            headline: 'Alumni member',
-            location: 'Location not set',
-            avatarUrl: null,
-            avatarVersion: null,
-          });
-        }
-      })(),
-    ]);
-    setIsLoading(false);
-    setIsRetrying(false);
-  }, []);
-
-  useEffect(() => {
-    void loadData();
-  }, [loadData]);
-
-  useEffect(() => {
-    const mediaQuery = window.matchMedia('(max-width: 767px)');
-    const syncViewport = () => setIsMobileViewport(mediaQuery.matches);
-    syncViewport();
-    mediaQuery.addEventListener('change', syncViewport);
-    return () => mediaQuery.removeEventListener('change', syncViewport);
-  }, []);
-
-  useEffect(() => {
-    if (!actionError && !actionMessage) return;
-    const timeout = window.setTimeout(() => {
-      setActionError('');
-      setActionMessage('');
-    }, 4200);
-    return () => window.clearTimeout(timeout);
-  }, [actionError, actionMessage]);
-
-  useEffect(() => {
-    if (!isFiltersOpen || isMobileViewport) return;
-
-    const schedulePlacement = () => {
-      window.requestAnimationFrame(updateFiltersPlacement);
-    };
-
-    schedulePlacement();
-    window.addEventListener('resize', schedulePlacement);
-    window.addEventListener('scroll', schedulePlacement, true);
-    return () => {
-      window.removeEventListener('resize', schedulePlacement);
-      window.removeEventListener('scroll', schedulePlacement, true);
-    };
-  }, [isFiltersOpen, isMobileViewport, updateFiltersPlacement]);
-
-  useEffect(() => {
-    if (!isFiltersOpen || isMobileViewport) return;
-    const onPointerDown = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (filtersPanelRef.current?.contains(target)) return;
-      if (filtersTriggerRef.current?.contains(target)) return;
-      closeFiltersPanel();
-    };
-    document.addEventListener('mousedown', onPointerDown);
-    return () => document.removeEventListener('mousedown', onPointerDown);
-  }, [closeFiltersPanel, isFiltersOpen, isMobileViewport]);
-
-  useEffect(() => {
-    if (!isFiltersOpen || !isMobileViewport || !filtersMobileSheetRef.current) return;
-
-    const sheet = filtersMobileSheetRef.current;
-    const focusable = Array.from(
-      sheet.querySelectorAll<HTMLElement>(
-        'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
-      )
-    ).filter((element) => !element.hasAttribute('disabled'));
-
-    const first = focusable[0];
-    const last = focusable[focusable.length - 1];
-    first?.focus();
-
-    const onTrap = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || focusable.length === 0) return;
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-        return;
-      }
-      if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-
-    sheet.addEventListener('keydown', onTrap);
-    return () => sheet.removeEventListener('keydown', onTrap);
-  }, [isFiltersOpen, isMobileViewport]);
-
-  useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape') return;
-      setIsLeftRailOpen(false);
-      setIsProfileSheetOpen(false);
-      if (isFiltersOpen) {
-        closeFiltersPanel();
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [closeFiltersPanel, isFiltersOpen]);
 
   const myMentorProfile = useMemo(
     () => mentors.find((mentor) => mentor.profile === viewer.id),
@@ -394,7 +253,7 @@ export default function MentorshipPage() {
 
   useEffect(() => {
     if (!myMentorProfile) {
-      setMentorForm(defaultMentorForm);
+      setMentorForm(DEFAULT_MENTOR_FORM);
       return;
     }
     setMentorForm({
@@ -406,7 +265,10 @@ export default function MentorshipPage() {
   }, [myMentorProfile]);
 
   const incomingRequests = useMemo(
-    () => requests.filter((request) => request.mentor_detail?.profile === viewer.id),
+    () =>
+      requests.filter(
+        (request) => request.mentor_detail?.profile === viewer.id && request.status === 'pending'
+      ),
     [requests, viewer.id]
   );
 
@@ -415,1243 +277,1050 @@ export default function MentorshipPage() {
     [requests, viewer.id]
   );
 
+  const activeMentorships = useMemo(() => {
+    if (dashboard?.active_mentorships) return dashboard.active_mentorships;
+    return requests.filter(
+      (request) =>
+        request.status === 'approved' ||
+        request.status === 'scheduled'
+    );
+  }, [dashboard, requests]);
+
+  const completedMentorships = useMemo(
+    () =>
+      requests.filter(
+        (request) =>
+          request.status === 'completed' &&
+          (request.mentee === viewer.id || request.mentor_detail?.profile === viewer.id)
+      ),
+    [requests, viewer.id]
+  );
+
   const outgoingByMentor = useMemo(() => {
-    const map: Record<number, MentorshipRequest> = {};
+    const mapped: Record<number, MentorshipRequest> = {};
     outgoingRequests.forEach((request) => {
-      if (!map[request.mentor]) map[request.mentor] = request;
+      if (!mapped[request.mentor]) mapped[request.mentor] = request;
     });
-    return map;
+    return mapped;
   }, [outgoingRequests]);
 
-  const discoverPool = useMemo(
-    () => mentors.filter((mentor) => mentor.profile !== viewer.id),
-    [mentors, viewer.id]
-  );
+  const feedbackByMentorship = useMemo(() => {
+    const mapped: Record<number, MentorshipFeedback[]> = {};
+    feedback.forEach((item) => {
+      if (!mapped[item.mentorship]) mapped[item.mentorship] = [];
+      mapped[item.mentorship].push(item);
+    });
+    return mapped;
+  }, [feedback]);
 
-  const discoverMentors = useMemo(() => {
-    const keyword = normalize(activeKeyword);
-    const activeFilterKeys = FILTER_LABELS.filter((chip) => filters[chip.key]).map(
-      (chip) => chip.key
-    );
+  const loadViewer = useCallback(async () => {
+    try {
+      const response = await fetchProfileMe();
+      setViewer(viewerFromPayload(response));
+    } catch {
+      setViewer(DEFAULT_VIEWER);
+    }
+  }, []);
 
-    return discoverPool
-      .filter((mentor) => {
-        const searchable = normalize(
-          `${formatName(mentor.profile_detail)} ${mentor.profile_detail.current_occupation || ''} ${mentor.expertise} ${mentor.bio} ${mentor.availability}`
-        );
-        if (keyword && !searchable.includes(keyword)) return false;
-        return activeFilterKeys.every((key) => matchesFilter(mentor, key));
-      })
-      .sort((left, right) => {
-        if (left.is_active !== right.is_active) return left.is_active ? -1 : 1;
-        return formatName(left.profile_detail).localeCompare(formatName(right.profile_detail));
-      });
-  }, [activeKeyword, discoverPool, filters]);
+  const loadMentorshipData = useCallback(async () => {
+    const [requestsResponse, dashboardResponse, feedbackResponse] = await Promise.all([
+      api.get('/mentorship-requests/'),
+      api.get('/mentorship-requests/dashboard/').catch(() => ({ data: null })),
+      api.get('/mentorship-feedback/').catch(() => ({ data: [] })),
+    ]);
+    setRequests(Array.isArray(requestsResponse.data) ? requestsResponse.data : []);
+    setDashboard(dashboardResponse.data || null);
+    setFeedback(Array.isArray(feedbackResponse.data) ? feedbackResponse.data : []);
+  }, []);
 
-  const suggestedMentors = useMemo(
-    () =>
-      discoverPool
-        .filter((mentor) => mentor.is_active)
-        .filter((mentor) => {
-          const request = outgoingByMentor[mentor.id];
-          if (!request) return true;
-          return request.status === 'declined' || request.status === 'completed';
-        })
-        .slice(0, 3),
-    [discoverPool, outgoingByMentor]
-  );
+  const loadMentors = useCallback(async (filters?: MentorSearchFilters) => {
+    setIsLoadingMentors(true);
+    try {
+      const params = {
+        q: (filters?.q || '').trim() || undefined,
+        field_of_study: (filters?.field_of_study || '').trim() || undefined,
+        industry: (filters?.industry || '').trim() || undefined,
+        available: filters?.available ? 'true' : undefined,
+      };
+      const response = await api.get('/mentors/', { params });
+      setMentors(Array.isArray(response.data) ? response.data : []);
+    } catch (error) {
+      setLoadError(getErrorMessage(error, 'Unable to load mentors.'));
+    } finally {
+      setIsLoadingMentors(false);
+    }
+  }, []);
 
-  const incomingPreview = showAllIncoming ? incomingRequests : incomingRequests.slice(0, 3);
-  const activeFilterCount = Object.values(filters).filter(Boolean).length;
+  const loadAll = useCallback(async (filters?: MentorSearchFilters) => {
+    setIsLoading(true);
+    setLoadError('');
+    try {
+      await Promise.all([
+        loadViewer(),
+        loadMentors(filters),
+        loadMentorshipData(),
+      ]);
+    } catch (error) {
+      setLoadError(getErrorMessage(error, 'Unable to load mentorship data.'));
+    } finally {
+      setIsLoading(false);
+    }
+  }, [loadMentorshipData, loadMentors, loadViewer]);
 
-  const saveMentorProfile = async (nextForm: MentorFormState, message: string) => {
+  useEffect(() => {
+    void loadAll({ available: onlyAvailable });
+  }, [loadAll]);
+
+  useEffect(() => {
+    if (!actionError && !actionMessage) return;
+    const timeout = window.setTimeout(() => {
+      setActionError('');
+      setActionMessage('');
+    }, 4200);
+    return () => window.clearTimeout(timeout);
+  }, [actionError, actionMessage]);
+
+  const refreshMentorshipData = useCallback(async () => {
+    await loadMentorshipData();
+  }, [loadMentorshipData]);
+
+  const handleSearch = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    await loadMentors({
+      q: searchQuery,
+      field_of_study: fieldOfStudy,
+      industry,
+      available: onlyAvailable,
+    });
+  };
+
+  const saveMentorProfile = async () => {
     setIsSavingProfile(true);
     setActionError('');
     setActionMessage('');
     try {
       if (myMentorProfile) {
-        const response = await api.patch(`/mentors/${myMentorProfile.id}/`, nextForm);
-        setMentors((previous) =>
-          previous.map((mentor) => (mentor.id === myMentorProfile.id ? response.data : mentor))
-        );
+        await api.patch(`/mentors/${myMentorProfile.id}/`, mentorForm);
       } else {
-        const response = await api.post('/mentors/', nextForm);
-        setMentors((previous) => [response.data, ...previous]);
+        await api.post('/mentors/', mentorForm);
       }
-      setActionMessage(message);
-      return true;
+      await loadMentors();
+      setActionMessage('Mentor profile saved.');
     } catch (error) {
-      let text = 'Unable to save mentor profile.';
-      if (axios.isAxiosError(error)) {
-        text = error.response?.data?.detail || error.response?.data?.error || text;
-      }
-      setActionError(text);
-      return false;
+      setActionError(getErrorMessage(error, 'Unable to save mentor profile.'));
     } finally {
       setIsSavingProfile(false);
     }
   };
 
-  const handleProfileSave = async () => {
-    const ok = await saveMentorProfile(mentorForm, 'Mentor profile updated.');
-    if (ok) {
-      setIsProfileEditorOpen(false);
-      setIsProfileSheetOpen(false);
-    }
-  };
-
-  const handleToggleAccepting = async () => {
-    const previous = mentorForm;
-    const next = { ...mentorForm, is_active: !mentorForm.is_active };
-    setMentorForm(next);
-    const ok = await saveMentorProfile(
-      next,
-      next.is_active
-        ? 'You are now accepting mentorship requests.'
-        : 'You are no longer accepting mentorship requests.'
-    );
-    if (!ok) {
-      setMentorForm(previous);
-    }
-  };
-
   const handleRequestMentor = async (mentorId: number) => {
-    setIsSendingRequestId(mentorId);
+    setPendingAction(`request-${mentorId}`);
     setActionError('');
     setActionMessage('');
     try {
-      const response = await api.post('/mentorship-requests/', {
+      await api.post('/mentorship-requests/', {
         mentor: mentorId,
-        message: '',
+        message: requestMessageByMentor[mentorId] || '',
       });
-      setRequests((previous) => [response.data, ...previous]);
+      setRequestMessageByMentor((previous) => ({ ...previous, [mentorId]: '' }));
+      await refreshMentorshipData();
       setActionMessage('Mentorship request sent.');
     } catch (error) {
-      let message = 'Unable to send mentorship request.';
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setActionError(message);
+      setActionError(getErrorMessage(error, 'Unable to send mentorship request.'));
     } finally {
-      setIsSendingRequestId(null);
+      setPendingAction(null);
     }
   };
 
-  const handleIncomingStatus = async (
+  const handleIncomingDecision = async (
     requestId: number,
-    status: 'approved' | 'declined'
+    decision: 'approve' | 'decline'
   ) => {
-    setIsUpdatingRequestId(requestId);
+    setPendingAction(`${decision}-${requestId}`);
     setActionError('');
     setActionMessage('');
     try {
-      const response = await api.patch(`/mentorship-requests/${requestId}/`, { status });
-      setRequests((previous) =>
-        previous.map((request) => (request.id === requestId ? response.data : request))
-      );
-      setActionMessage(status === 'approved' ? 'Request accepted.' : 'Request declined.');
+      await api.post(`/mentorship-requests/${requestId}/${decision}/`, {});
+      await refreshMentorshipData();
+      setActionMessage(decision === 'approve' ? 'Mentorship approved.' : 'Mentorship declined.');
     } catch (error) {
-      let message = 'Unable to update mentorship request.';
-      if (axios.isAxiosError(error)) {
-        message = error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setActionError(message);
+      setActionError(getErrorMessage(error, 'Unable to update mentorship request.'));
     } finally {
-      setIsUpdatingRequestId(null);
+      setPendingAction(null);
     }
   };
 
-  const submitSearch = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setActiveKeyword(keywordInput.trim());
+  const openScheduleEditor = (request: MentorshipRequest) => {
+    setActiveScheduleRequestId(request.id);
+    setScheduleDraftByRequest((previous) => ({
+      ...previous,
+      [request.id]: previous[request.id] || {
+        scheduledAtLocal: toLocalDateTimeInput(request.scheduled_at),
+        timezone:
+          request.scheduled_timezone ||
+          Intl.DateTimeFormat().resolvedOptions().timeZone ||
+          '',
+        location: request.scheduled_location || '',
+        durationMinutes:
+          request.session_duration_minutes != null
+            ? String(request.session_duration_minutes)
+            : '',
+        note: request.schedule_note || '',
+      },
+    }));
   };
 
-  const clearFilters = () => {
-    setFilters(DEFAULT_FILTERS);
-    setKeywordInput('');
-    setActiveKeyword('');
-  };
-
-  const openProfileEditor = () => {
-    if (isMobileViewport) {
-      setIsProfileSheetOpen(true);
+  const scheduleMentorship = async (requestId: number) => {
+    const draft = scheduleDraftByRequest[requestId];
+    if (!draft?.scheduledAtLocal) {
+      setActionError('Scheduled date and time are required.');
       return;
     }
-    setIsProfileEditorOpen(true);
-    window.requestAnimationFrame(() => {
-      profileRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    });
+    const parsedLocal = new Date(draft.scheduledAtLocal);
+    if (Number.isNaN(parsedLocal.getTime())) {
+      setActionError('Invalid scheduled date and time.');
+      return;
+    }
+
+    setPendingAction(`schedule-${requestId}`);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await api.post(`/mentorship-requests/${requestId}/schedule/`, {
+        scheduled_at: parsedLocal.toISOString(),
+        scheduled_timezone: draft.timezone,
+        scheduled_location: draft.location,
+        session_duration_minutes: draft.durationMinutes ? Number(draft.durationMinutes) : null,
+        schedule_note: draft.note,
+      });
+      setActiveScheduleRequestId(null);
+      await refreshMentorshipData();
+      setActionMessage('Session scheduled.');
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Unable to schedule mentorship session.'));
+    } finally {
+      setPendingAction(null);
+    }
   };
 
-  const scrollToSection = (section: 'discover' | 'incoming' | 'profile') => {
-    const target =
-      section === 'discover'
-        ? discoverRef.current
-        : section === 'incoming'
-          ? incomingRef.current
-          : profileRef.current;
-    target?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-    setIsLeftRailOpen(false);
+  const completeMentorship = async (requestId: number) => {
+    setPendingAction(`complete-${requestId}`);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await api.post(`/mentorship-requests/${requestId}/complete/`, {});
+      await refreshMentorshipData();
+      setActionMessage('Mentorship marked as completed.');
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Unable to complete mentorship.'));
+    } finally {
+      setPendingAction(null);
+    }
   };
 
-  const leftRail = (
-    <div className="space-y-4">
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardContent className="p-5">
-          <div className="flex items-center gap-3">
-            <Image
-              src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
-              alt={`${viewer.name} profile`}
-              width={48}
-              height={48}
-              className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{viewer.name}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.headline}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.location}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
+  const openChat = async (request: MentorshipRequest) => {
+    setPendingAction(`chat-${request.id}`);
+    setActionError('');
+    try {
+      const response = await api.post(`/mentorship-requests/${request.id}/open-chat/`, {});
+      const messagingUrl = response.data?.messaging_url;
+      if (typeof messagingUrl === 'string' && messagingUrl) {
+        router.push(messagingUrl);
+        return;
+      }
+      const conversationId = response.data?.conversation_id;
+      if (typeof conversationId === 'string' && conversationId) {
+        router.push(`/messaging/${conversationId}`);
+        return;
+      }
+      const counterpart = getCounterpart(request, viewer.id);
+      router.push(`/messaging?userId=${counterpart.id}`);
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Unable to open mentorship chat.'));
+    } finally {
+      setPendingAction(null);
+    }
+  };
 
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Mentorship menu</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0">
-          <button
-            type="button"
-            onClick={() => scrollToSection('discover')}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Search className="h-4 w-4 text-slate-500" />
-              Discover mentors
-            </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-              {discoverMentors.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('incoming')}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Users className="h-4 w-4 text-slate-500" />
-              Incoming requests
-            </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-              {incomingRequests.length}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => scrollToSection('profile')}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <span className="inline-flex items-center gap-2">
-              <UserCheck className="h-4 w-4 text-slate-500" />
-              Your mentor profile
-            </span>
-            <ChevronRight className="h-4 w-4 text-slate-400" />
-          </button>
-        </CardContent>
-      </Card>
-    </div>
-  );
+  const submitFeedback = async (requestId: number) => {
+    const draft = ratingDraftByRequest[requestId];
+    const rating = Number(draft?.rating || 0);
+    if (!rating || rating < 1 || rating > 5) {
+      setActionError('Choose a rating between 1 and 5.');
+      return;
+    }
 
-  const rightRailContent = (
-    <>
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Suggested mentors</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3 pt-0">
-          {suggestedMentors.length === 0 ? (
-            <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-center">
-              <p className="text-sm font-medium text-slate-900">No suggestions yet</p>
-              <p className="mt-1 text-xs text-slate-500">Check back soon for new mentors.</p>
-            </div>
-          ) : (
-            <>
-              {suggestedMentors.map((mentor) => (
-                <button
-                  key={`suggested-mentor-${mentor.id}`}
-                  type="button"
-                  onClick={() => scrollToSection('discover')}
-                  className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left transition-colors hover:bg-slate-50"
-                >
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Image
-                      src={getAvatarSrc(
-                        mentor.profile_detail.profile_picture_url || null,
-                        mentor.profile_detail.avatar_version || null
-                      )}
-                      alt={`${formatName(mentor.profile_detail)} profile`}
-                      width={32}
-                      height={32}
-                      className="h-8 w-8 rounded-full border border-[#E5E7EB] object-cover"
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">
-                        {formatName(mentor.profile_detail)}
-                      </p>
-                      <p className="truncate text-xs text-slate-500">
-                        {mentor.profile_detail.current_occupation || 'Alumni mentor'}
-                      </p>
-                    </div>
-                  </div>
-                  <ChevronRight className="h-4 w-4 shrink-0 text-slate-400" />
-                </button>
-              ))}
-              <button
-                type="button"
-                onClick={() => scrollToSection('discover')}
-                className="text-sm font-medium text-primary-700 hover:underline"
-              >
-                View all mentors
-              </button>
-            </>
-          )}
-        </CardContent>
-      </Card>
+    setPendingAction(`feedback-${requestId}`);
+    setActionError('');
+    setActionMessage('');
+    try {
+      await api.post('/mentorship-feedback/', {
+        mentorship: requestId,
+        rating,
+        notes: draft?.notes || '',
+      });
+      await refreshMentorshipData();
+      setRatingDraftByRequest((previous) => ({
+        ...previous,
+        [requestId]: { rating: '', notes: '' },
+      }));
+      setActionMessage('Feedback submitted.');
+    } catch (error) {
+      setActionError(getErrorMessage(error, 'Unable to submit feedback.'));
+    } finally {
+      setPendingAction(null);
+    }
+  };
 
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Mentorship tips</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <p>Set one clear goal before your first mentorship session.</p>
-          <p>Share context early so mentors can give practical guidance faster.</p>
-          <p>Follow up with a summary and next steps within 24 hours.</p>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Your activity</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Requests sent</span>
-            <span className="font-semibold text-slate-900">{outgoingRequests.length}</span>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Requests received</span>
-            <span className="font-semibold text-slate-900">{incomingRequests.length}</span>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Accepting requests</span>
-            <span className="font-semibold text-slate-900">
-              {mentorForm.is_active ? 'Yes' : 'No'}
-            </span>
-          </div>
-        </CardContent>
-      </Card>
-    </>
-  );
+  const mentorCards = mentors.filter((mentor) => mentor.profile !== viewer.id);
 
   return (
     <AppShell title="Mentorship">
       <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
-        <div className="mx-auto mt-6 w-full max-w-[1408px]">
-          <div className="grid gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
-            <aside className="hidden xl:block">
-              <div className="sticky top-20">{leftRail}</div>
-            </aside>
+        <div className="mx-auto mt-6 w-full max-w-[1320px] space-y-6">
+          <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+            <CardContent className="space-y-4 p-5">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div>
+                  <h1 className="text-[20px] font-semibold text-slate-900">Mentorship Matching</h1>
+                  <p className="mt-1 text-sm text-slate-600">
+                    Discover alumni mentors, request mentorship, schedule sessions, and track
+                    active mentorships.
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 rounded-full border-[#E5E7EB]"
+                  onClick={() =>
+                    void loadAll({
+                      q: searchQuery,
+                      field_of_study: fieldOfStudy,
+                      industry,
+                      available: onlyAvailable,
+                    })
+                  }
+                  disabled={isLoading}
+                >
+                  Refresh
+                </Button>
+              </div>
 
-            <main className="min-w-0 space-y-4">
+              <form
+                className="grid gap-2 md:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)_minmax(0,1fr)_auto]"
+                onSubmit={(event) => void handleSearch(event)}
+              >
+                <Input
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  placeholder="Search mentors by keyword"
+                  className="h-10 rounded-xl border-[#E5E7EB]"
+                />
+                <Input
+                  value={fieldOfStudy}
+                  onChange={(event) => setFieldOfStudy(event.target.value)}
+                  placeholder="Field of study"
+                  className="h-10 rounded-xl border-[#E5E7EB]"
+                />
+                <Input
+                  value={industry}
+                  onChange={(event) => setIndustry(event.target.value)}
+                  placeholder="Industry"
+                  className="h-10 rounded-xl border-[#E5E7EB]"
+                />
+                <Button
+                  type="submit"
+                  className="h-10 rounded-xl bg-primary-800 text-white hover:bg-primary-900"
+                  disabled={isLoadingMentors}
+                >
+                  <Search className="mr-2 h-4 w-4" />
+                  {isLoadingMentors ? 'Searching...' : 'Search'}
+                </Button>
+              </form>
+
+              <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                <input
+                  type="checkbox"
+                  checked={onlyAvailable}
+                  onChange={(event) => setOnlyAvailable(event.target.checked)}
+                  className="h-4 w-4 accent-[#003366]"
+                />
+                Only show mentors currently accepting requests
+              </label>
+            </CardContent>
+          </Card>
+
+          {loadError ? (
+            <Card className="rounded-xl border border-red-200 bg-red-50/70 shadow-none">
+              <CardContent className="p-4 text-sm text-red-700">{loadError}</CardContent>
+            </Card>
+          ) : null}
+
+          {actionError ? (
+            <Card className="rounded-xl border border-red-200 bg-red-50/70 shadow-none">
+              <CardContent className="p-4 text-sm text-red-700">{actionError}</CardContent>
+            </Card>
+          ) : null}
+
+          {actionMessage ? (
+            <Card className="rounded-xl border border-emerald-200 bg-emerald-50 shadow-none">
+              <CardContent className="p-4 text-sm text-emerald-800">{actionMessage}</CardContent>
+            </Card>
+          ) : null}
+
+          <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
+            <div className="space-y-6">
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h1 className="text-[20px] font-semibold text-slate-900">Mentorship</h1>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Find mentors, request guidance, and manage your mentorship profile.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="h-10 rounded-full border-[#E5E7EB] text-slate-700 xl:hidden"
-                        onClick={() => setIsLeftRailOpen(true)}
-                      >
-                        Mentorship menu
-                        <ChevronRight className="ml-1 h-4 w-4" />
-                      </Button>
-                      {myMentorProfile ? (
-                        <>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="h-10 rounded-full border-[#E5E7EB]"
-                            onClick={openProfileEditor}
-                          >
-                            Edit mentor profile
-                          </Button>
-                          <button
-                            type="button"
-                            onClick={() => scrollToSection('incoming')}
-                            className="text-sm font-medium text-primary-700 hover:underline"
-                          >
-                            View requests
-                          </button>
-                        </>
-                      ) : (
-                        <Button
-                          type="button"
-                          className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                          onClick={openProfileEditor}
-                        >
-                          Become a mentor
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-
-                  <form
-                    className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto_auto]"
-                    onSubmit={submitSearch}
-                  >
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <Input
-                        value={keywordInput}
-                        onChange={(event) => setKeywordInput(event.target.value)}
-                        placeholder="Search mentors by name, skill, industry"
-                        aria-label="Search mentors by name, skill, industry"
-                        className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-9"
-                      />
-                      {keywordInput ? (
-                        <button
-                          type="button"
-                          aria-label="Clear mentor search"
-                          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
-                          onClick={() => {
-                            setKeywordInput('');
-                            setActiveKeyword('');
-                          }}
-                        >
-                          <X className="h-4 w-4" />
-                        </button>
-                      ) : null}
-                    </div>
-
-                    <div className="relative">
-                      <Button
-                        ref={filtersTriggerRef}
-                        type="button"
-                        variant="outline"
-                        className="h-10 rounded-full border-[#E5E7EB]"
-                        aria-label="Open mentor filters"
-                        aria-haspopup="dialog"
-                        aria-expanded={isFiltersOpen}
-                        aria-controls="mentorship-filters-panel"
-                        onClick={() => {
-                          if (isFiltersOpen) {
-                            closeFiltersPanel(false);
-                            return;
-                          }
-                          setIsFiltersOpen(true);
-                        }}
-                      >
-                        <Filter className="mr-2 h-4 w-4" />
-                        Filters
-                        {activeFilterCount ? (
-                          <span className="ml-2 rounded-full bg-primary-50 px-2 py-0.5 text-xs text-primary-700">
-                            {activeFilterCount}
-                          </span>
-                        ) : null}
-                      </Button>
-
-                      {isFiltersOpen && !isMobileViewport ? (
-                        <section
-                          id="mentorship-filters-panel"
-                          ref={filtersPanelRef}
-                          role="dialog"
-                          aria-modal="false"
-                          aria-label="Mentor filters"
-                          className={cn(
-                            'absolute right-0 z-40 w-[340px] max-w-[calc(100vw-2rem)] rounded-xl border border-[#E5E7EB] bg-white p-5 shadow-[0_18px_40px_rgba(15,23,42,0.14)]',
-                            openFiltersAbove ? 'bottom-[calc(100%+8px)]' : 'top-[calc(100%+8px)]'
-                          )}
-                        >
-                          <div className="mb-4 flex items-center justify-between">
-                            <h2 className="text-base font-semibold text-slate-900">Mentor filters</h2>
-                            <Button
-                              type="button"
-                              variant="ghost"
-                              size="icon"
-                              aria-label="Close mentor filters"
-                              onClick={() => closeFiltersPanel()}
-                            >
-                              <X className="h-4 w-4" />
-                            </Button>
-                          </div>
-
-                          <div className="space-y-3">
-                            {FILTER_LABELS.map((chip) => (
-                              <label
-                                key={`desktop-mentor-filter-${chip.key}`}
-                                className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700"
-                              >
-                                <span>{chip.label}</span>
-                                <input
-                                  type="checkbox"
-                                  checked={filters[chip.key]}
-                                  onChange={() =>
-                                    setFilters((previous) => ({
-                                      ...previous,
-                                      [chip.key]: !previous[chip.key],
-                                    }))
-                                  }
-                                  className="h-4 w-4 accent-[#003366]"
-                                />
-                              </label>
-                            ))}
-                          </div>
-
-                          <div className="mt-5 flex gap-2">
-                            <Button
-                              type="button"
-                              className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900"
-                              onClick={() => closeFiltersPanel()}
-                            >
-                              Apply filters
-                            </Button>
-                            <Button
-                              type="button"
-                              variant="outline"
-                              className="h-10 flex-1 rounded-full border-[#E5E7EB]"
-                              onClick={clearFilters}
-                            >
-                              Reset
-                            </Button>
-                          </div>
-                        </section>
-                      ) : null}
-                    </div>
-
-                    <Button
-                      type="submit"
-                      className="h-10 rounded-full bg-primary-800 text-white hover:bg-primary-900"
-                    >
-                      Search
-                    </Button>
-                  </form>
-
-                  <div className="flex gap-2 overflow-x-auto pb-1">
-                    {FILTER_LABELS.map((chip) => (
-                      <button
-                        key={`chip-${chip.key}`}
-                        type="button"
-                        aria-pressed={filters[chip.key]}
-                        onClick={() =>
-                          setFilters((previous) => ({
-                            ...previous,
-                            [chip.key]: !previous[chip.key],
-                          }))
-                        }
-                        className={cn(
-                          'whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors',
-                          filters[chip.key]
-                            ? 'border-primary-200 bg-primary-50 text-primary-800'
-                            : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300'
-                        )}
-                      >
-                        {chip.label}
-                      </button>
-                    ))}
-                  </div>
-                </CardContent>
-              </Card>
-
-              {loadError ? (
-                <Card
-                  role="alert"
-                  aria-live="polite"
-                  className="rounded-xl border border-red-200 bg-red-50/70 shadow-none"
-                >
-                  <CardContent className="flex flex-wrap items-center justify-between gap-3 p-4">
-                    <div className="flex items-start gap-2">
-                      <AlertCircle className="mt-0.5 h-4 w-4 text-red-700" />
-                      <div>
-                        <p className="text-sm font-semibold text-red-800">Unable to load mentors</p>
-                        <p className="text-sm text-red-700">{loadError}</p>
-                      </div>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 rounded-full border-red-200 bg-white text-red-700 hover:bg-red-50"
-                      onClick={() => {
-                        setIsRetrying(true);
-                        void loadData();
-                      }}
-                      disabled={isRetrying}
-                    >
-                      {isRetrying ? 'Retrying...' : 'Retry'}
-                    </Button>
-                  </CardContent>
-                </Card>
-              ) : null}
-
-              {actionError ? (
-                <Card
-                  role="alert"
-                  aria-live="polite"
-                  className="rounded-xl border border-red-200 bg-red-50/70 shadow-none"
-                >
-                  <CardContent className="p-4 text-sm text-red-700">{actionError}</CardContent>
-                </Card>
-              ) : null}
-
-              {actionMessage ? (
-                <Card
-                  role="status"
-                  aria-live="polite"
-                  className="rounded-xl border border-emerald-200 bg-emerald-50 shadow-none"
-                >
-                  <CardContent className="p-4 text-sm text-emerald-800">{actionMessage}</CardContent>
-                </Card>
-              ) : null}
-
-              <Card ref={discoverRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <CardTitle className="text-[18px] font-semibold text-slate-900">
-                      Discover mentors
-                    </CardTitle>
-                    <span className="text-sm text-slate-500">{discoverMentors.length} results</span>
-                  </div>
+                  <CardTitle className="text-[18px] font-semibold text-slate-900">
+                    Discover mentors
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                   {isLoading ? (
-                    <>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                    </>
-                  ) : discoverPool.length === 0 ? (
-                    <Card className="rounded-xl border border-[#E5E7EB] bg-white shadow-none">
-                      <CardContent className="space-y-3 p-6 text-center">
-                        <Sparkles className="mx-auto h-5 w-5 text-slate-400" />
-                        <div>
-                          <p className="text-base font-semibold text-slate-900">
-                            No mentors available right now
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            Check back soon as alumni mentors join.
-                          </p>
-                        </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-10 rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
-                          onClick={() => void loadData()}
-                        >
-                          Check back soon
-                        </Button>
-                      </CardContent>
-                    </Card>
-                  ) : discoverMentors.length === 0 ? (
-                    <Card className="rounded-xl border border-[#E5E7EB] bg-white shadow-none">
-                      <CardContent className="space-y-3 p-6 text-center">
-                        <p className="text-base font-semibold text-slate-900">
-                          No mentors match your filters
-                        </p>
-                        <p className="text-sm text-slate-500">
-                          Try clearing filters to see more mentor profiles.
-                        </p>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-10 rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
-                          onClick={clearFilters}
-                        >
-                          Clear filters
-                        </Button>
-                      </CardContent>
-                    </Card>
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-5 text-sm text-slate-500">
+                      Loading mentors...
+                    </div>
+                  ) : mentorCards.length === 0 ? (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-5 text-sm text-slate-500">
+                      No mentors match your search filters.
+                    </div>
                   ) : (
-                    discoverMentors.map((mentor) => {
-                      const outgoingRequest = outgoingByMentor[mentor.id];
-                      const status = outgoingRequest?.status;
-                      const canRequestAgain = status === 'declined' || status === 'completed';
-                      const canRequest = !outgoingRequest || canRequestAgain;
-                      const tags = mentorTags(mentor);
+                    mentorCards.map((mentor) => {
+                      const request = outgoingByMentor[mentor.id];
+                      const canRequest =
+                        !request ||
+                        request.status === 'declined' ||
+                        request.status === 'completed';
+                      const isRequesting = pendingAction === `request-${mentor.id}`;
 
                       return (
-                        <Card
+                        <div
                           key={mentor.id}
-                          className="rounded-xl border border-[#E5E7EB] shadow-none transition-shadow hover:shadow-[0_6px_20px_rgba(15,23,42,0.06)]"
+                          className="rounded-xl border border-[#E5E7EB] bg-white p-4"
                         >
-                          <CardContent className="p-5">
-                            <div className="flex gap-4">
-                              <Image
-                                src={getAvatarSrc(
-                                  mentor.profile_detail.profile_picture_url || null,
-                                  mentor.profile_detail.avatar_version || null
-                                )}
-                                alt={`${formatName(mentor.profile_detail)} profile`}
-                                width={48}
-                                height={48}
-                                className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div className="min-w-0">
-                                    <p className="truncate text-base font-semibold text-slate-900">
-                                      {formatName(mentor.profile_detail)}
-                                    </p>
-                                    <p className="mt-1 text-sm text-slate-600">
-                                      {mentor.profile_detail.current_occupation || 'Alumni mentor'}
-                                    </p>
-                                    <p className="mt-1 text-xs text-slate-500">
-                                      {mentor.is_active ? 'Accepting requests' : 'Not accepting requests'}
-                                      {mentor.availability ? ` | ${mentor.availability}` : ''}
-                                    </p>
-                                  </div>
-                                  {status && !canRequest ? (
-                                    <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
-                                      {requestStatusLabel(status)}
-                                    </span>
-                                  ) : null}
-                                </div>
-
-                                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                                  {tags.length ? (
-                                    tags.map((tag) => (
-                                      <span
-                                        key={`${mentor.id}-${tag}`}
-                                        className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-0.5 text-slate-600"
-                                      >
-                                        {tag}
-                                      </span>
-                                    ))
-                                  ) : (
-                                    <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-0.5 text-slate-600">
-                                      General guidance
-                                    </span>
-                                  )}
-                                </div>
-
-                                {mentor.bio ? (
-                                  <p className="mt-3 text-sm text-slate-600">
-                                    {mentor.bio.length > 160
-                                      ? `${mentor.bio.slice(0, 160)}...`
-                                      : mentor.bio}
-                                  </p>
+                          <div className="flex gap-3">
+                            <Image
+                              src={getAvatarSrc(
+                                mentor.profile_detail.profile_picture_url || null,
+                                mentor.profile_detail.avatar_version || null
+                              )}
+                              alt={`${formatName(mentor.profile_detail)} profile`}
+                              width={44}
+                              height={44}
+                              className="h-11 w-11 rounded-full border border-[#E5E7EB] object-cover"
+                            />
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-center justify-between gap-2">
+                                <p className="truncate text-base font-semibold text-slate-900">
+                                  {formatName(mentor.profile_detail)}
+                                </p>
+                                {request ? (
+                                  <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-1 text-xs font-medium text-slate-600">
+                                    {requestStatusLabel(request.status)}
+                                  </span>
                                 ) : null}
-
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                  <Button
-                                    type="button"
-                                    className="h-9 w-full rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900 sm:w-auto"
-                                    onClick={() => void handleRequestMentor(mentor.id)}
-                                    disabled={
-                                      isSendingRequestId === mentor.id ||
-                                      !mentor.is_active ||
-                                      !canRequest
-                                    }
-                                  >
-                                    {isSendingRequestId === mentor.id
-                                      ? 'Sending...'
-                                      : canRequestAgain
-                                        ? 'Request again'
-                                        : 'Request mentorship'}
-                                  </Button>
-                                  <Link href={`/u/${mentor.profile_detail.user.username}`}>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      className="h-9 w-full rounded-full border-[#E5E7EB] px-4 sm:w-auto"
-                                    >
-                                      View profile
-                                    </Button>
-                                  </Link>
-                                </div>
                               </div>
+                              <p className="mt-1 text-sm text-slate-600">
+                                {mentor.profile_detail.current_occupation || 'Alumni mentor'}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Program: {mentor.profile_detail.program || 'Not provided'}
+                              </p>
+                              <p className="mt-1 text-xs text-slate-500">
+                                Availability: {mentor.availability || 'Not provided'}
+                              </p>
+                              <p className="mt-2 text-sm text-slate-700">
+                                {mentor.bio || 'No mentor bio available yet.'}
+                              </p>
+                              <p className="mt-2 text-sm text-slate-700">
+                                <span className="font-medium text-slate-900">Expertise:</span>{' '}
+                                {mentor.expertise || 'General mentorship support'}
+                              </p>
                             </div>
-                          </CardContent>
-                        </Card>
+                          </div>
+
+                          <div className="mt-4 space-y-2">
+                            <Input
+                              value={requestMessageByMentor[mentor.id] || ''}
+                              onChange={(event) =>
+                                setRequestMessageByMentor((previous) => ({
+                                  ...previous,
+                                  [mentor.id]: event.target.value,
+                                }))
+                              }
+                              placeholder="Add a short request message (optional)"
+                              className="h-10 rounded-xl border-[#E5E7EB]"
+                              disabled={!canRequest}
+                            />
+                            <div className="flex flex-wrap gap-2">
+                              <Button
+                                type="button"
+                                className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                                onClick={() => void handleRequestMentor(mentor.id)}
+                                disabled={
+                                  !mentor.is_active ||
+                                  !canRequest ||
+                                  viewer.role !== 'student' ||
+                                  isRequesting
+                                }
+                              >
+                                {isRequesting
+                                  ? 'Sending...'
+                                  : canRequest
+                                    ? 'Request mentorship'
+                                    : 'Request unavailable'}
+                              </Button>
+                              <Link href={`/u/${mentor.profile_detail.user.username}`}>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="h-9 rounded-full border-[#E5E7EB]"
+                                >
+                                  View profile
+                                </Button>
+                              </Link>
+                            </div>
+                          </div>
+                        </div>
                       );
                     })
                   )}
                 </CardContent>
               </Card>
 
-              <Card ref={incomingRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <CardTitle className="text-[18px] font-semibold text-slate-900">
-                      Incoming requests
-                    </CardTitle>
-                    <span className="text-sm text-slate-500">{incomingRequests.length}</span>
-                  </div>
+                  <CardTitle className="text-[18px] font-semibold text-slate-900">
+                    Incoming mentorship requests
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
-                  {isLoading ? (
-                    <>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-20 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-20 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                    </>
-                  ) : incomingRequests.length === 0 ? (
-                    <Card className="rounded-xl border border-[#E5E7EB] bg-white shadow-none">
-                      <CardContent className="space-y-2 p-6 text-center">
-                        <p className="text-base font-semibold text-slate-900">No incoming requests</p>
-                        <p className="text-sm text-slate-500">
-                          When alumni request mentorship, they will appear here.
-                        </p>
-                      </CardContent>
-                    </Card>
+                  {incomingRequests.length === 0 ? (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-5 text-sm text-slate-500">
+                      No pending incoming mentorship requests.
+                    </div>
                   ) : (
-                    <>
-                      {incomingPreview.map((request) => (
+                    incomingRequests.map((request) => {
+                      const approving = pendingAction === `approve-${request.id}`;
+                      const declining = pendingAction === `decline-${request.id}`;
+                      return (
                         <div
                           key={request.id}
-                          className="flex flex-col gap-3 rounded-xl border border-[#E5E7EB] p-4 sm:flex-row sm:items-center sm:justify-between"
+                          className="rounded-xl border border-[#E5E7EB] bg-white p-4"
                         >
-                          <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex items-start gap-3">
                             <Image
                               src={getAvatarSrc(
                                 request.mentee_detail.profile_picture_url || null,
                                 request.mentee_detail.avatar_version || null
                               )}
                               alt={`${formatName(request.mentee_detail)} profile`}
-                              width={44}
-                              height={44}
-                              className="h-11 w-11 rounded-full border border-[#E5E7EB] object-cover"
+                              width={40}
+                              height={40}
+                              className="h-10 w-10 rounded-full border border-[#E5E7EB] object-cover"
                             />
-                            <div className="min-w-0">
-                              <p className="truncate text-sm font-semibold text-slate-900">
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-semibold text-slate-900">
                                 {formatName(request.mentee_detail)}
                               </p>
-                              <p className="truncate text-sm text-slate-600">
-                                {request.mentee_detail.current_occupation || 'Alumni member'}
-                              </p>
-                              <p className="truncate text-xs text-slate-500">
+                              <p className="text-xs text-slate-500">
                                 {request.message || 'Requested mentorship support.'}
                               </p>
                             </div>
                           </div>
-
-                          {request.status === 'pending' ? (
-                            <div className="flex items-center gap-2">
-                              <button
-                                type="button"
-                                onClick={() => void handleIncomingStatus(request.id, 'declined')}
-                                disabled={isUpdatingRequestId === request.id}
-                                className="h-9 px-3 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 disabled:opacity-60"
-                              >
-                                Decline
-                              </button>
-                              <Button
-                                type="button"
-                                className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                                onClick={() => void handleIncomingStatus(request.id, 'approved')}
-                                disabled={isUpdatingRequestId === request.id}
-                              >
-                                {isUpdatingRequestId === request.id ? 'Updating...' : 'Accept'}
-                              </Button>
-                            </div>
-                          ) : (
-                            <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-3 py-1 text-xs font-medium text-slate-600">
-                              {requestStatusLabel(request.status)}
-                            </span>
-                          )}
+                          <div className="mt-3 flex gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-9 rounded-full border-[#E5E7EB]"
+                              onClick={() => void handleIncomingDecision(request.id, 'decline')}
+                              disabled={approving || declining}
+                            >
+                              {declining ? 'Declining...' : 'Decline'}
+                            </Button>
+                            <Button
+                              type="button"
+                              className="h-9 rounded-full bg-primary-800 text-white hover:bg-primary-900"
+                              onClick={() => void handleIncomingDecision(request.id, 'approve')}
+                              disabled={approving || declining}
+                            >
+                              {approving ? 'Approving...' : 'Approve'}
+                            </Button>
+                          </div>
                         </div>
-                      ))}
-
-                      {incomingRequests.length > 3 ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowAllIncoming((previous) => !previous)}
-                          className="text-sm font-medium text-primary-700 hover:underline"
-                        >
-                          {showAllIncoming ? 'Show fewer' : 'Show all'}
-                        </button>
-                      ) : null}
-                    </>
+                      );
+                    })
                   )}
                 </CardContent>
               </Card>
 
-              <Card ref={profileRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-3">
                   <CardTitle className="text-[18px] font-semibold text-slate-900">
-                    Your mentor profile
+                    Active mentorship dashboard
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4 pt-0">
-                  <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                    <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="space-y-2">
-                        <span
-                          className={cn(
-                            'inline-flex rounded-full border px-2.5 py-1 text-xs font-semibold',
-                            mentorForm.is_active
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-[#E5E7EB] bg-slate-50 text-slate-600'
-                          )}
-                        >
-                          {mentorForm.is_active ? 'Accepting requests' : 'Not accepting'}
-                        </span>
-                        <p className="text-sm text-slate-700">
-                          <span className="font-medium text-slate-900">Expertise:</span>{' '}
-                          {mentorForm.expertise || 'Add expertise areas to help mentees find you.'}
-                        </p>
-                        <p className="text-sm text-slate-700">
-                          <span className="font-medium text-slate-900">Availability:</span>{' '}
-                          {mentorForm.availability || 'Set your preferred availability.'}
-                        </p>
-                        <p className="text-sm text-slate-600">
-                          {mentorForm.bio || 'Add a short mentor bio for context.'}
-                        </p>
-                      </div>
+                  {activeMentorships.length === 0 ? (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-5 text-sm text-slate-500">
+                      No active mentorships yet.
+                    </div>
+                  ) : (
+                    activeMentorships.map((request) => {
+                      const counterpart = getCounterpart(request, viewer.id);
+                      const scheduleDraft = scheduleDraftByRequest[request.id] || {
+                        scheduledAtLocal: toLocalDateTimeInput(request.scheduled_at),
+                        timezone:
+                          request.scheduled_timezone ||
+                          Intl.DateTimeFormat().resolvedOptions().timeZone ||
+                          '',
+                        location: request.scheduled_location || '',
+                        durationMinutes:
+                          request.session_duration_minutes != null
+                            ? String(request.session_duration_minutes)
+                            : '',
+                        note: request.schedule_note || '',
+                      };
+                      const isScheduling = pendingAction === `schedule-${request.id}`;
+                      const isCompleting = pendingAction === `complete-${request.id}`;
+                      const isOpeningChat = pendingAction === `chat-${request.id}`;
 
-                      <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-                        <Button
-                          type="button"
-                          className="h-10 w-full rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900 sm:w-auto"
-                          onClick={openProfileEditor}
+                      return (
+                        <div
+                          key={`active-${request.id}`}
+                          className="rounded-xl border border-[#E5E7EB] bg-white p-4"
                         >
-                          {myMentorProfile ? 'Edit profile' : 'Create profile'}
-                        </Button>
-                        <button
-                          type="button"
-                          role="switch"
-                          aria-checked={mentorForm.is_active}
-                          onClick={() => void handleToggleAccepting()}
-                          disabled={isSavingProfile}
-                          className="inline-flex h-10 items-center gap-2 rounded-full border border-[#E5E7EB] px-3 text-sm text-slate-700 transition-colors hover:bg-slate-50 disabled:opacity-60"
-                        >
-                          <span
-                            className={cn(
-                              'relative inline-flex h-5 w-9 items-center rounded-full transition-colors',
-                              mentorForm.is_active ? 'bg-primary-700' : 'bg-slate-300'
-                            )}
-                          >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="flex items-center gap-3">
+                              <Image
+                                src={getAvatarSrc(
+                                  counterpart.profile_picture_url || null,
+                                  counterpart.avatar_version || null
+                                )}
+                                alt={`${formatName(counterpart)} profile`}
+                                width={40}
+                                height={40}
+                                className="h-10 w-10 rounded-full border border-[#E5E7EB] object-cover"
+                              />
+                              <div>
+                                <p className="text-sm font-semibold text-slate-900">
+                                  {formatName(counterpart)}
+                                </p>
+                                <p className="text-xs text-slate-500">
+                                  {requestStatusLabel(request.status)}
+                                </p>
+                              </div>
+                            </div>
                             <span
                               className={cn(
-                                'inline-block h-4 w-4 rounded-full bg-white transition-transform',
-                                mentorForm.is_active ? 'translate-x-4' : 'translate-x-0.5'
+                                'rounded-full border px-2.5 py-1 text-xs font-medium',
+                                request.status === 'scheduled'
+                                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                  : 'border-[#E5E7EB] bg-slate-50 text-slate-600'
                               )}
-                            />
-                          </span>
-                          Accept requests
-                        </button>
-                      </div>
-                    </div>
-                  </div>
+                            >
+                              {requestStatusLabel(request.status)}
+                            </span>
+                          </div>
 
-                  {isProfileEditorOpen && !isMobileViewport ? (
-                    <div className="space-y-3 rounded-xl border border-[#E5E7EB] bg-white p-4">
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-slate-700">Expertise</label>
-                        <Input
-                          value={mentorForm.expertise}
-                          onChange={(event) =>
-                            setMentorForm((previous) => ({
-                              ...previous,
-                              expertise: event.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Product strategy, software engineering"
-                          className="h-10 rounded-xl border-[#E5E7EB]"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-slate-700">Availability</label>
-                        <Input
-                          value={mentorForm.availability}
-                          onChange={(event) =>
-                            setMentorForm((previous) => ({
-                              ...previous,
-                              availability: event.target.value,
-                            }))
-                          }
-                          placeholder="e.g. Weekdays after 6pm"
-                          className="h-10 rounded-xl border-[#E5E7EB]"
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label className="text-sm font-medium text-slate-700">Bio</label>
-                        <textarea
-                          value={mentorForm.bio}
-                          onChange={(event) =>
-                            setMentorForm((previous) => ({
-                              ...previous,
-                              bio: event.target.value,
-                            }))
-                          }
-                          placeholder="Share how you support mentees."
-                          className="min-h-[110px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-                        />
-                      </div>
-                      <div className="flex justify-end">
-                        <Button
-                          type="button"
-                          className="h-10 rounded-full bg-primary-800 px-5 text-white hover:bg-primary-900"
-                          onClick={() => void handleProfileSave()}
-                          disabled={isSavingProfile}
-                        >
-                          {isSavingProfile ? 'Saving...' : 'Save changes'}
-                        </Button>
-                      </div>
-                    </div>
-                  ) : null}
+                          <div className="mt-3 space-y-1 text-sm text-slate-600">
+                            <p className="inline-flex items-center gap-2">
+                              <CalendarDays className="h-4 w-4 text-slate-500" />
+                              {formatDateTime(request.scheduled_at)}
+                            </p>
+                            {request.scheduled_location ? (
+                              <p>Location: {request.scheduled_location}</p>
+                            ) : null}
+                            {request.session_duration_minutes ? (
+                              <p>Duration: {request.session_duration_minutes} minutes</p>
+                            ) : null}
+                            {request.schedule_note ? <p>Note: {request.schedule_note}</p> : null}
+                          </div>
+
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            <Button
+                              type="button"
+                              className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                              onClick={() => void openChat(request)}
+                              disabled={isOpeningChat}
+                            >
+                              <MessageCircle className="mr-2 h-4 w-4" />
+                              {isOpeningChat ? 'Opening...' : 'Open chat'}
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-9 rounded-full border-[#E5E7EB]"
+                              onClick={() => openScheduleEditor(request)}
+                            >
+                              Schedule session
+                            </Button>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-9 rounded-full border-[#E5E7EB]"
+                              onClick={() => void completeMentorship(request.id)}
+                              disabled={isCompleting}
+                            >
+                              {isCompleting ? 'Completing...' : 'Mark complete'}
+                            </Button>
+                          </div>
+
+                          {activeScheduleRequestId === request.id ? (
+                            <div className="mt-4 grid gap-2 rounded-xl border border-[#E5E7EB] bg-slate-50 p-3">
+                              <Input
+                                type="datetime-local"
+                                value={scheduleDraft.scheduledAtLocal}
+                                onChange={(event) =>
+                                  setScheduleDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: {
+                                      ...scheduleDraft,
+                                      scheduledAtLocal: event.target.value,
+                                    },
+                                  }))
+                                }
+                                className="h-10 rounded-xl border-[#E5E7EB]"
+                              />
+                              <Input
+                                value={scheduleDraft.timezone}
+                                onChange={(event) =>
+                                  setScheduleDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: {
+                                      ...scheduleDraft,
+                                      timezone: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Timezone (e.g. Asia/Phnom_Penh)"
+                                className="h-10 rounded-xl border-[#E5E7EB]"
+                              />
+                              <Input
+                                value={scheduleDraft.location}
+                                onChange={(event) =>
+                                  setScheduleDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: {
+                                      ...scheduleDraft,
+                                      location: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Meeting location or link"
+                                className="h-10 rounded-xl border-[#E5E7EB]"
+                              />
+                              <Input
+                                value={scheduleDraft.durationMinutes}
+                                onChange={(event) =>
+                                  setScheduleDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: {
+                                      ...scheduleDraft,
+                                      durationMinutes: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Duration in minutes"
+                                className="h-10 rounded-xl border-[#E5E7EB]"
+                              />
+                              <textarea
+                                value={scheduleDraft.note}
+                                onChange={(event) =>
+                                  setScheduleDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: {
+                                      ...scheduleDraft,
+                                      note: event.target.value,
+                                    },
+                                  }))
+                                }
+                                placeholder="Session note"
+                                className="min-h-[80px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-slate-700"
+                              />
+                              <div className="flex flex-wrap gap-2">
+                                <Button
+                                  type="button"
+                                  className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                                  onClick={() => void scheduleMentorship(request.id)}
+                                  disabled={isScheduling}
+                                >
+                                  {isScheduling ? 'Scheduling...' : 'Save schedule'}
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  className="h-9 rounded-full border-[#E5E7EB]"
+                                  onClick={() => setActiveScheduleRequestId(null)}
+                                >
+                                  Cancel
+                                </Button>
+                              </div>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
                 </CardContent>
               </Card>
 
-              <div className="space-y-4 md:hidden">
-                {isLoading ? (
-                  <>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-20 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-20 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-20 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                  </>
-                ) : (
-                  rightRailContent
-                )}
-              </div>
-            </main>
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-[18px] font-semibold text-slate-900">
+                    Completed mentorships and ratings
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-4 pt-0">
+                  {completedMentorships.length === 0 ? (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-5 text-sm text-slate-500">
+                      No completed mentorships yet.
+                    </div>
+                  ) : (
+                    completedMentorships.map((request) => {
+                      const counterpart = getCounterpart(request, viewer.id);
+                      const draft = ratingDraftByRequest[request.id] || { rating: '', notes: '' };
+                      const existingFeedback = feedbackByMentorship[request.id] || [];
+                      const isSubmittingFeedback = pendingAction === `feedback-${request.id}`;
 
-            <aside className="hidden xl:block">
-              <div className="sticky top-20 space-y-4">
-                {isLoading ? (
-                  <>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                      <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                    </Card>
-                  </>
-                ) : (
-                  rightRailContent
-                )}
-              </div>
+                      return (
+                        <div
+                          key={`completed-${request.id}`}
+                          className="rounded-xl border border-[#E5E7EB] bg-white p-4"
+                        >
+                          <p className="text-sm font-semibold text-slate-900">
+                            Completed with {formatName(counterpart)}
+                          </p>
+                          <p className="mt-1 text-xs text-slate-500">
+                            Completed on {formatDateTime(request.completed_at)}
+                          </p>
+
+                          {existingFeedback.length > 0 ? (
+                            <div className="mt-3 space-y-2">
+                              {existingFeedback.map((entry) => (
+                                <div
+                                  key={entry.id}
+                                  className="rounded-lg border border-[#E5E7EB] bg-slate-50 p-3"
+                                >
+                                  <p className="text-sm font-medium text-slate-800">
+                                    Rating: {entry.rating}/5
+                                  </p>
+                                  {entry.notes ? (
+                                    <p className="text-sm text-slate-600">{entry.notes}</p>
+                                  ) : null}
+                                </div>
+                              ))}
+                            </div>
+                          ) : null}
+
+                          {!request.has_feedback ? (
+                            <div className="mt-3 grid gap-2 rounded-xl border border-[#E5E7EB] bg-slate-50 p-3">
+                              <div className="flex items-center gap-2 text-sm font-medium text-slate-800">
+                                <Star className="h-4 w-4 text-amber-500" />
+                                Rate mentorship experience
+                              </div>
+                              <select
+                                value={draft.rating}
+                                onChange={(event) =>
+                                  setRatingDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: { ...draft, rating: event.target.value },
+                                  }))
+                                }
+                                className="h-10 rounded-xl border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700"
+                              >
+                                <option value="">Select rating</option>
+                                <option value="5">5 - Excellent</option>
+                                <option value="4">4 - Good</option>
+                                <option value="3">3 - Average</option>
+                                <option value="2">2 - Needs improvement</option>
+                                <option value="1">1 - Poor</option>
+                              </select>
+                              <textarea
+                                value={draft.notes}
+                                onChange={(event) =>
+                                  setRatingDraftByRequest((previous) => ({
+                                    ...previous,
+                                    [request.id]: { ...draft, notes: event.target.value },
+                                  }))
+                                }
+                                placeholder="Optional feedback notes"
+                                className="min-h-[80px] w-full rounded-xl border border-[#E5E7EB] bg-white px-3 py-2 text-sm text-slate-700"
+                              />
+                              <Button
+                                type="button"
+                                className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                                onClick={() => void submitFeedback(request.id)}
+                                disabled={isSubmittingFeedback}
+                              >
+                                {isSubmittingFeedback ? 'Submitting...' : 'Submit rating'}
+                              </Button>
+                            </div>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+
+            <aside className="space-y-6">
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Your mentor profile
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-3 pt-0">
+                  <div className="flex items-center gap-3 rounded-lg border border-[#E5E7EB] p-3">
+                    <Image
+                      src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
+                      alt={`${viewer.name} profile`}
+                      width={44}
+                      height={44}
+                      className="h-11 w-11 rounded-full border border-[#E5E7EB] object-cover"
+                    />
+                    <div>
+                      <p className="text-sm font-semibold text-slate-900">{viewer.name}</p>
+                      <p className="text-xs text-slate-500">{viewer.headline}</p>
+                    </div>
+                  </div>
+
+                  <Input
+                    value={mentorForm.expertise}
+                    onChange={(event) =>
+                      setMentorForm((previous) => ({ ...previous, expertise: event.target.value }))
+                    }
+                    placeholder="Expertise (comma separated)"
+                    className="h-10 rounded-xl border-[#E5E7EB]"
+                  />
+                  <Input
+                    value={mentorForm.availability}
+                    onChange={(event) =>
+                      setMentorForm((previous) => ({
+                        ...previous,
+                        availability: event.target.value,
+                      }))
+                    }
+                    placeholder="Availability"
+                    className="h-10 rounded-xl border-[#E5E7EB]"
+                  />
+                  <textarea
+                    value={mentorForm.bio}
+                    onChange={(event) =>
+                      setMentorForm((previous) => ({ ...previous, bio: event.target.value }))
+                    }
+                    placeholder="Mentor bio"
+                    className="min-h-[110px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700"
+                  />
+
+                  <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                    <input
+                      type="checkbox"
+                      checked={mentorForm.is_active}
+                      onChange={(event) =>
+                        setMentorForm((previous) => ({
+                          ...previous,
+                          is_active: event.target.checked,
+                        }))
+                      }
+                      className="h-4 w-4 accent-[#003366]"
+                    />
+                    Accepting mentorship requests
+                  </label>
+
+                  <Button
+                    type="button"
+                    className="h-10 w-full rounded-full bg-primary-800 text-white hover:bg-primary-900"
+                    onClick={() => void saveMentorProfile()}
+                    disabled={isSavingProfile}
+                  >
+                    <UserCheck className="mr-2 h-4 w-4" />
+                    {isSavingProfile ? 'Saving...' : 'Save mentor profile'}
+                  </Button>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Mentorship tracking
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
+                  <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+                    <span>Active mentorships</span>
+                    <span className="font-semibold text-slate-900">
+                      {dashboard?.stats?.active_total ?? activeMentorships.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+                    <span>Pending incoming</span>
+                    <span className="font-semibold text-slate-900">
+                      {dashboard?.stats?.pending_incoming ?? incomingRequests.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+                    <span>Pending outgoing</span>
+                    <span className="font-semibold text-slate-900">
+                      {dashboard?.stats?.pending_outgoing ?? outgoingRequests.length}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+                    <span>Completed mentorships</span>
+                    <span className="font-semibold text-slate-900">
+                      {dashboard?.stats?.completed_total ?? completedMentorships.length}
+                    </span>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Your outgoing requests
+                  </CardTitle>
+                </CardHeader>
+                <CardContent className="space-y-2 pt-0">
+                  {outgoingRequests.length === 0 ? (
+                    <p className="text-sm text-slate-500">No outgoing mentorship requests.</p>
+                  ) : (
+                    outgoingRequests.slice(0, 8).map((request) => (
+                      <div
+                        key={`outgoing-${request.id}`}
+                        className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate text-sm font-medium text-slate-900">
+                            {formatName(request.mentor_detail.profile_detail)}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {requestStatusLabel(request.status)}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="h-8 px-2 text-primary-700 hover:bg-primary-50"
+                          onClick={() => void openChat(request)}
+                          disabled={
+                            !['approved', 'scheduled', 'completed'].includes(request.status)
+                          }
+                        >
+                          <Users className="mr-1 h-4 w-4" />
+                          Chat
+                        </Button>
+                      </div>
+                    ))
+                  )}
+                </CardContent>
+              </Card>
             </aside>
           </div>
         </div>
       </div>
-
-      <div className="sr-only" aria-live="polite">
-        {actionMessage || actionError || ''}
-      </div>
-
-      {isLeftRailOpen ? (
-        <div
-          className="fixed inset-0 z-40 bg-slate-900/40 xl:hidden"
-          role="presentation"
-          onClick={() => setIsLeftRailOpen(false)}
-        />
-      ) : null}
-      <aside
-        aria-label="Mentorship navigation"
-        className={cn(
-          'fixed inset-y-0 left-0 z-50 w-[320px] max-w-[88vw] overflow-y-auto border-r border-[#E5E7EB] bg-white p-4 transition-transform xl:hidden',
-          isLeftRailOpen ? 'translate-x-0' : '-translate-x-full'
-        )}
-      >
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-900">Mentorship navigation</p>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Close mentorship navigation"
-            onClick={() => setIsLeftRailOpen(false)}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-        {leftRail}
-      </aside>
-
-      {isFiltersOpen && isMobileViewport ? (
-        <div
-          className="fixed inset-0 z-50 bg-slate-900/40 md:hidden"
-          role="presentation"
-          onClick={() => closeFiltersPanel()}
-        />
-      ) : null}
-      {isFiltersOpen && isMobileViewport ? (
-        <section
-          id="mentorship-filters-panel"
-          ref={filtersMobileSheetRef}
-          role="dialog"
-          aria-modal="true"
-          aria-label="Mentor filters"
-          tabIndex={-1}
-          className="fixed inset-x-0 bottom-0 z-[60] max-h-[85vh] overflow-y-auto rounded-t-2xl border border-[#E5E7EB] bg-white p-5 md:hidden"
-        >
-          <div className="mb-4 flex items-center justify-between">
-            <h2 className="text-base font-semibold text-slate-900">Mentor filters</h2>
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              aria-label="Close mentor filters"
-              onClick={() => closeFiltersPanel()}
-            >
-              <X className="h-4 w-4" />
-            </Button>
-          </div>
-          <div className="space-y-3">
-            {FILTER_LABELS.map((chip) => (
-              <label
-                key={`mobile-mentor-filter-${chip.key}`}
-                className="flex cursor-pointer items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700"
-              >
-                <span>{chip.label}</span>
-                <input
-                  type="checkbox"
-                  checked={filters[chip.key]}
-                  onChange={() =>
-                    setFilters((previous) => ({
-                      ...previous,
-                      [chip.key]: !previous[chip.key],
-                    }))
-                  }
-                  className="h-4 w-4 accent-[#003366]"
-                />
-              </label>
-            ))}
-          </div>
-          <div className="mt-5 flex gap-2">
-            <Button
-              type="button"
-              className="h-10 flex-1 rounded-full bg-primary-800 text-white hover:bg-primary-900"
-              onClick={() => closeFiltersPanel()}
-            >
-              Apply filters
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-10 flex-1 rounded-full border-[#E5E7EB]"
-              onClick={clearFilters}
-            >
-              Reset
-            </Button>
-          </div>
-        </section>
-      ) : null}
-
-      {isProfileSheetOpen ? (
-        <div
-          className="fixed inset-0 z-[70] bg-slate-900/40 md:hidden"
-          role="presentation"
-          onClick={() => setIsProfileSheetOpen(false)}
-        />
-      ) : null}
-      <section
-        role="dialog"
-        aria-modal="true"
-        aria-label="Edit mentor profile"
-        className={cn(
-          'fixed inset-0 z-[75] overflow-y-auto border-l border-[#E5E7EB] bg-white p-5 transition-transform md:hidden',
-          isProfileSheetOpen ? 'translate-y-0' : 'translate-y-full'
-        )}
-      >
-        <div className="mb-5 flex items-start justify-between gap-3">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900">Edit mentor profile</h2>
-            <p className="mt-1 text-sm text-slate-500">
-              Share your expertise and availability for mentees.
-            </p>
-          </div>
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            aria-label="Close mentor profile editor"
-            onClick={() => setIsProfileSheetOpen(false)}
-          >
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-
-        <div className="space-y-3">
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Expertise</label>
-            <Input
-              value={mentorForm.expertise}
-              onChange={(event) =>
-                setMentorForm((previous) => ({
-                  ...previous,
-                  expertise: event.target.value,
-                }))
-              }
-              placeholder="e.g. Product strategy, software engineering"
-              className="h-10 rounded-xl border-[#E5E7EB]"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Availability</label>
-            <Input
-              value={mentorForm.availability}
-              onChange={(event) =>
-                setMentorForm((previous) => ({
-                  ...previous,
-                  availability: event.target.value,
-                }))
-              }
-              placeholder="e.g. Weekdays after 6pm"
-              className="h-10 rounded-xl border-[#E5E7EB]"
-            />
-          </div>
-          <div className="space-y-2">
-            <label className="text-sm font-medium text-slate-700">Bio</label>
-            <textarea
-              value={mentorForm.bio}
-              onChange={(event) =>
-                setMentorForm((previous) => ({
-                  ...previous,
-                  bio: event.target.value,
-                }))
-              }
-              placeholder="Share how you support mentees."
-              className="min-h-[120px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-            />
-          </div>
-
-          <div className="pt-2">
-            <Button
-              type="button"
-              className="h-10 w-full rounded-full bg-primary-800 text-white hover:bg-primary-900"
-              onClick={() => void handleProfileSave()}
-              disabled={isSavingProfile}
-            >
-              {isSavingProfile ? 'Saving...' : 'Save changes'}
-            </Button>
-          </div>
-        </div>
-      </section>
     </AppShell>
   );
 }

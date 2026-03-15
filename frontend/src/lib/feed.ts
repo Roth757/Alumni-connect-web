@@ -27,6 +27,8 @@ export type NewsPost = {
   id: number;
   title: string;
   body: string;
+  body_rich?: unknown | null;
+  posting_style?: 'event' | 'feed' | 'news';
   published_at: string | null;
   created_at: string;
   author_detail: Profile;
@@ -58,6 +60,15 @@ export type PostViewer = {
   canEdit: boolean;
 };
 
+export type PostReportReason =
+  | 'spam'
+  | 'harassment'
+  | 'hate'
+  | 'nudity'
+  | 'violence'
+  | 'misinformation'
+  | 'other';
+
 export type PostCommentAuthor = {
   id: number;
   name: string;
@@ -81,6 +92,7 @@ export type PostComment = {
 export type SocialPost = {
   id: number;
   type: 'post' | 'article';
+  posting_style?: 'feed' | 'news' | 'event';
   text?: string | null;
   article_title?: string | null;
   article_content?: unknown | null;
@@ -106,10 +118,15 @@ export type Event = {
   id: number;
   title: string;
   description: string;
+  description_rich?: unknown | null;
   location: string;
   start_at: string;
   end_at: string | null;
+  category?: 'general' | 'reunion' | 'networking' | 'workshop';
+  registration_fee?: string | number;
+  registration_currency?: string;
   status: string;
+  posting_style?: 'event';
   is_registered: boolean;
   registration_count?: number;
   spots_remaining: number | null;
@@ -261,6 +278,7 @@ export const createPost = async (payload: {
 export const updatePost = async (
   postId: number,
   payload: {
+    content?: string;
     text?: string;
     visibility?: 'public' | 'alumni' | 'private';
     article_title?: string;
@@ -268,12 +286,28 @@ export const updatePost = async (
     cover_image_url?: string | null;
   }
 ) => {
-  const response = await api.put(`/posts/${postId}/`, payload);
+  const response = await api.patch(`/posts/${postId}/`, payload);
   return response.data as SocialPost;
 };
 
 export const deletePost = async (postId: number) => {
   await api.delete(`/posts/${postId}/`);
+};
+
+export const hidePost = async (postId: number) => {
+  await api.post(`/posts/${postId}/hide/`);
+};
+
+export const unhidePost = async (postId: number) => {
+  await api.delete(`/posts/${postId}/hide/`);
+};
+
+export const reportPost = async (
+  postId: number,
+  payload: { reason: PostReportReason; details?: string }
+) => {
+  const response = await api.post(`/posts/${postId}/report/`, payload);
+  return response.data as { id: number; reason: PostReportReason; details?: string };
 };
 
 export const togglePostLike = async (postId: number) => {

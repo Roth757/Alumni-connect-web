@@ -1,10 +1,18 @@
 from pathlib import Path
 import os
 from datetime import timedelta
-from dotenv import load_dotenv
+import logging
+from django.core.exceptions import ImproperlyConfigured
+
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover - optional in constrained dev/test envs
+    def load_dotenv(*_args, **_kwargs):
+        return False
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
+logger = logging.getLogger(__name__)
 
 
 def env_bool(name, default="false"):
@@ -134,7 +142,42 @@ USE_TZ = True
 STATIC_URL = "static/"
 STATIC_ROOT = Path(os.getenv("DJANGO_STATIC_ROOT", str(BASE_DIR / "static")))
 MEDIA_URL = os.getenv("DJANGO_MEDIA_URL", "/media/")
-MEDIA_ROOT = Path(os.getenv("DJANGO_MEDIA_ROOT", str(BASE_DIR / "media")))
+
+
+def resolve_media_root() -> Path:
+    default_media_root = BASE_DIR / "media"
+    configured_media_root = os.getenv("DJANGO_MEDIA_ROOT")
+    target = Path(configured_media_root) if configured_media_root else default_media_root
+
+    try:
+        target.mkdir(parents=True, exist_ok=True)
+        if not os.access(target, os.W_OK):
+            raise OSError(f"Media root is not writable: {target}")
+        return target
+    except OSError as error:
+        if target != default_media_root:
+            logger.warning(
+                "Invalid DJANGO_MEDIA_ROOT=%s (%s). Falling back to %s.",
+                target,
+                error,
+                default_media_root,
+            )
+            try:
+                default_media_root.mkdir(parents=True, exist_ok=True)
+                if not os.access(default_media_root, os.W_OK):
+                    raise OSError(f"Media root is not writable: {default_media_root}")
+                return default_media_root
+            except OSError as fallback_error:
+                raise ImproperlyConfigured(
+                    f"Unable to initialize MEDIA_ROOT fallback at {default_media_root}: {fallback_error}"
+                ) from fallback_error
+
+        raise ImproperlyConfigured(
+            f"Unable to initialize MEDIA_ROOT at {target}: {error}"
+        ) from error
+
+
+MEDIA_ROOT = resolve_media_root()
 PROFILE_PHOTO_MAX_MB = int(os.getenv("PROFILE_PHOTO_MAX_MB", "5"))
 PROFILE_PHOTO_MAX_BYTES = PROFILE_PHOTO_MAX_MB * 1024 * 1024
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"

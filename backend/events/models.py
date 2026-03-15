@@ -4,6 +4,12 @@ from users.models import Profile
 
 
 class Event(models.Model):
+    class Category(models.TextChoices):
+        GENERAL = "general", "General"
+        REUNION = "reunion", "Reunion"
+        NETWORKING = "networking", "Networking"
+        WORKSHOP = "workshop", "Workshop"
+
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         LIVE = "live", "Live"
@@ -15,10 +21,22 @@ class Event(models.Model):
     )
     title = models.CharField(max_length=200)
     description = models.TextField(blank=True)
+    description_rich = models.JSONField(blank=True, null=True)
     location = models.CharField(max_length=200, blank=True)
     start_at = models.DateTimeField()
     end_at = models.DateTimeField(blank=True, null=True)
+    category = models.CharField(
+        max_length=20,
+        choices=Category.choices,
+        default=Category.GENERAL,
+    )
     capacity = models.PositiveIntegerField(blank=True, null=True)
+    registration_fee = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        default=0,
+    )
+    registration_currency = models.CharField(max_length=3, default="USD")
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.DRAFT
     )
@@ -27,6 +45,10 @@ class Event(models.Model):
 
     class Meta:
         db_table = "api_event"
+        indexes = [
+            models.Index(fields=["start_at", "status"]),
+            models.Index(fields=["category"]),
+        ]
 
 
 class EventRegistration(models.Model):
@@ -62,6 +84,8 @@ class Notification(models.Model):
     class Type(models.TextChoices):
         EVENT_CREATED = "event_created", "Event created"
         EVENT_UPDATED = "event_updated", "Event updated"
+        JOB_APPLICATION_SUBMITTED = "job_application_submitted", "Job application submitted"
+        JOB_APPLICATION_CONTACTED = "job_application_contacted", "Job application contacted"
 
     profile = models.ForeignKey(
         Profile, on_delete=models.CASCADE, related_name="notifications"

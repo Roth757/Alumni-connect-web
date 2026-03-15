@@ -76,7 +76,7 @@ export function RightPanel({
         <CardHeader className="pb-3">
           <div className="flex items-center justify-between gap-3">
             <CardTitle className="text-[18px] font-semibold text-slate-900">
-              Suggested connections
+              People You May Know
             </CardTitle>
           </div>
         </CardHeader>

@@ -1,4 +1,5 @@
 from django.utils import timezone
+from django.db.models import Q
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 
@@ -20,6 +21,17 @@ class NewsPostViewSet(ApprovedModelViewSet):
         )
         if not is_content_manager(profile):
             queryset = queryset.filter(status=NewsPost.Status.PUBLISHED)
+
+        posting_style = self.request.query_params.get("posting_style", "").strip()
+        if posting_style in NewsPost.PostingStyle.values:
+            queryset = queryset.filter(posting_style=posting_style)
+
+        query = self.request.query_params.get("q", "").strip()
+        if query:
+            queryset = queryset.filter(
+                Q(title__icontains=query) | Q(body__icontains=query)
+            )
+
         return queryset.order_by("-published_at", "-created_at")
 
     def get_permissions(self):

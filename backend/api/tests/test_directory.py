@@ -425,3 +425,39 @@ class ProfileSuggestionsTests(APITestCase):
         ids = {item["id"] for item in response.data}
         self.assertNotIn(nha.profile.id, ids)
         self.assertIn(other.profile.id, ids)
+
+    def test_more_mutual_friends_increases_suggestion_rank(self):
+        viewer = create_user("viewer_mutual_rank", "viewer_mutual_rank@example.com")
+        mutual_one = create_user("mutual_one", "mutual_one@example.com")
+        mutual_two = create_user("mutual_two", "mutual_two@example.com")
+        strong_match = create_user("candidate_strong", "candidate_strong@example.com")
+        medium_match = create_user("candidate_medium", "candidate_medium@example.com")
+        no_mutual = create_user("candidate_none", "candidate_none@example.com")
+
+        def connect(user_a, user_b):
+            profile_a_id = min(user_a.profile.id, user_b.profile.id)
+            profile_b_id = max(user_a.profile.id, user_b.profile.id)
+            Connection.objects.create(
+                profile_a_id=profile_a_id,
+                profile_b_id=profile_b_id,
+                is_active=True,
+            )
+
+        connect(viewer, mutual_one)
+        connect(viewer, mutual_two)
+
+        connect(strong_match, mutual_one)
+        connect(strong_match, mutual_two)
+        connect(medium_match, mutual_one)
+
+        response = self._suggestions_for(viewer)
+        ordered_ids = [item["id"] for item in response.data]
+
+        self.assertLess(
+            ordered_ids.index(strong_match.profile.id),
+            ordered_ids.index(medium_match.profile.id),
+        )
+        self.assertLess(
+            ordered_ids.index(medium_match.profile.id),
+            ordered_ids.index(no_mutual.profile.id),
+        )

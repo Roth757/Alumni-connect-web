@@ -5,8 +5,10 @@ from posts.views import (
     create_post,
     delete_post_comment,
     feed,
+    hide_post,
     post_comments,
     post_detail,
+    report_post,
     publish_article,
     toggle_post_like,
     update_article,
@@ -46,4 +48,6 @@ __all__ = [
     "article_drafts",
     "feed",
     "upload_media",
+    "hide_post",
+    "report_post",
 ]
