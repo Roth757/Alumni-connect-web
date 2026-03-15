@@ -2,6 +2,7 @@
 const DEFAULT_REMOTE_BACKEND_ORIGIN = 'https://connect.baptistnha.uk';
 const DEFAULT_LOCAL_BACKEND_ORIGIN = 'http://localhost:8000';
 const HEALTHCHECK_PATH = '/api/v1/health/';
+const IS_DEVELOPMENT = process.env.NODE_ENV !== 'production';
 
 const trimTrailingSlash = (value) => value.replace(/\/$/, '');
 
@@ -60,6 +61,10 @@ const resolveBackendOrigin = async () => {
     resolvedBackendOrigin = FORCED_BACKEND_ORIGIN;
     return resolvedBackendOrigin;
   }
+  if (IS_DEVELOPMENT) {
+    resolvedBackendOrigin = LOCAL_BACKEND_ORIGIN;
+    return resolvedBackendOrigin;
+  }
   const localAvailable = await probeBackend(LOCAL_BACKEND_ORIGIN);
   resolvedBackendOrigin = localAvailable
     ? LOCAL_BACKEND_ORIGIN
@@ -83,6 +88,11 @@ const nextConfig = {
         protocol: 'http',
         hostname: 'localhost',
         port: '8000',
+      },
+      {
+        protocol: 'http',
+        hostname: 'localhost',
+        port: '3000',
       },
       {
         protocol: 'http',
