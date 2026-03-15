@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { normalizeImageSrc } from '@/lib/image-src';
 const gridClass = (count: number) => {
   if (count === 1) return 'grid-cols-1';
   if (count === 2) return 'grid-cols-2';
@@ -23,28 +24,31 @@ export function PostMediaGrid({ media }: { media: MediaItem[] }) {
 
   return (
     <div className={`grid gap-2 ${gridClass(visible.length)}`}>
-      {visible.map((item, index) => (
-        <div
-          key={`${item.url}-${index}`}
-          className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted"
-        >
-          {item.type === 'video' ? (
-            <video
-              src={item.url}
-              controls
-              className="h-full w-full object-cover"
-            />
-          ) : (
-            <Image
-              src={item.url}
-              alt="Post media"
-              fill
-              sizes="(max-width: 768px) 100vw, 520px"
-              className="object-cover"
-            />
-          )}
-        </div>
-      ))}
+      {visible.map((item, index) => {
+        const renderSrc = normalizeImageSrc(item.url);
+        return (
+          <div
+            key={`${item.url}-${index}`}
+            className="relative aspect-[4/3] overflow-hidden rounded-lg bg-muted"
+          >
+            {item.type === 'video' ? (
+              <video
+                src={renderSrc}
+                controls
+                className="h-full w-full object-cover"
+              />
+            ) : (
+              <Image
+                src={renderSrc}
+                alt="Post media"
+                fill
+                sizes="(max-width: 768px) 100vw, 520px"
+                className="object-cover"
+              />
+            )}
+          </div>
+        );
+      })}
     </div>
   );
 }

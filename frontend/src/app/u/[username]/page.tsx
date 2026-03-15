@@ -57,6 +57,7 @@ import {
   type ProfileStats,
   type SocialPost,
 } from '@/lib/feed';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 
 type ProfileView = {
@@ -1032,7 +1033,12 @@ export default function ProfilePage() {
                     key={item.id}
                     className="relative aspect-square overflow-hidden rounded-xl border border-border bg-muted"
                   >
-                    <Image src={item.url} alt="Profile media" fill className="object-cover" />
+                    <Image
+                      src={normalizeImageSrc(item.url)}
+                      alt="Profile media"
+                      fill
+                      className="object-cover"
+                    />
                   </div>
                 ))}
               </div>

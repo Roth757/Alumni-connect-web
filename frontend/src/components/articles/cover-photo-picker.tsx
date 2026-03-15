@@ -4,6 +4,7 @@ import { useRef } from 'react';
 import Image from 'next/image';
 import { ImagePlus, Trash2, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 
 type CoverPhotoPickerProps = {
@@ -84,7 +85,7 @@ export function CoverPhotoPicker({
           <div className="relative overflow-hidden rounded-2xl bg-muted">
             <div className="relative aspect-[16/9]">
               <Image
-                src={coverImageUrl}
+                src={normalizeImageSrc(coverImageUrl)}
                 alt="Cover image"
                 fill
                 sizes="(max-width: 768px) 100vw, 720px"

@@ -6,6 +6,7 @@ import {
   type ProfileMeResponse,
   type UserSummary,
 } from '@/lib/feed';
+import { normalizeImageSrc } from '@/lib/image-src';
 
 export type UserIdentity = {
   id: string;
@@ -29,12 +30,15 @@ export const withImageVersion = (
   url?: string | null,
   version?: number | string | null
 ) => {
-  if (!url) return url || '';
+  const normalizedUrl = normalizeImageSrc(url);
+  if (!normalizedUrl) return normalizedUrl || '';
   if (version === null || version === undefined || version === '') {
-    return url;
+    return normalizedUrl;
   }
   const token = encodeURIComponent(String(version));
-  return url.includes('?') ? `${url}&v=${token}` : `${url}?v=${token}`;
+  return normalizedUrl.includes('?')
+    ? `${normalizedUrl}&v=${token}`
+    : `${normalizedUrl}?v=${token}`;
 };
 
 export const getAvatarSrc = (

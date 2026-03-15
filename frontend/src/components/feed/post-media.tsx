@@ -1,4 +1,5 @@
 import Image from 'next/image';
+import { normalizeImageSrc } from '@/lib/image-src';
 
 export type PostMediaItem = {
   url: string;
@@ -23,6 +24,7 @@ export function PostMedia({ media, alt }: PostMediaProps) {
 
   const aspectRatio =
     media.width && media.height ? `${media.width} / ${media.height}` : '16 / 9';
+  const renderSrc = normalizeImageSrc(media.url);
 
   return (
     <div
@@ -30,7 +32,7 @@ export function PostMedia({ media, alt }: PostMediaProps) {
       style={{ aspectRatio }}
     >
       <Image
-        src={media.url}
+        src={renderSrc}
         alt={alt || 'Post image'}
         fill
         sizes="(max-width: 768px) 100vw, 680px"

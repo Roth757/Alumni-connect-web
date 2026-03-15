@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
 import { MoreHorizontal, RefreshCcw, Search, SquarePen, X } from 'lucide-react';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 import {
   formatConversationTimestamp,
@@ -371,7 +372,7 @@ export function ConversationList({
                 >
                   <div className="relative mt-0.5 h-11 w-11 shrink-0 overflow-hidden rounded-full bg-slate-200">
                     <Image
-                      src={otherParticipant?.avatarUrl || '/images/profile.png'}
+                      src={normalizeImageSrc(otherParticipant?.avatarUrl) || '/images/profile.png'}
                       alt={otherParticipant?.name || 'Conversation avatar'}
                       fill
                       sizes="44px"
