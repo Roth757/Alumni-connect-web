@@ -180,6 +180,7 @@ def resolve_media_root() -> Path:
 MEDIA_ROOT = resolve_media_root()
 PROFILE_PHOTO_MAX_MB = int(os.getenv("PROFILE_PHOTO_MAX_MB", "5"))
 PROFILE_PHOTO_MAX_BYTES = PROFILE_PHOTO_MAX_MB * 1024 * 1024
+SERVE_MEDIA_FILES = env_bool("DJANGO_SERVE_MEDIA_FILES", "true")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = [

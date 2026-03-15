@@ -86,6 +86,16 @@ const nextConfig = {
       {
         protocol: 'http',
         hostname: 'localhost',
+        port: '3000',
+      },
+      {
+        protocol: 'http',
+        hostname: '127.0.0.1',
+        port: '3000',
+      },
+      {
+        protocol: 'http',
+        hostname: 'localhost',
         port: '8000',
       },
       {
@@ -112,6 +122,14 @@ const nextConfig = {
     return {
       // Use 'beforeFiles' to ensure rewrites run before Next.js handles the request
       beforeFiles: [
+        {
+          source: '/media/:path*/',
+          destination: `${backendOrigin}/media/:path*/`,
+        },
+        {
+          source: '/media/:path*',
+          destination: `${backendOrigin}/media/:path*`,
+        },
         {
           source: '/api/v1/:path*/',
           destination: `${backendOrigin}/api/v1/:path*/`,
