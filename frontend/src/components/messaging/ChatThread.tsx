@@ -8,6 +8,7 @@ import {
   Phone,
   Video,
 } from 'lucide-react';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 import { ChatComposer } from '@/components/messaging/ChatComposer';
 import {
@@ -212,7 +213,7 @@ export function ChatThread({
               <>
                 <div className="h-10 w-10 shrink-0 overflow-hidden rounded-full bg-slate-200">
                   <Image
-                    src={otherParticipant.avatarUrl || '/images/profile.png'}
+                    src={normalizeImageSrc(otherParticipant.avatarUrl) || '/images/profile.png'}
                     alt={otherParticipant.name}
                     width={40}
                     height={40}
@@ -357,7 +358,7 @@ export function ChatThread({
                         {row.showAvatar ? (
                           <div className="h-8 w-8 overflow-hidden rounded-full bg-slate-200">
                             <Image
-                              src={otherParticipant?.avatarUrl || '/images/profile.png'}
+                              src={normalizeImageSrc(otherParticipant?.avatarUrl) || '/images/profile.png'}
                               alt={otherParticipant?.name || 'Sender avatar'}
                               width={32}
                               height={32}

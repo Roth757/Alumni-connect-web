@@ -15,6 +15,7 @@ import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { extractTextFromTiptap } from '@/lib/article';
 import { ProfileLink } from '@/components/profile/profile-link';
 import { getAvatarSrc } from '@/lib/identity';
+import { normalizeImageSrc } from '@/lib/image-src';
 import {
   deletePost,
   fetchPostDetail,
@@ -238,7 +239,7 @@ export default function PostDetailPage() {
                 {post.cover_image_url ? (
                   <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-muted">
                     <Image
-                      src={post.cover_image_url}
+                      src={normalizeImageSrc(post.cover_image_url)}
                       alt={post.article_title || 'Article cover'}
                       fill
                       sizes="(max-width: 768px) 100vw, 720px"

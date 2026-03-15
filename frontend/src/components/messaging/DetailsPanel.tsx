@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Image from 'next/image';
 import { ChevronDown, ShieldAlert, UserRound, VolumeX } from 'lucide-react';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 import {
   extractLinkUrls,
@@ -57,7 +58,7 @@ export function DetailsPanel({
           <div className="rounded-2xl border border-slate-200 bg-slate-50 p-4 text-center">
             <div className="mx-auto h-16 w-16 overflow-hidden rounded-full bg-slate-200">
               <Image
-                src={otherParticipant.avatarUrl || '/images/profile.png'}
+                src={normalizeImageSrc(otherParticipant.avatarUrl) || '/images/profile.png'}
                 alt={otherParticipant.name}
                 width={64}
                 height={64}

@@ -239,15 +239,30 @@ export const fetchFeed = async () => {
     getWithSlashFallback('/events/'),
   ]);
 
-  const posts =
+  let posts =
     feedResult.status === 'fulfilled' ? asList<SocialPost>(feedResult.value.data) : [];
+  let postsFallbackError: unknown = null;
+
+  if (feedResult.status === 'rejected') {
+    try {
+      const fallbackPostsResult = await getWithSlashFallback('/posts/');
+      posts = asList<SocialPost>(fallbackPostsResult.data);
+    } catch (error) {
+      postsFallbackError = error;
+    }
+  }
+
   const events =
     eventsResult.status === 'fulfilled'
       ? asList<Event>(eventsResult.value.data)
       : [];
 
-  if (feedResult.status === 'rejected' && eventsResult.status === 'rejected') {
-    throw feedResult.reason;
+  if (
+    feedResult.status === 'rejected' &&
+    eventsResult.status === 'rejected' &&
+    postsFallbackError
+  ) {
+    throw postsFallbackError;
   }
 
   return {

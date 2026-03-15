@@ -42,108 +42,6 @@ const PostComposer = dynamic(
   { ssr: false }
 );
 
-const mockPosts: SocialPost[] = [
-  {
-    id: 101,
-    type: 'post',
-    text: 'Highlights from the recent alumni founders meetup and key takeaways for current students.',
-    visibility: 'alumni',
-    status: 'published',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    stats: {
-      likeCount: 18,
-      commentCount: 4,
-      shareCount: 2,
-    },
-    viewer: {
-      liked: false,
-      canEdit: false,
-    },
-    author_detail: {
-      id: 1,
-      user: {
-        id: 1,
-        username: 'aupp_admin',
-        first_name: 'AUPP',
-        last_name: 'Admin',
-      },
-    },
-    media: [
-      {
-        id: 1,
-        type: 'image',
-        url: '/images/feed-placeholder-1.svg',
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 2,
-        type: 'image',
-        url: '/images/feed-placeholder-2.svg',
-        created_at: new Date().toISOString(),
-      },
-    ],
-  },
-  {
-    id: 102,
-    type: 'article',
-    article_title: 'AUPP career fair spotlight',
-    article_content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            {
-              type: 'text',
-              text: 'Students and alumni connected with hiring partners across fintech, NGO, and tech sectors.',
-            },
-          ],
-        },
-      ],
-    },
-    cover_image_url: '/images/feed-placeholder-2.svg',
-    visibility: 'alumni',
-    status: 'published',
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-    updated_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-    stats: {
-      likeCount: 42,
-      commentCount: 12,
-      shareCount: 5,
-    },
-    viewer: {
-      liked: true,
-      canEdit: false,
-    },
-    author_detail: {
-      id: 2,
-      user: {
-        id: 2,
-        username: 'career_team',
-        first_name: 'Career',
-        last_name: 'Services',
-      },
-    },
-  },
-];
-
-const mockEvents: Event[] = [
-  // TODO: Replace mock events when the events feed endpoints are wired in this environment.
-  {
-    id: 201,
-    title: 'Global alumni networking mixer',
-    description: 'Meet fellow alumni across industries and regions in this virtual mixer.',
-    location: 'Virtual',
-    start_at: new Date().toISOString(),
-    end_at: null,
-    status: 'scheduled',
-    is_registered: false,
-    registration_count: 42,
-    spots_remaining: 18,
-  },
-];
-
 const mockConnections: Profile[] = [
   // TODO: Replace mock connections when the directory endpoints are wired in this environment.
   {
@@ -226,9 +124,9 @@ export function FeedPage() {
         ? (feedError.response?.data?.detail || feedError.response?.data?.error || 'Unable to load the home feed.')
         : 'Unable to load the home feed.';
       setErrorMessage(message);
-      setPosts(mockPosts);
-      setEvents(mockEvents);
-      setNoticeMessage('Showing sample feed items until the feed endpoints are available.');
+      setPosts([]);
+      setEvents([]);
+      setNoticeMessage('Unable to load live feed data right now.');
       setIsLoading(false);
     }
     if (!isFeedLoading && !feedData && !feedError) {
