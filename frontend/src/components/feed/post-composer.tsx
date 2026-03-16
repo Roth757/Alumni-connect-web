@@ -26,9 +26,12 @@ type PostComposerProps = {
     visibility?: 'public' | 'alumni' | 'private';
     media?: Array<{
       type: 'image' | 'video';
-      url: string;
+      media_key: string;
+      mime_type?: string;
+      file_size?: number | null;
       width?: number | null;
       height?: number | null;
+      url?: string;
     }>;
   }) => Promise<{ ok: boolean; error?: string }>;
 };
@@ -50,6 +53,11 @@ export function PostComposer({
       id: string;
       type: 'image' | 'video';
       url: string;
+      media_key: string;
+      mime_type?: string;
+      file_size?: number | null;
+      width?: number | null;
+      height?: number | null;
     }>
   >([]);
   const [errorMessage, setErrorMessage] = useState('');
@@ -98,8 +106,13 @@ export function PostComposer({
           const result = await uploadMedia(file);
           return {
             id: `${file.name}-${Date.now()}`,
-            type: (file.type.startsWith('video') ? 'video' : 'image') as 'image' | 'video',
+            type: result.type,
             url: result.url,
+            media_key: result.media_key,
+            mime_type: result.mime_type || result.content_type || undefined,
+            file_size: result.file_size ?? null,
+            width: result.width ?? null,
+            height: result.height ?? null,
           };
         })
       );
@@ -133,6 +146,11 @@ export function PostComposer({
       visibility,
       media: media.map((item) => ({
         type: item.type,
+        media_key: item.media_key,
+        mime_type: item.mime_type,
+        file_size: item.file_size,
+        width: item.width,
+        height: item.height,
         url: item.url,
       })),
     });

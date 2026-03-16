@@ -1,18 +1,51 @@
+from io import BytesIO
+from unittest.mock import patch
+
 from django.contrib.auth.models import User
+from django.core.files.uploadedfile import SimpleUploadedFile
+from PIL import Image
 from rest_framework.test import APIClient, APITestCase
 
-from api.models import HiddenPost, Post, PostReport
+from api.models import HiddenPost, Post, PostMedia, PostReport
 from users.models import Profile
 
 
-def create_user(username, email):
+def create_user(username, email, role=Profile.Role.ALUMNI):
     user = User.objects.create_user(username=username, email=email, password="pass1234")
     Profile.objects.create(
         user=user,
-        role=Profile.Role.ALUMNI,
+        role=role,
         approval_status=Profile.ApprovalStatus.APPROVED,
     )
     return user
+
+
+def build_image_file(name="photo.png"):
+    buffer = BytesIO()
+    image = Image.new("RGB", (20, 20), color=(255, 0, 0))
+    image.save(buffer, format="PNG")
+    return SimpleUploadedFile(name, buffer.getvalue(), content_type="image/png")
+
+
+class FakePostMediaStorage:
+    def __init__(self):
+        self.upload_calls = []
+
+    def upload_bytes(self, *, key, content, content_type):
+        self.upload_calls.append(
+            {
+                "key": key,
+                "size": len(content),
+                "content_type": content_type,
+            }
+        )
+        return type("UploadedMedia", (), {"key": key, "url": self.build_public_url(key)})()
+
+    def build_public_url(self, key):
+        return f"https://cdn.example.com/{key}"
+
+    def build_access_url(self, key):
+        return self.build_public_url(key)
 
 
 class PostApiTests(APITestCase):
@@ -67,6 +100,13 @@ class PostApiTests(APITestCase):
         self.assertIn(alumni_post.id, ids)
         self.assertNotIn(private_post.id, ids)
         self.assertIn(viewer_private.id, ids)
+        public_post_data = next(
+            (item for item in results if item["id"] == public_post.id),
+            None,
+        )
+        self.assertIsNotNone(public_post_data)
+        self.assertFalse(public_post_data["viewer"]["canEdit"])
+        self.assertFalse(public_post_data["viewer"]["canDelete"])
         if results:
             author_detail = results[0].get("author_detail", {})
             self.assertIn("avatar_version", author_detail)
@@ -142,6 +182,36 @@ class PostApiTests(APITestCase):
         self.assertEqual(success.status_code, 204)
         self.assertFalse(Post.objects.filter(id=post.id).exists())
 
+    def test_admin_can_delete_other_users_post(self):
+        owner = create_user("owner_delete_admin", "owner_delete_admin@example.com")
+        admin = create_user(
+            "admin_delete",
+            "admin_delete@example.com",
+            role=Profile.Role.ADMIN,
+        )
+        post = Post.objects.create(
+            author=owner.profile,
+            type=Post.Type.POST,
+            text="Admin can delete me",
+            visibility=Post.Visibility.PUBLIC,
+            status=Post.Status.PUBLISHED,
+        )
+
+        self.client.force_authenticate(user=admin)
+        response = self.client.get("/api/v1/feed/")
+        self.assertEqual(response.status_code, 200)
+        post_data = next(
+            (item for item in response.data.get("results", []) if item["id"] == post.id),
+            None,
+        )
+        self.assertIsNotNone(post_data)
+        self.assertFalse(post_data["viewer"]["canEdit"])
+        self.assertTrue(post_data["viewer"]["canDelete"])
+
+        delete_response = self.client.delete(f"/api/v1/posts/{post.id}/")
+        self.assertEqual(delete_response.status_code, 204)
+        self.assertFalse(Post.objects.filter(id=post.id).exists())
+
     def test_hide_excludes_post_from_feed_and_unhide_restores(self):
         author = create_user("author_hide", "author_hide@example.com")
         viewer = create_user("viewer_hide", "viewer_hide@example.com")
@@ -201,3 +271,88 @@ class PostApiTests(APITestCase):
             "You already reported this post.",
         )
         self.assertEqual(PostReport.objects.filter(post=post, reporter=viewer.profile).count(), 1)
+
+    @patch("posts.views.get_post_media_storage")
+    def test_upload_media_uses_object_storage(self, mock_get_storage):
+        author = create_user("author_upload", "author_upload@example.com")
+        storage = FakePostMediaStorage()
+        mock_get_storage.return_value = storage
+
+        self.client.force_authenticate(user=author)
+        response = self.client.post(
+            "/api/v1/uploads/",
+            {"file": build_image_file()},
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data.get("type"), "image")
+        self.assertEqual(response.data.get("mime_type"), "image/png")
+        self.assertTrue(
+            response.data.get("media_key", "").startswith(f"posts/{author.profile.id}/")
+        )
+        self.assertEqual(storage.upload_calls[0]["content_type"], "image/png")
+
+    @patch("posts.serializers.get_post_media_storage")
+    @patch("posts.views.get_post_media_storage")
+    def test_create_post_with_media_key_persists_metadata(
+        self,
+        mock_view_storage,
+        mock_serializer_storage,
+    ):
+        author = create_user("author_media", "author_media@example.com")
+        storage = FakePostMediaStorage()
+        mock_view_storage.return_value = storage
+        mock_serializer_storage.return_value = storage
+
+        media_key = f"posts/{author.profile.id}/abc123.png"
+        payload = {
+            "text": "Post with uploaded media",
+            "media": [
+                {
+                    "type": "image",
+                    "media_key": media_key,
+                    "mime_type": "image/png",
+                    "file_size": 12345,
+                    "width": 1200,
+                    "height": 630,
+                }
+            ],
+        }
+
+        self.client.force_authenticate(user=author)
+        response = self.client.post("/api/v1/posts/", payload, format="json")
+
+        self.assertEqual(response.status_code, 201)
+        post = Post.objects.get(id=response.data["id"])
+        media = PostMedia.objects.get(post=post)
+        self.assertEqual(media.media_key, media_key)
+        self.assertEqual(media.url, f"https://cdn.example.com/{media_key}")
+        self.assertEqual(media.mime_type, "image/png")
+        self.assertEqual(media.file_size, 12345)
+        self.assertEqual(media.width, 1200)
+        self.assertEqual(media.height, 630)
+
+    @patch("posts.views.get_post_media_storage")
+    def test_create_post_rejects_media_key_from_other_profile(self, mock_get_storage):
+        author = create_user("author_owner", "author_owner@example.com")
+        other = create_user("author_other", "author_other@example.com")
+        mock_get_storage.return_value = FakePostMediaStorage()
+
+        self.client.force_authenticate(user=author)
+        response = self.client.post(
+            "/api/v1/posts/",
+            {
+                "text": "Bad key",
+                "media": [
+                    {
+                        "type": "image",
+                        "media_key": f"posts/{other.profile.id}/foreign.png",
+                    }
+                ],
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("media", response.data)

@@ -266,9 +266,12 @@ export default function ProfilePage() {
     visibility?: 'public' | 'alumni' | 'private';
     media?: Array<{
       type: 'image' | 'video';
-      url: string;
+      media_key: string;
+      mime_type?: string;
+      file_size?: number | null;
       width?: number | null;
       height?: number | null;
+      url?: string;
     }>;
   }) => {
     if (!profileData?.profile) {
@@ -285,12 +288,15 @@ export default function ProfilePage() {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       stats: { likeCount: 0, commentCount: 0, shareCount: 0 },
-      viewer: { liked: false, canEdit: true },
+      viewer: { liked: false, canEdit: true, canDelete: true },
       author_detail: profileData.profile,
       media: payload.media?.map((item, index) => ({
         id: tempId - index - 1,
         type: item.type,
-        url: item.url,
+        url: item.url || '',
+        media_key: item.media_key,
+        mime_type: item.mime_type,
+        file_size: item.file_size,
         width: item.width,
         height: item.height,
         created_at: new Date().toISOString(),

@@ -23,7 +23,8 @@ type PostHeaderProps = {
   avatarVersion?: number | string | null;
   createdAt: string;
   visibility: Visibility;
-  isOwner: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
   isMenuOpen: boolean;
   onMenuOpenChange: (_open: boolean) => void;
   showFollow?: boolean;
@@ -41,7 +42,8 @@ export function PostHeader({
   avatarVersion,
   createdAt,
   visibility,
-  isOwner,
+  canEdit,
+  canDelete,
   isMenuOpen,
   onMenuOpenChange,
   showFollow = false,
@@ -55,6 +57,10 @@ export function PostHeader({
   const timestamp = new Date(createdAt).toLocaleString();
   const config = visibilityConfig[visibility] || visibilityConfig.public;
   const Icon = config.icon;
+  const showEdit = canEdit && Boolean(onEdit);
+  const showDelete = canDelete && Boolean(onDelete);
+  const showHide = !canEdit && Boolean(onHide);
+  const showReport = !canEdit && Boolean(onReport);
 
   useEffect(() => {
     if (!isMenuOpen) {
@@ -148,57 +154,58 @@ export function PostHeader({
             role="menu"
             aria-label="Post options menu"
           >
-            {isOwner ? (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMenuOpenChange(false);
-                    onEdit?.();
-                  }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                  role="menuitem"
-                >
-                  Edit
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMenuOpenChange(false);
-                    onDelete?.();
-                  }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                  role="menuitem"
-                >
-                  Delete
-                </button>
-              </>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMenuOpenChange(false);
-                    onHide?.();
-                  }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                  role="menuitem"
-                >
-                  Hide
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMenuOpenChange(false);
-                    onReport?.();
-                  }}
-                  className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
-                  role="menuitem"
-                >
-                  Report
-                </button>
-              </>
-            )}
+            {showEdit ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onMenuOpenChange(false);
+                  onEdit?.();
+                }}
+                className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                role="menuitem"
+              >
+                Edit
+              </button>
+            ) : null}
+            {showDelete ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onMenuOpenChange(false);
+                  onDelete?.();
+                }}
+                className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                role="menuitem"
+              >
+                Delete
+              </button>
+            ) : null}
+            {showHide ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onMenuOpenChange(false);
+                  onHide?.();
+                }}
+                className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                role="menuitem"
+              >
+                Hide
+              </button>
+            ) : null}
+            {showReport ? (
+              <button
+                type="button"
+                onClick={() => {
+                  onMenuOpenChange(false);
+                  onReport?.();
+                }}
+                className="flex w-full items-center px-3 py-2 text-left text-sm hover:bg-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500/40"
+                role="menuitem"
+              >
+                Report
+              </button>
+            ) : null}
           </div>
         ) : null}
       </div>

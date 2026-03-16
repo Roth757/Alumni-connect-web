@@ -44,9 +44,23 @@ export type PostMedia = {
   id: number;
   type: 'image' | 'video';
   url: string;
+  media_key?: string;
+  mime_type?: string;
+  file_size?: number | null;
   width?: number | null;
   height?: number | null;
   created_at: string;
+};
+
+export type UploadedMedia = {
+  type: 'image' | 'video';
+  media_key: string;
+  url: string;
+  mime_type?: string;
+  content_type?: string;
+  file_size?: number | null;
+  width?: number | null;
+  height?: number | null;
 };
 
 export type PostStats = {
@@ -58,6 +72,7 @@ export type PostStats = {
 export type PostViewer = {
   liked: boolean;
   canEdit: boolean;
+  canDelete: boolean;
 };
 
 export type PostReportReason =
@@ -281,12 +296,27 @@ export const createPost = async (payload: {
   visibility?: 'public' | 'alumni' | 'private';
   media?: Array<{
     type: 'image' | 'video';
-    url: string;
+    media_key: string;
+    mime_type?: string;
+    file_size?: number | null;
     width?: number | null;
     height?: number | null;
+    url?: string;
   }>;
 }) => {
-  const response = await api.post('/posts/', payload);
+  const requestPayload = {
+    text: payload.text,
+    visibility: payload.visibility,
+    media: payload.media?.map((item) => ({
+      type: item.type,
+      media_key: item.media_key,
+      mime_type: item.mime_type,
+      file_size: item.file_size,
+      width: item.width,
+      height: item.height,
+    })),
+  };
+  const response = await api.post('/posts/', requestPayload);
   return response.data as SocialPost;
 };
 
@@ -385,7 +415,7 @@ export const uploadMedia = async (file: File) => {
   const response = await api.post('/uploads/', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
   });
-  return response.data as { url: string; content_type: string };
+  return response.data as UploadedMedia;
 };
 
 export const uploadProfileAvatar = async (file: File) => {

@@ -11,7 +11,13 @@ vi.mock('next/image', () => ({
   },
 }));
 
-function HeaderHarness({ isOwner }: { isOwner: boolean }) {
+function HeaderHarness({
+  canEdit,
+  canDelete,
+}: {
+  canEdit: boolean;
+  canDelete: boolean;
+}) {
   const [open, setOpen] = useState(false);
 
   return (
@@ -20,7 +26,8 @@ function HeaderHarness({ isOwner }: { isOwner: boolean }) {
       authorUsername="test.user"
       createdAt="2026-02-20T12:00:00.000Z"
       visibility="alumni"
-      isOwner={isOwner}
+      canEdit={canEdit}
+      canDelete={canDelete}
       isMenuOpen={open}
       onMenuOpenChange={setOpen}
       onEdit={() => undefined}
@@ -37,7 +44,7 @@ describe('PostHeader', () => {
   });
 
   it('renders Edit/Delete for owner', () => {
-    render(<HeaderHarness isOwner />);
+    render(<HeaderHarness canEdit canDelete />);
 
     fireEvent.click(screen.getByLabelText('Post options'));
 
@@ -48,7 +55,7 @@ describe('PostHeader', () => {
   });
 
   it('renders Hide/Report for non-owner', () => {
-    render(<HeaderHarness isOwner={false} />);
+    render(<HeaderHarness canEdit={false} canDelete={false} />);
 
     fireEvent.click(screen.getByLabelText('Post options'));
 
@@ -56,5 +63,16 @@ describe('PostHeader', () => {
     expect(screen.getByText('Report')).toBeTruthy();
     expect(screen.queryByText('Edit')).toBeNull();
     expect(screen.queryByText('Delete')).toBeNull();
+  });
+
+  it('renders Delete/Hide/Report for admin non-owner', () => {
+    render(<HeaderHarness canEdit={false} canDelete />);
+
+    fireEvent.click(screen.getByLabelText('Post options'));
+
+    expect(screen.getByText('Delete')).toBeTruthy();
+    expect(screen.getByText('Hide')).toBeTruthy();
+    expect(screen.getByText('Report')).toBeTruthy();
+    expect(screen.queryByText('Edit')).toBeNull();
   });
 });

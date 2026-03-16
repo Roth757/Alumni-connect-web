@@ -92,9 +92,10 @@ export function PostCard({
   const router = useRouter();
   const stats = post.stats ?? DEFAULT_STATS;
 
-  const isOwner = viewerProfileId
+  const canEdit = viewerProfileId
     ? post.author_detail.id === viewerProfileId
     : Boolean(post.viewer?.canEdit);
+  const canDelete = canEdit || Boolean(post.viewer?.canDelete);
   const authorName = formatName(post.author_detail);
   const isArticle = post.type === 'article';
   const snippet = isArticle ? snippetFromTiptap(post.article_content) : '';
@@ -262,7 +263,8 @@ export function PostCard({
             avatarVersion={post.author_detail.avatar_version}
             createdAt={post.created_at}
             visibility={post.visibility}
-            isOwner={isOwner}
+            canEdit={canEdit}
+            canDelete={canDelete}
             isMenuOpen={isMenuOpen}
             onMenuOpenChange={onMenuOpenChange}
             onEdit={handleStartEdit}

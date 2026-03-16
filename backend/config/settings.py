@@ -180,6 +180,23 @@ def resolve_media_root() -> Path:
 MEDIA_ROOT = resolve_media_root()
 PROFILE_PHOTO_MAX_MB = int(os.getenv("PROFILE_PHOTO_MAX_MB", "5"))
 PROFILE_PHOTO_MAX_BYTES = PROFILE_PHOTO_MAX_MB * 1024 * 1024
+POST_MEDIA_MAX_MB = int(os.getenv("POST_MEDIA_MAX_MB", "15"))
+POST_MEDIA_MAX_BYTES = POST_MEDIA_MAX_MB * 1024 * 1024
+POST_MEDIA_STORAGE_BACKEND = (
+    os.getenv("POST_MEDIA_STORAGE_BACKEND", "s3").strip().lower()
+)
+POST_MEDIA_BUCKET = os.getenv("POST_MEDIA_BUCKET", "").strip()
+POST_MEDIA_REGION = os.getenv("POST_MEDIA_REGION", "").strip()
+POST_MEDIA_ENDPOINT_URL = os.getenv("POST_MEDIA_ENDPOINT_URL", "").strip()
+POST_MEDIA_ACCESS_KEY_ID = os.getenv("POST_MEDIA_ACCESS_KEY_ID", "").strip()
+POST_MEDIA_SECRET_ACCESS_KEY = os.getenv("POST_MEDIA_SECRET_ACCESS_KEY", "").strip()
+POST_MEDIA_PUBLIC_BASE_URL = os.getenv("POST_MEDIA_PUBLIC_BASE_URL", "").strip()
+POST_MEDIA_KEY_PREFIX = (
+    os.getenv("POST_MEDIA_KEY_PREFIX", "posts").strip().strip("/")
+)
+POST_MEDIA_S3_ADDRESSING_STYLE = os.getenv("POST_MEDIA_S3_ADDRESSING_STYLE", "").strip()
+POST_MEDIA_USE_SIGNED_URLS = env_bool("POST_MEDIA_USE_SIGNED_URLS", "false")
+POST_MEDIA_SIGNED_URL_TTL = int(os.getenv("POST_MEDIA_SIGNED_URL_TTL", "900"))
 SERVE_MEDIA_FILES = env_bool("DJANGO_SERVE_MEDIA_FILES", "true")
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
