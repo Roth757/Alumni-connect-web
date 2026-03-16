@@ -143,8 +143,9 @@ sudo ufw allow 80/tcp   # HTTP
 sudo ufw allow 443/tcp  # HTTPS
 echo "y" | sudo ufw enable || true
 
-# Create media directory
+# Create media and backup directories
 mkdir -p media/profile-media
+mkdir -p /home/zax/alumni-connect/backups/media
 
 echo ""
 echo -e "${GREEN}=============================================="

@@ -153,6 +153,7 @@ During setup, you'll be asked:
   - [ ] Can upload profile photos
   - [ ] Images display correctly
   - [ ] File size limits work
+  - [ ] `python manage.py audit_media_references --path-prefix uploads/` shows no missing records
 
 ---
 
@@ -232,6 +233,11 @@ python manage.py migrate
 
 - [ ] **Backup Plan**
   - [ ] Know how to backup database
+  - [ ] Media backup created with `./deploy/backup-media.sh`
+  - [ ] Know restore command for media archive:
+    `tar -xzf /home/zax/alumni-connect/backups/media/media_YYYYMMDD_HHMMSS.tar.gz -C /home/zax/alumni-connect/backend/media`
+  - [ ] Know how to re-run media audit after restore:
+    `python manage.py audit_media_references --path-prefix uploads/`
   - [ ] Can rollback if needed
   - [ ] Have recovery plan
 

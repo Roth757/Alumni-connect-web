@@ -17,6 +17,10 @@ cd backend
 # Activate virtual environment
 source myenv/bin/activate
 
+# Backup media before applying updates
+echo "Creating media backup..."
+./deploy/backup-media.sh
+
 # Update dependencies if requirements changed
 echo "Checking dependencies..."
 pip install -r requirements.txt --quiet

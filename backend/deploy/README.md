@@ -167,6 +167,20 @@ python manage.py createsuperuser
 python manage.py dbshell
 ```
 
+### Media Recovery and Audit
+```bash
+# Create a timestamped media backup archive
+./deploy/backup-media.sh
+
+# Scan DB media references and export missing-file reports
+python manage.py audit_media_references \
+  --output-json /tmp/media-audit.json \
+  --output-csv /tmp/media-missing.csv
+
+# Focus only on post uploads paths
+python manage.py audit_media_references --path-prefix uploads/
+```
+
 ### Nginx
 ```bash
 # Test configuration
@@ -209,6 +223,20 @@ sudo chown -R zax:zax /home/zax/alumni-connect/backend/media
 
 # Fix .env permissions
 chmod 600 /home/zax/alumni-connect/backend/.env
+```
+
+### Media 404 after deployment
+```bash
+# 1) Audit DB references vs disk files
+python manage.py audit_media_references --path-prefix uploads/
+
+# 2) Restore media from latest archive backup
+cd /home/zax/alumni-connect
+mkdir -p backend/media
+tar -xzf /home/zax/alumni-connect/backups/media/media_YYYYMMDD_HHMMSS.tar.gz -C backend/media
+
+# 3) Re-run audit to verify missing entries are gone
+python manage.py audit_media_references --path-prefix uploads/
 ```
 
 ### Can't access from Windows PC
@@ -284,13 +312,9 @@ sudo apt update && sudo apt upgrade -y
 
 ```bash
 cd /home/zax/alumni-connect
-git pull
+# Preferred: run the scripted update (creates media backup first)
 cd backend
-source myenv/bin/activate
-pip install -r requirements.txt
-python manage.py migrate
-python manage.py collectstatic --noinput
-sudo systemctl restart alumni-daphne
+./deploy/update.sh
 ```
 
 ## 🌐 Domain Setup (Optional)
