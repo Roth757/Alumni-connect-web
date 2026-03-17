@@ -22,7 +22,8 @@ from posts.serializers import PostSerializer
 
 from .serializers import ProfileSerializer
 
-from .models import Profile, ensure_superuser_profile
+from .activity import record_activity
+from .models import Profile, UserActivityLog, ensure_superuser_profile
 from .media import ImageValidationError, build_media_url, save_profile_image
 
 
@@ -244,6 +245,14 @@ def login(request):
             status=status.HTTP_403_FORBIDDEN,
         )
 
+    user.last_login = timezone.now()
+    user.save(update_fields=["last_login"])
+    record_activity(
+        user=user,
+        activity_type=UserActivityLog.ActivityType.LOGIN,
+        description="Signed in to account.",
+    )
+
     token, _ = Token.objects.get_or_create(user=user)
     return Response(
         {
@@ -421,6 +430,11 @@ def profile_me(request):
 
         user.save()
         profile.save()
+        record_activity(
+            user=user,
+            activity_type=UserActivityLog.ActivityType.PROFILE_UPDATED,
+            description="Updated profile information.",
+        )
         # Invalidate cache on update
         cache.delete(f"profile_me_{user.id}")
 

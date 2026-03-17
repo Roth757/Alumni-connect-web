@@ -1,5 +1,5 @@
 from connections.views import ConnectionRequestViewSet
-from csr.views import CsrDonationViewSet, CsrInitiativeViewSet, CsrVolunteerSignupViewSet
+from csr.views import CsrInitiativeViewSet, CsrParticipationViewSet
 from events.views import EventRegistrationViewSet, EventViewSet, NotificationViewSet
 from jobs.views import JobApplicationViewSet, JobPostViewSet
 from mentorship.views import (
@@ -42,8 +42,7 @@ __all__ = [
     "MentorshipRequestViewSet",
     "MentorshipFeedbackViewSet",
     "CsrInitiativeViewSet",
-    "CsrDonationViewSet",
-    "CsrVolunteerSignupViewSet",
+    "CsrParticipationViewSet",
     "PartnerViewSet",
     "DiscountOfferViewSet",
     "OfferFavoriteViewSet",

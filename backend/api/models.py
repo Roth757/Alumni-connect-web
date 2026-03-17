@@ -1,5 +1,5 @@
 from connections.models import Connection, ConnectionRequest
-from csr.models import CsrDonation, CsrInitiative, CsrVolunteerSignup
+from csr.models import CsrDonation, CsrInitiative, CsrParticipation, CsrVolunteerSignup
 from events.models import Event, EventRegistration, Notification
 from jobs.models import JobApplication, JobPost
 from mentorship.models import MentorProfile, MentorshipFeedback, MentorshipRequest
@@ -40,6 +40,7 @@ __all__ = [
     "MentorshipRequest",
     "MentorshipFeedback",
     "CsrInitiative",
+    "CsrParticipation",
     "CsrDonation",
     "CsrVolunteerSignup",
     "Partner",
