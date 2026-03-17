@@ -56,7 +56,6 @@ export function AppShell({
             isMobileOpen={isMobileOpen}
             onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
             onCloseMobile={() => setIsMobileOpen(false)}
-            onLogout={handleLogout}
           />
           {isMobileOpen ? (
             <div

@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { ChevronLeft, ChevronRight, LogOut } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   getNavItemsByGroup,
@@ -23,7 +23,6 @@ type AppSidebarProps = {
   isMobileOpen: boolean;
   onToggleCollapse: () => void;
   onCloseMobile: () => void;
-  onLogout: () => void;
 };
 
 export function AppSidebar({
@@ -31,7 +30,6 @@ export function AppSidebar({
   isMobileOpen,
   onToggleCollapse,
   onCloseMobile,
-  onLogout,
 }: AppSidebarProps) {
   const pathname = usePathname();
   const { data: profileData } = useProfileMe();
@@ -189,7 +187,7 @@ export function AppSidebar({
         </ProfileLink>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-4">
+      <nav className="flex-1 overflow-y-auto px-3 pb-6">
         <div className="space-y-4">
           <div>
             <p
@@ -232,30 +230,6 @@ export function AppSidebar({
           ) : null}
         </div>
       </nav>
-
-      <div
-        className={cn(
-          'border-t border-border px-3 py-4',
-          collapsed && 'lg:px-2'
-        )}
-      >
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => {
-            onLogout();
-            onCloseMobile();
-          }}
-          aria-label="Logout"
-          className={cn(
-            'w-full justify-start gap-3 border-border text-foreground hover:bg-accent',
-            collapsed && 'lg:justify-center lg:px-0'
-          )}
-        >
-          <LogOut className="h-4 w-4" />
-          <span className={cn(collapsed && 'lg:hidden')}>Logout</span>
-        </Button>
-      </div>
     </aside>
   );
 }

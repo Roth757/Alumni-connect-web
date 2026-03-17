@@ -6,11 +6,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import {
   Bell,
-  Briefcase,
-  Calendar,
   ChevronDown,
-  GraduationCap,
-  Home,
   LogOut,
   Menu,
   MessagesSquare,
@@ -18,9 +14,7 @@ import {
   Search,
   Settings,
   Sun,
-  Tag,
   UserRound,
-  Users,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,15 +34,6 @@ type TopNavProps = {
   showMenuButton?: boolean;
   searchSlot?: React.ReactNode;
 };
-
-const centerNavItems = [
-  { label: 'Home', href: '/home', icon: Home, match: ['/home', '/news'] },
-  { label: 'Alumni directory', href: '/directory', icon: Users, match: ['/directory', '/network'] },
-  { label: 'Jobs board', href: '/jobs', icon: Briefcase },
-  { label: 'Events', href: '/events', icon: Calendar },
-  { label: 'Mentorship', href: '/mentorship', icon: GraduationCap },
-  { label: 'Discounts & partners', href: '/discounts', icon: Tag },
-];
 
 const actionItems = [
   { label: 'Messages', href: '/messaging', icon: MessagesSquare },
@@ -155,26 +140,9 @@ export function TopNav({
 
   return (
     <header className="sticky top-0 z-20 w-full border-b border-border bg-background/95 shadow-sm backdrop-blur">
-      {/* 
-        KEY FIX:
-        - On lg+: fixed left/right columns => center nav is centered on the SCREEN
-        - On mobile: 2 cols (left content + right actions)
-      */}
-      <div className="grid h-16 grid-cols-[1fr_auto] items-center px-6 lg:grid-cols-[420px_1fr_360px]">
-        {/* LEFT */}
-        <div className="flex min-w-0 items-center gap-2">
-          <Link href="/home" className="flex items-center gap-2" aria-label="AUPP Alumni home">
-            <Image
-              src="/images/aupp-logo.png"
-              alt="AUPP Alumni"
-              width={36}
-              height={36}
-              className="h-9 w-9 shrink-0 rounded-full bg-white p-1"
-            />
-            <span className="hidden whitespace-nowrap text-sm font-semibold leading-none text-foreground sm:inline-flex">
-              AUPP Alumni
-            </span>
-          </Link>
+      <div className="flex h-16 items-center justify-between gap-3 px-4 md:px-6">
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          
 
           {/* desktop search */}
           <div className="hidden lg:flex">{searchField}</div>
@@ -193,41 +161,7 @@ export function TopNav({
           </Button>
         </div>
 
-        {/* CENTER */}
-        <div className="hidden lg:flex items-center justify-center">
-          <nav className="flex items-center gap-3" aria-label="Primary">
-            {centerNavItems.map((item) => {
-              const active = isActivePath(item.href, item.match);
-              const Icon = item.icon;
-
-              return (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  aria-label={item.label}
-                  aria-current={active ? 'page' : undefined}
-                  title={item.label}
-                  className={cn(
-                    'group relative flex h-10 w-10 items-center justify-center rounded-xl text-muted-foreground transition-colors',
-                    'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
-                    active ? 'bg-primary-50 text-primary-700' : 'hover:bg-muted/60 hover:text-foreground'
-                  )}
-                >
-                  <Icon className="h-[22px] w-[22px]" />
-                  <span
-                    className={cn(
-                      'absolute bottom-1.5 left-1/2 h-[3px] w-[22px] -translate-x-1/2 rounded-full bg-primary-600 transition-opacity',
-                      active ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'
-                    )}
-                  />
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        {/* RIGHT */}
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex shrink-0 items-center justify-end gap-3">
           {showMenuButton ? (
             <Button
               type="button"
