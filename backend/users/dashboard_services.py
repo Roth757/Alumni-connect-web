@@ -422,7 +422,17 @@ def build_activity_log(profile: Profile, *, page, page_size) -> dict[str, object
 
     activity_items: list[dict[str, object]] = []
 
-    if profile.user.last_login:
+    stored_logs = list(
+        UserActivityLog.objects.filter(user=profile.user).order_by("-created_at")[
+            :MAX_SOURCE_ROWS
+        ]
+    )
+    has_stored_login = any(
+        row.activity_type == UserActivityLog.ActivityType.LOGIN for row in stored_logs
+    )
+
+    # Keep last_login as a fallback only when no persisted login activity exists.
+    if profile.user.last_login and not has_stored_login:
         activity_items.append(
             _activity_item(
                 activity_type=UserActivityLog.ActivityType.LOGIN,
@@ -432,9 +442,6 @@ def build_activity_log(profile: Profile, *, page, page_size) -> dict[str, object
             )
         )
 
-    stored_logs = UserActivityLog.objects.filter(user=profile.user).order_by("-created_at")[
-        :MAX_SOURCE_ROWS
-    ]
     activity_items.extend(
         [
             _activity_item(

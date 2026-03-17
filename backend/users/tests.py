@@ -291,3 +291,21 @@ class DashboardFeatureTests(APITestCase):
         descriptions = [item["description"] for item in response.data["items"]]
         self.assertIn("Updated profile information.", descriptions)
         self.assertNotIn("Should not appear.", descriptions)
+
+    def test_dashboard_activity_does_not_duplicate_login_entries(self):
+        self.user.last_login = timezone.now()
+        self.user.save(update_fields=["last_login"])
+        UserActivityLog.objects.create(
+            user=self.user,
+            activity_type=UserActivityLog.ActivityType.LOGIN,
+            description="Signed in to account.",
+        )
+
+        response = self.client.get("/api/v1/dashboard/activity/", {"page_size": 10})
+        self.assertEqual(response.status_code, 200)
+        login_items = [
+            item
+            for item in response.data["items"]
+            if item["activity_type"] == UserActivityLog.ActivityType.LOGIN
+        ]
+        self.assertEqual(len(login_items), 1)
