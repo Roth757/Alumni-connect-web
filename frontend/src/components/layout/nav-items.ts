@@ -4,6 +4,7 @@ import {
   Handshake,
   HeartHandshake,
   Home,
+  LayoutDashboard,
   MessagesSquare,
   Newspaper,
   Settings,
@@ -22,6 +23,7 @@ export type NavItem = {
 };
 
 export const navItems: NavItem[] = [
+  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, group: 'primary' },
   { label: 'Home', href: '/home', icon: Home, group: 'primary' },
   {
     label: 'Alumni directory',
