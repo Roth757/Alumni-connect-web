@@ -6,6 +6,7 @@ import { useAuth } from '@/lib/auth';
 import { TopNav } from '@/components/layout/top-nav';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { SiteHeader } from '@/components/layout/site-header';
+import { cn } from '@/lib/utils';
 
 type AppShellProps = {
   title: string;
@@ -30,6 +31,12 @@ export function AppShell({
     setIsMobileOpen(false);
     router.replace('/login');
   };
+
+  const desktopOffsetClass = hideSidebar
+    ? ''
+    : isCollapsed
+    ? 'lg:pl-[84px]'
+    : 'lg:pl-[280px]';
 
   if (!isAuthenticated) {
     return (
@@ -60,7 +67,12 @@ export function AppShell({
           ) : null}
         </>
       ) : null}
-      <div className="flex min-h-screen flex-col">
+      <div
+        className={cn(
+          'flex min-h-screen flex-col transition-[padding] duration-300',
+          desktopOffsetClass
+        )}
+      >
         <TopNav
           searchSlot={searchSlot}
           onMenuClick={() => setIsMobileOpen(true)}

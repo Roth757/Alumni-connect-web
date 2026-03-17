@@ -1,5 +1,6 @@
 import {
   Briefcase,
+  type LucideIcon,
   GraduationCap,
   Handshake,
   HeartHandshake,
@@ -12,79 +13,148 @@ import {
   Tag,
   Users,
 } from 'lucide-react';
+import type { UserRole } from '@/types';
 
 export type NavItem = {
+  id: string;
   label: string;
   href: string;
-  icon: typeof Home;
+  icon: LucideIcon;
   match?: string[];
-  group?: 'primary' | 'networking' | 'settings' | 'admin';
-  adminOnly?: boolean;
+  group: 'quick-links' | 'networking' | 'admin';
+  roles?: UserRole[];
 };
 
 export const navItems: NavItem[] = [
-  { label: 'Dashboard', href: '/dashboard', icon: LayoutDashboard, group: 'primary' },
-  { label: 'Home', href: '/home', icon: Home, group: 'primary' },
   {
+    id: 'dashboard',
+    label: 'Dashboard',
+    href: '/dashboard',
+    icon: LayoutDashboard,
+    group: 'quick-links',
+  },
+  {
+    id: 'home',
+    label: 'Home',
+    href: '/home',
+    icon: Home,
+    group: 'quick-links',
+  },
+  {
+    id: 'directory',
     label: 'Alumni directory',
     href: '/directory',
     icon: Users,
-    group: 'primary',
+    match: ['/directory', '/profile', '/u'],
+    group: 'quick-links',
   },
   {
-    label: 'Network',
-    href: '/network',
-    icon: Handshake,
-    group: 'networking',
-  },
-  {
-    label: 'Messaging hub',
-    href: '/messaging',
-    icon: MessagesSquare,
-    group: 'networking',
-  },
-  {
+    id: 'news-events',
     label: 'News & events',
     href: '/news',
     icon: Newspaper,
-    match: ['/news', '/events'],
-    group: 'primary',
+    match: ['/news', '/events', '/posts', '/articles'],
+    group: 'quick-links',
   },
   {
-    label: 'Jobs board',
+    id: 'jobs',
+    label: 'Jobs',
     href: '/jobs',
     icon: Briefcase,
-    group: 'primary',
+    group: 'quick-links',
   },
   {
+    id: 'mentorship',
     label: 'Mentorship',
     href: '/mentorship',
     icon: GraduationCap,
-    group: 'primary',
+    group: 'quick-links',
   },
   {
-    label: 'CSR initiatives',
+    id: 'csr',
+    label: 'CSR',
     href: '/csr',
     icon: HeartHandshake,
-    group: 'primary',
+    group: 'quick-links',
   },
   {
-    label: 'Discounts & partners',
+    id: 'events-discounts',
+    label: 'Events & discounts',
     href: '/discounts',
     icon: Tag,
-    group: 'primary',
+    group: 'quick-links',
   },
   {
-    label: 'Profile settings',
+    id: 'networking-hub',
+    label: 'Networking hub',
+    href: '/network',
+    icon: Handshake,
+    match: ['/network', '/messaging', '/messages', '/connections'],
+    group: 'quick-links',
+  },
+  {
+    id: 'settings',
+    label: 'Settings',
     href: '/settings',
     icon: Settings,
-    group: 'settings',
+    group: 'quick-links',
   },
   {
-    label: 'Admin',
+    id: 'messages',
+    label: 'Messages',
+    href: '/messaging',
+    icon: MessagesSquare,
+    match: ['/messaging', '/messages'],
+    group: 'networking',
+  },
+  {
+    id: 'connections',
+    label: 'Connections',
+    href: '/network?tab=connections',
+    icon: Users,
+    match: ['/network', '/connections'],
+    group: 'networking',
+  },
+  {
+    id: 'admin-panel',
+    label: 'Admin panel',
     href: '/admin',
     icon: Shield,
+    roles: ['admin', 'moderator'],
     group: 'admin',
-    adminOnly: true,
   },
 ];
+
+const normalizePath = (path: string) => path.split('?')[0] || path;
+
+export const isAdminRole = (role?: UserRole | string | null) =>
+  role === 'admin' || role === 'moderator';
+
+export const isNavItemVisibleForRole = (
+  item: NavItem,
+  role?: UserRole | string | null
+) => {
+  if (!item.roles?.length) {
+    return true;
+  }
+  if (!role) {
+    return false;
+  }
+  return item.roles.includes(role as UserRole);
+};
+
+export const getNavItemsByGroup = (
+  group: NavItem['group'],
+  role?: UserRole | string | null
+) => {
+  return navItems.filter(
+    (item) => item.group === group && isNavItemVisibleForRole(item, role)
+  );
+};
+
+export const isNavItemActive = (item: NavItem, pathname: string | null) => {
+  const matchPaths = (item.match?.length ? item.match : [item.href]).map(normalizePath);
+  return matchPaths.some(
+    (path) => pathname === path || pathname?.startsWith(`${path}/`)
+  );
+};

@@ -6,7 +6,6 @@ import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageShell } from '@/components/layout/page-shell';
-import { Sidebar } from '@/components/feed/sidebar';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
@@ -579,23 +578,6 @@ export function FeedPage() {
         className="xl:h-[calc(100vh-128px)] xl:overflow-hidden"
         containerClassName="xl:mt-0 xl:h-full xl:pt-6"
         contentClassName="xl:min-h-0 xl:overflow-y-auto xl:pr-2 xl:pb-6"
-        leftSidebar={
-          <Sidebar
-            isAdmin={isAdmin}
-            viewer={
-              viewerProfile
-                ? {
-                    name: formatName(viewerProfile),
-                    username: viewerProfile.user.username,
-                    roleLabel: isAdmin ? 'Admin access' : undefined,
-                    currentOccupation: viewerProfile.current_occupation,
-                    profilePictureUrl: viewerProfile.profile_picture_url,
-                    profilePictureVersion: viewerProfile.avatar_version ?? null,
-                  }
-                : null
-            }
-          />
-        }
         rightSidebar={
           <RightPanel
             upcomingEvents={upcomingEvents}
