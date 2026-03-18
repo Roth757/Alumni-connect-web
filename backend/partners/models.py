@@ -7,6 +7,7 @@ class Partner(models.Model):
     name = models.CharField(max_length=200)
     description = models.TextField(blank=True)
     website_url = models.URLField(blank=True)
+    is_active = models.BooleanField(default=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -15,6 +16,11 @@ class Partner(models.Model):
 
 
 class DiscountOffer(models.Model):
+    class DiscountType(models.TextChoices):
+        PERCENTAGE = "percentage", "Percentage"
+        FIXED_VALUE = "fixed_value", "Fixed value"
+        OFFER = "offer", "Special offer"
+
     partner = models.ForeignKey(
         Partner, on_delete=models.CASCADE, related_name="offers"
     )
@@ -22,6 +28,16 @@ class DiscountOffer(models.Model):
     description = models.TextField(blank=True)
     terms = models.TextField(blank=True)
     code = models.CharField(max_length=60, blank=True)
+    discount_type = models.CharField(
+        max_length=20, choices=DiscountType.choices, default=DiscountType.OFFER
+    )
+    discount_percentage = models.DecimalField(
+        max_digits=5, decimal_places=2, blank=True, null=True
+    )
+    discount_value = models.DecimalField(
+        max_digits=10, decimal_places=2, blank=True, null=True
+    )
+    discount_currency = models.CharField(max_length=3, default="USD")
     valid_from = models.DateField(blank=True, null=True)
     valid_to = models.DateField(blank=True, null=True)
     is_active = models.BooleanField(default=True)

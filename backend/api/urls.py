@@ -11,4 +11,5 @@ urlpatterns = [
     path("", include("csr.urls")),
     path("", include("partners.urls")),
     path("", include("posts.urls")),
+    path("", include("admin_panel.urls")),
 ]

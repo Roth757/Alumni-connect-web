@@ -12,7 +12,7 @@ import api from '@/lib/api';
 // Events
 // ---------------------------------------------------------------------------
 export const EVENTS_QUERY_KEY = ['events'] as const;
-export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop';
+export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop' | 'social';
 export type EventTimeframe = 'upcoming' | 'past';
 export type EventStatus = 'draft' | 'live' | 'completed' | 'canceled';
 export type EventFilters = {

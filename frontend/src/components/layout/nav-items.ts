@@ -80,8 +80,9 @@ export const navItems: NavItem[] = [
   {
     id: 'events-discounts',
     label: 'Events & discounts',
-    href: '/discounts',
+    href: '/events-discounts',
     icon: Tag,
+    match: ['/events-discounts', '/discounts', '/events/registrations', '/admin/events-discounts'],
     group: 'quick-links',
   },
   {

@@ -20,6 +20,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { EventsDiscountsQuickLinksCard } from '@/components/events-discounts/quick-links-card';
 import { RichTextContent } from '@/components/rich-text/rich-text-content';
 import { RichTextInput } from '@/components/rich-text/rich-text-input';
 import { AlertBanner } from '@/components/ui/alert-banner';
@@ -70,6 +71,7 @@ const CATEGORY_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
   { value: 'reunion', label: 'Reunion' },
   { value: 'networking', label: 'Networking' },
   { value: 'workshop', label: 'Workshop' },
+  { value: 'social', label: 'Social' },
 ];
 
 const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
@@ -85,6 +87,7 @@ const CATEGORY_LABELS: Record<EventCategory, string> = {
   reunion: 'Reunion',
   networking: 'Networking',
   workshop: 'Workshop',
+  social: 'Social',
 };
 
 const ROLE_LABELS: Record<string, string> = {
@@ -111,7 +114,7 @@ const parseTimeframe = (value: string | null): EventTimeframe =>
 
 const parseCategory = (value: string | null): CategoryFilter => {
   if (!value) return 'all';
-  if (['general', 'reunion', 'networking', 'workshop'].includes(value)) {
+  if (['general', 'reunion', 'networking', 'workshop', 'social'].includes(value)) {
     return value as EventCategory;
   }
   return 'all';
@@ -477,11 +480,48 @@ export default function EventsPage() {
     setActionSuccess('');
     setIsUpdatingEventId(eventId);
     try {
-      await api.post('/event-registrations/', { event: eventId });
+      const response = await api.post('/event-registrations/', { event: eventId });
+      const registrationId = Number(response.data?.id || 0);
+      const confirmationCode = response.data?.confirmation_code as string | undefined;
+
       updateEventCache(eventId, true);
-      setActionSuccess('Registration confirmed.');
+      setActionSuccess(
+        confirmationCode
+          ? `Registration confirmed. Confirmation code: ${confirmationCode}`
+          : 'Registration confirmed.'
+      );
+
+      if (registrationId > 0) {
+        router.push(`/events/registrations/${registrationId}/confirmation`);
+      }
     } catch (nextError) {
       setActionError(normalizePayloadError(nextError, 'Unable to register for this event.'));
+    } finally {
+      setIsUpdatingEventId(null);
+    }
+  };
+
+  const handleViewConfirmation = async (eventId: number) => {
+    setActionError('');
+    setActionSuccess('');
+    setIsUpdatingEventId(eventId);
+    try {
+      const response = await api.get('/event-registrations/', { params: { event: eventId } });
+      const registrations = Array.isArray(response.data)
+        ? (response.data as Array<{ id?: number; status?: string }>)
+        : [];
+      const registration =
+        registrations.find((item) => item.status !== 'canceled') || registrations[0];
+      const registrationId = Number(registration?.id || 0);
+
+      if (!registrationId) {
+        setActionError('No active registration found for this event.');
+        return;
+      }
+
+      router.push(`/events/registrations/${registrationId}/confirmation`);
+    } catch (nextError) {
+      setActionError(normalizePayloadError(nextError, 'Unable to load event confirmation.'));
     } finally {
       setIsUpdatingEventId(null);
     }
@@ -802,6 +842,8 @@ export default function EventsPage() {
           ) : null}
         </CardContent>
       </Card>
+
+      <EventsDiscountsQuickLinksCard role={viewerRole || null} />
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
@@ -1228,15 +1270,26 @@ export default function EventsPage() {
 
                             <div className="flex flex-wrap items-center gap-2">
                               {event.is_registered ? (
-                                <Button
-                                  type="button"
-                                  variant="outline"
-                                  className="h-9 rounded-full border-[#E5E7EB]"
-                                  disabled={isUpdatingEventId === event.id}
-                                  onClick={() => void handleCancelRegistration(event.id)}
-                                >
-                                  {isUpdatingEventId === event.id ? 'Updating...' : 'Cancel registration'}
-                                </Button>
+                                <>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="h-9 rounded-full border-[#E5E7EB]"
+                                    disabled={isUpdatingEventId === event.id}
+                                    onClick={() => void handleViewConfirmation(event.id)}
+                                  >
+                                    Confirmation
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    className="h-9 rounded-full border-[#E5E7EB]"
+                                    disabled={isUpdatingEventId === event.id}
+                                    onClick={() => void handleCancelRegistration(event.id)}
+                                  >
+                                    {isUpdatingEventId === event.id ? 'Updating...' : 'Cancel registration'}
+                                  </Button>
+                                </>
                               ) : (
                                 <Button
                                   type="button"
@@ -1439,15 +1492,26 @@ export default function EventsPage() {
 
             <div className="flex flex-wrap gap-2">
               {selectedEvent.is_registered ? (
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="h-10 rounded-full border-[#E5E7EB]"
-                  disabled={isUpdatingEventId === selectedEvent.id}
-                  onClick={() => void handleCancelRegistration(selectedEvent.id)}
-                >
-                  {isUpdatingEventId === selectedEvent.id ? 'Updating...' : 'Cancel registration'}
-                </Button>
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 rounded-full border-[#E5E7EB]"
+                    disabled={isUpdatingEventId === selectedEvent.id}
+                    onClick={() => void handleViewConfirmation(selectedEvent.id)}
+                  >
+                    Confirmation
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-10 rounded-full border-[#E5E7EB]"
+                    disabled={isUpdatingEventId === selectedEvent.id}
+                    onClick={() => void handleCancelRegistration(selectedEvent.id)}
+                  >
+                    {isUpdatingEventId === selectedEvent.id ? 'Updating...' : 'Cancel registration'}
+                  </Button>
+                </>
               ) : (
                 <Button
                   type="button"
@@ -1579,6 +1643,7 @@ export default function EventsPage() {
                 <option value="reunion">Reunion</option>
                 <option value="networking">Networking</option>
                 <option value="workshop">Workshop</option>
+                <option value="social">Social</option>
               </select>
             </div>
             <div className="space-y-1">

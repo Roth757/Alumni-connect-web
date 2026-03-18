@@ -137,7 +137,7 @@ export type Event = {
   location: string;
   start_at: string;
   end_at: string | null;
-  category?: 'general' | 'reunion' | 'networking' | 'workshop';
+  category?: 'general' | 'reunion' | 'networking' | 'workshop' | 'social';
   registration_fee?: string | number;
   registration_currency?: string;
   status: string;

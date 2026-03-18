@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "csr",
     "partners",
     "api",
+    "admin_panel.apps.AdminPanelConfig",
 ]
 
 MIDDLEWARE = [

@@ -1,3 +1,7 @@
+import secrets
+import string
+import uuid
+
 from django.db import models
 
 from users.models import Profile
@@ -9,6 +13,7 @@ class Event(models.Model):
         REUNION = "reunion", "Reunion"
         NETWORKING = "networking", "Networking"
         WORKSHOP = "workshop", "Workshop"
+        SOCIAL = "social", "Social"
 
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
@@ -67,6 +72,15 @@ class EventRegistration(models.Model):
     status = models.CharField(
         max_length=20, choices=Status.choices, default=Status.REGISTERED
     )
+    confirmation_code = models.CharField(
+        max_length=20,
+        unique=True,
+        blank=True,
+        null=True,
+        db_index=True,
+    )
+    qr_token = models.UUIDField(unique=True, blank=True, null=True, db_index=True)
+    checked_in_at = models.DateTimeField(blank=True, null=True)
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
 
@@ -77,6 +91,63 @@ class EventRegistration(models.Model):
                 fields=["event", "profile"],
                 name="unique_event_registration",
             )
+        ]
+
+    @classmethod
+    def generate_confirmation_code(cls):
+        alphabet = string.ascii_uppercase + string.digits
+        for _ in range(16):
+            candidate = f"EVT-{''.join(secrets.choice(alphabet) for _ in range(8))}"
+            if not cls.objects.filter(confirmation_code=candidate).exists():
+                return candidate
+        return f"EVT-{uuid.uuid4().hex[:8].upper()}"
+
+    @classmethod
+    def generate_qr_token(cls):
+        candidate = uuid.uuid4()
+        while cls.objects.filter(qr_token=candidate).exists():
+            candidate = uuid.uuid4()
+        return candidate
+
+    def ensure_checkin_artifacts(self):
+        if not self.confirmation_code:
+            self.confirmation_code = self.generate_confirmation_code()
+        if not self.qr_token:
+            self.qr_token = self.generate_qr_token()
+
+    def save(self, *args, **kwargs):
+        self.ensure_checkin_artifacts()
+        super().save(*args, **kwargs)
+
+
+class EventCheckIn(models.Model):
+    class Method(models.TextChoices):
+        QR = "qr", "QR"
+        CONFIRMATION = "confirmation", "Confirmation"
+        MANUAL = "manual", "Manual"
+
+    event = models.ForeignKey(
+        Event, on_delete=models.CASCADE, related_name="checkins"
+    )
+    registration = models.ForeignKey(
+        EventRegistration, on_delete=models.CASCADE, related_name="checkins"
+    )
+    checked_in_profile = models.ForeignKey(
+        Profile,
+        on_delete=models.SET_NULL,
+        related_name="event_checkins_logged",
+        blank=True,
+        null=True,
+    )
+    method = models.CharField(max_length=20, choices=Method.choices, default=Method.MANUAL)
+    notes = models.TextField(blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "api_eventcheckin"
+        indexes = [
+            models.Index(fields=["event", "created_at"]),
+            models.Index(fields=["registration", "created_at"]),
         ]
 
 

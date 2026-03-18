@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Image from 'next/image';
+import Link from 'next/link';
 import axios from 'axios';
 import {
   AlertCircle,
@@ -14,6 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
+import { EventsDiscountsQuickLinksCard } from '@/components/events-discounts/quick-links-card';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -27,6 +29,7 @@ type Partner = {
   name: string;
   description: string;
   website_url: string;
+  is_active?: boolean;
 };
 
 type DiscountOffer = {
@@ -36,6 +39,12 @@ type DiscountOffer = {
   description: string;
   terms: string;
   code: string;
+  discount_type?: 'percentage' | 'fixed_value' | 'offer';
+  discount_percentage?: string | number | null;
+  discount_value?: string | number | null;
+  discount_currency?: string;
+  discount_label?: string;
+  is_available?: boolean;
   valid_from: string | null;
   valid_to: string | null;
   is_active: boolean;
@@ -181,6 +190,22 @@ const formatValidity = (offer: DiscountOffer) => {
   }
   if (offer.valid_from) return `Valid from ${formatShortDate(offer.valid_from)}`;
   return 'Valid while available';
+};
+
+const formatDiscountLabel = (offer: DiscountOffer) => {
+  if (offer.discount_label) return offer.discount_label;
+
+  const percentage = Number(offer.discount_percentage);
+  if (Number.isFinite(percentage) && percentage > 0) {
+    return `${percentage}% off`;
+  }
+
+  const value = Number(offer.discount_value);
+  if (Number.isFinite(value) && value > 0) {
+    return `${(offer.discount_currency || 'USD').toUpperCase()} ${value.toFixed(2)} off`;
+  }
+
+  return 'Special offer';
 };
 
 const partnerMonogram = (name?: string) => {
@@ -754,6 +779,8 @@ export default function DiscountsPage() {
         </CardContent>
       </Card>
 
+      <EventsDiscountsQuickLinksCard role={viewer.role} />
+
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
           <CardTitle className="text-base font-semibold text-slate-900">Quick stats</CardTitle>
@@ -876,15 +903,14 @@ export default function DiscountsPage() {
                       <ChevronRight className="ml-1 h-4 w-4" />
                     </Button>
                     {canPostOffers(viewer.role) ? (
-                      <Button
-                        type="button"
-                        className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                        onClick={() =>
-                          pushToast('Offer publishing workflow is coming soon.', 'info')
-                        }
-                      >
-                        Post an offer
-                      </Button>
+                      <Link href="/admin/events-discounts">
+                        <Button
+                          type="button"
+                          className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                        >
+                          Manage offers
+                        </Button>
+                      </Link>
                     ) : (
                       <Button
                         type="button"
@@ -1236,6 +1262,9 @@ export default function DiscountsPage() {
                                 </div>
 
                                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                                  <span className="rounded-full border border-primary-200 bg-primary-50 px-2 py-0.5 font-medium text-primary-800">
+                                    {formatDiscountLabel(offer)}
+                                  </span>
                                   <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-0.5 text-slate-600">
                                     {CATEGORY_LABELS[category]}
                                   </span>
@@ -1494,6 +1523,9 @@ export default function DiscountsPage() {
                 {selectedOffer.partner_detail?.name || 'Partner offer'}
               </p>
               <p className="mt-2 text-sm text-slate-600">{formatValidity(selectedOffer)}</p>
+              <p className="mt-1 inline-flex rounded-full border border-primary-200 bg-primary-50 px-2.5 py-0.5 text-xs font-medium text-primary-800">
+                {formatDiscountLabel(selectedOffer)}
+              </p>
               <div className="mt-3 flex flex-wrap gap-2 text-xs">
                 <span className="rounded-full border border-[#E5E7EB] bg-white px-2 py-0.5 text-slate-600">
                   {CATEGORY_LABELS[offerCategory(selectedOffer)]}

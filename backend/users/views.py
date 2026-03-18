@@ -97,6 +97,20 @@ def get_boolean(value, default=False):
 
 
 def approval_status_for_role(_role):
+    workflow = "manual"
+    try:
+        from admin_panel.models import SystemSetting
+
+        setting = SystemSetting.objects.filter(
+            key="profile_approval_workflow"
+        ).values_list("value", flat=True).first()
+        if isinstance(setting, str):
+            workflow = setting.strip().lower()
+    except Exception:
+        workflow = "manual"
+
+    if workflow == "auto":
+        return Profile.ApprovalStatus.APPROVED
     return Profile.ApprovalStatus.PENDING
 
 
