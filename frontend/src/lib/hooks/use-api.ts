@@ -364,7 +364,9 @@ export async function applyToJob(
   if (payload.message) {
     formData.append('message', payload.message);
   }
-  const res = await api.post(`/jobs/${jobId}/apply/`, formData);
+  const res = await api.post(`/jobs/${jobId}/apply/`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
   return res.data as JobApplication;
 }
 

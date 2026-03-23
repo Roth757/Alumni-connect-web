@@ -411,6 +411,35 @@ class JobBoardFeatureTests(APITestCase):
             2,
         )
 
+    def test_apply_accepts_jpg_attachment_with_generic_mime_type(self):
+        hiring_owner = create_user("jpg_attach_hiring")
+        applicant = create_user("jpg_attach_applicant")
+        job = create_job(
+            hiring_owner,
+            status_value=JobPost.Status.APPROVED,
+            expires_at=timezone.now() + timedelta(days=20),
+            application_deadline=timezone.localdate() + timedelta(days=10),
+        )
+
+        self.client.force_authenticate(user=applicant)
+        response = self.client.post(
+            f"/api/v1/jobs/{job.id}/apply/",
+            {
+                "attachments": [
+                    SimpleUploadedFile(
+                        "portfolio.jpg",
+                        b"jpg-content",
+                        content_type="application/octet-stream",
+                    )
+                ],
+                "message": "Please review my portfolio.",
+            },
+            format="multipart",
+        )
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(len(response.data.get("attachments", [])), 1)
+
     def test_company_requires_moderation_before_non_staff_can_use_it(self):
         owner = create_user("company_queue_owner")
         self.client.force_authenticate(user=owner)

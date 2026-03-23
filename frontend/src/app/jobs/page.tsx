@@ -199,9 +199,10 @@ export default function JobsPage() {
       queryClient.invalidateQueries({ queryKey: JOB_APPLICATIONS_QUERY_KEY });
     } catch (applyError) {
       const fallback = 'Unable to submit your application.';
-      const nextMessage = isAxiosError(applyError)
-        ? toErrorText(applyError.response?.data) || fallback
-        : fallback;
+      const responseData = isAxiosError(applyError)
+        ? applyError.response?.data
+        : (applyError as { response?: { data?: unknown } })?.response?.data;
+      const nextMessage = toErrorText(responseData) || fallback;
       setSubmitError(String(nextMessage));
     } finally {
       setIsSubmitting(false);
@@ -711,10 +712,12 @@ export default function JobsPage() {
                   type="file"
                   multiple
                   required
+                  accept=".pdf,.jpeg,.jpg,.png,application/pdf,image/jpeg,image/jpg,image/png"
                   onChange={(event) =>
                     setAttachments(event.target.files ? Array.from(event.target.files) : [])
                   }
                 />
+                <p className="mt-1 text-xs text-slate-500">Accepted formats: PDF, JPEG/JPG, PNG.</p>
                 {attachments.length > 0 ? (
                   <ul className="mt-2 space-y-1 text-xs text-slate-500">
                     {attachments.map((file) => (
