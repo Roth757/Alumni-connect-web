@@ -1,18 +1,29 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useMemo,
+  useState,
+} from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import axios from 'axios';
 import { useRouter, useSearchParams } from 'next/navigation';
 import {
+  ArrowUpRight,
   ChevronRight,
   Compass,
+  Filter,
   Handshake,
   Inbox,
   LayoutDashboard,
+  MapPin,
+  Plus,
   Search,
   Sparkles,
+  UserRoundPlus,
   X,
 } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
@@ -20,6 +31,17 @@ import { ConnectionsListCard } from '@/components/network/connections-list-card'
 import { DiscoverListCard } from '@/components/network/discover-list-card';
 import { NetworkOverviewCard } from '@/components/network/network-overview-card';
 import { RequestListCard } from '@/components/network/request-list-card';
+import {
+  NETWORK_BADGE_CLASS,
+  NETWORK_CONTROL_CLASS,
+  NETWORK_META_PILL_CLASS,
+  NETWORK_PANEL_CLASS,
+  NETWORK_PRIMARY_BUTTON_CLASS,
+  NETWORK_SECONDARY_BUTTON_CLASS,
+  NETWORK_SUBPANEL_CLASS,
+  networkChipClassName,
+  networkMenuItemClassName,
+} from '@/components/network/network-styles';
 import {
   type ConnectionListItem,
   type DiscoverListItem,
@@ -104,7 +126,10 @@ const TAB_ICONS: Record<
   discover: Compass,
 };
 
-const QUICK_FILTER_LABELS: Array<{ key: DiscoverQuickFilterKey; label: string }> = [
+const QUICK_FILTER_LABELS: Array<{
+  key: DiscoverQuickFilterKey;
+  label: string;
+}> = [
   { key: 'sameProgram', label: 'Same major' },
   { key: 'sameBatch', label: 'Same batch' },
   { key: 'withOccupation', label: 'Has headline' },
@@ -129,7 +154,8 @@ const normalize = (value?: string | number | null) =>
     .toLowerCase();
 
 const formatName = (profile: Profile) => {
-  const fullName = `${profile.user.first_name} ${profile.user.last_name}`.trim();
+  const fullName =
+    `${profile.user.first_name} ${profile.user.last_name}`.trim();
   return fullName || profile.user.username;
 };
 
@@ -142,13 +168,251 @@ const getErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
-const formatMenuClass = (isActive: boolean) =>
-  cn(
-    'relative flex w-full items-center justify-between gap-2 rounded-lg px-3 py-2 text-left text-sm transition-colors',
-    isActive
-      ? 'bg-primary-50 font-medium text-primary-900'
-      : 'text-slate-700 hover:bg-slate-100'
+const formatLocation = (value: string) => value.trim() || 'Location not set';
+
+type RailViewerCardProps = {
+  viewer: ViewerState;
+};
+
+function RailViewerCard({ viewer }: RailViewerCardProps) {
+  return (
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardContent className="p-5">
+        <div className="flex items-center gap-4">
+          <Image
+            src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
+            alt={`${viewer.name} profile`}
+            width={56}
+            height={56}
+            className="h-14 w-14 rounded-2xl border border-slate-200 object-cover shadow-sm shadow-slate-100"
+          />
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-sm font-semibold text-slate-950">
+              {viewer.name}
+            </p>
+            <p className="mt-1 truncate text-sm text-slate-600">
+              {viewer.headline}
+            </p>
+            <div className="mt-2 flex items-center gap-2 text-xs text-slate-500">
+              <MapPin className="h-3.5 w-3.5 shrink-0" />
+              <span className="truncate">
+                {formatLocation(viewer.location)}
+              </span>
+            </div>
+          </div>
+        </div>
+      </CardContent>
+    </Card>
   );
+}
+
+type NetworkMenuCardProps = {
+  activeTab: NetworkTab;
+  menuItems: Array<{ tab: NetworkTab; count?: number }>;
+  onSelect: (_tab: NetworkTab) => void;
+};
+
+function NetworkMenuCard({
+  activeTab,
+  menuItems,
+  onSelect,
+}: NetworkMenuCardProps) {
+  return (
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
+        <div className="flex items-center justify-between gap-3">
+          <div>
+            <CardTitle className="text-base font-semibold text-slate-950">
+              Network menu
+            </CardTitle>
+            <p className="mt-1 text-sm text-slate-500">
+              Move between overview, requests, connections, and discovery.
+            </p>
+          </div>
+          <span className={NETWORK_BADGE_CLASS}>Hub</span>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-2 pt-5">
+        {menuItems.map((item) => {
+          const isActive = activeTab === item.tab;
+          const Icon = TAB_ICONS[item.tab];
+          return (
+            <button
+              key={item.tab}
+              type="button"
+              onClick={() => onSelect(item.tab)}
+              aria-pressed={isActive}
+              className={networkMenuItemClassName(isActive)}
+            >
+              <span
+                className={cn(
+                  'absolute inset-y-2 left-2 w-1 rounded-full bg-primary-700 transition-opacity',
+                  isActive ? 'opacity-100' : 'opacity-0'
+                )}
+              />
+              <span className="flex min-w-0 items-center gap-3">
+                <span
+                  className={cn(
+                    'inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-slate-500 transition',
+                    isActive
+                      ? 'border-primary-200 bg-white text-primary-700'
+                      : 'border-slate-200 bg-white group-hover:border-slate-300'
+                  )}
+                >
+                  <Icon className="h-4 w-4" />
+                </span>
+                <span className="truncate font-medium">
+                  {TAB_LABELS[item.tab]}
+                </span>
+              </span>
+              {typeof item.count === 'number' ? (
+                <span
+                  className={cn(
+                    NETWORK_META_PILL_CLASS,
+                    'min-w-[2rem] justify-center px-2.5 py-1',
+                    isActive
+                      ? 'border-primary-200 bg-white text-primary-700'
+                      : ''
+                  )}
+                >
+                  {item.count}
+                </span>
+              ) : null}
+            </button>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
+type NetworkActivityCardProps = {
+  requestCount: number;
+  connectionCount: number;
+  suggestionCount: number;
+};
+
+function NetworkActivityCard({
+  requestCount,
+  connectionCount,
+  suggestionCount,
+}: NetworkActivityCardProps) {
+  const items = [
+    { label: 'Pending requests', value: requestCount, icon: Inbox },
+    { label: 'Connections', value: connectionCount, icon: Handshake },
+    { label: 'Suggestions', value: suggestionCount, icon: UserRoundPlus },
+  ];
+
+  return (
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
+        <CardTitle className="text-base font-semibold text-slate-950">
+          Network activity
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-3 pt-5">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <div
+              key={item.label}
+              className="flex items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3"
+            >
+              <div className="flex min-w-0 items-center gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm shadow-slate-100">
+                  <Icon className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-medium text-slate-900">
+                    {item.label}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {item.label === 'Suggestions'
+                      ? 'Available alumni to discover'
+                      : item.label === 'Connections'
+                        ? 'Accepted network contacts'
+                        : 'Incoming and outgoing invites'}
+                  </p>
+                </div>
+              </div>
+              <span className="text-2xl font-semibold tracking-tight text-slate-950">
+                {item.value}
+              </span>
+            </div>
+          );
+        })}
+      </CardContent>
+    </Card>
+  );
+}
+
+function NetworkTipsCard() {
+  return (
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
+        <CardTitle className="text-base font-semibold text-slate-950">
+          Networking tips
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="space-y-4 pt-5">
+        <div className="space-y-3 text-sm leading-6 text-slate-600">
+          <p>
+            Reply promptly to new invites so conversations do not lose momentum.
+          </p>
+          <p>
+            Keep your current occupation and profile summary updated for better
+            discovery.
+          </p>
+          <p>
+            Move accepted connections into messaging to continue the
+            conversation.
+          </p>
+        </div>
+        <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
+          <p className="text-sm text-slate-600">
+            Need more suggestions? Add your major, batch, and current occupation
+            in your profile.
+          </p>
+        </div>
+        <Link href="/me" className="block">
+          <Button
+            type="button"
+            className={cn(
+              'w-full justify-center',
+              NETWORK_PRIMARY_BUTTON_CLASS
+            )}
+          >
+            <Sparkles className="mr-2 h-4 w-4" />
+            Update profile
+          </Button>
+        </Link>
+      </CardContent>
+    </Card>
+  );
+}
+
+type NetworkSupplementaryPanelsProps = {
+  requestCount: number;
+  connectionCount: number;
+  suggestionCount: number;
+};
+
+function NetworkSupplementaryPanels({
+  requestCount,
+  connectionCount,
+  suggestionCount,
+}: NetworkSupplementaryPanelsProps) {
+  return (
+    <>
+      <NetworkActivityCard
+        requestCount={requestCount}
+        connectionCount={connectionCount}
+        suggestionCount={suggestionCount}
+      />
+      <NetworkTipsCard />
+    </>
+  );
+}
 
 export default function NetworkPage() {
   const router = useRouter();
@@ -160,6 +424,7 @@ export default function NetworkPage() {
   const [requests, setRequests] = useState<ConnectionRequest[]>([]);
   const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
   const [searchQuery, setSearchQuery] = useState('');
+  const deferredSearchQuery = useDeferredValue(searchQuery);
   const [quickFilters, setQuickFilters] = useState<
     Record<DiscoverQuickFilterKey, boolean>
   >({
@@ -180,9 +445,8 @@ export default function NetworkPage() {
   const [pendingConnectActions, setPendingConnectActions] = useState<
     Record<number, boolean>
   >({});
-  const [optimisticHiddenSuggestions, setOptimisticHiddenSuggestions] = useState<
-    Record<number, boolean>
-  >({});
+  const [optimisticHiddenSuggestions, setOptimisticHiddenSuggestions] =
+    useState<Record<number, boolean>>({});
 
   const setRequestPending = (requestId: number, nextState: boolean) => {
     setPendingRequestActions((previous) => {
@@ -220,7 +484,9 @@ export default function NetworkPage() {
       });
       setProfiles(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
-      setProfilesError(getErrorMessage(error, 'Unable to load alumni suggestions.'));
+      setProfilesError(
+        getErrorMessage(error, 'Unable to load alumni suggestions.')
+      );
     } finally {
       setIsProfilesLoading(false);
     }
@@ -233,7 +499,9 @@ export default function NetworkPage() {
       const response = await api.get('/connections/');
       setRequests(Array.isArray(response.data) ? response.data : []);
     } catch (error) {
-      setRequestsError(getErrorMessage(error, 'Unable to load network requests.'));
+      setRequestsError(
+        getErrorMessage(error, 'Unable to load network requests.')
+      );
     } finally {
       setIsRequestsLoading(false);
     }
@@ -244,20 +512,30 @@ export default function NetworkPage() {
       const response = await api.get('/profile/me/');
       const profileData = response.data?.profile || {};
       const userData = response.data?.user || {};
-      const fullName = `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
-      const rawYear = Number(profileData?.graduation_year);
+      const fullName =
+        `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
+      const parsedYear = Number(profileData?.graduation_year);
+      const location =
+        typeof profileData.location === 'string' && profileData.location.trim()
+          ? profileData.location
+          : 'Location not set';
+
       setViewer({
-        id: Number.isFinite(Number(profileData?.id)) ? Number(profileData.id) : null,
+        id: Number.isFinite(Number(profileData?.id))
+          ? Number(profileData.id)
+          : null,
         name: fullName || userData.username || 'Alumni member',
         headline: profileData.current_occupation || 'Alumni member',
-        location: profileData.location || 'Location not set',
+        location,
         avatarUrl: profileData.profile_picture_url || null,
         avatarVersion:
           typeof profileData.avatar_version === 'number'
             ? profileData.avatar_version
             : null,
-        program: typeof profileData.program === 'string' ? profileData.program : '',
-        graduationYear: Number.isFinite(rawYear) ? rawYear : null,
+        program:
+          typeof profileData.program === 'string' ? profileData.program : '',
+        graduationYear:
+          Number.isFinite(parsedYear) && parsedYear > 0 ? parsedYear : null,
       });
     } catch {
       setViewer(DEFAULT_VIEWER);
@@ -281,7 +559,9 @@ export default function NetworkPage() {
 
   useEffect(() => {
     if (rawTab === activeTab) return;
-    router.replace(buildNetworkTabHref(activeTab, searchParams), { scroll: false });
+    router.replace(buildNetworkTabHref(activeTab, searchParams), {
+      scroll: false,
+    });
   }, [activeTab, rawTab, router, searchParams]);
 
   const switchTab = useCallback(
@@ -319,12 +599,16 @@ export default function NetworkPage() {
 
   const incomingRequests = useMemo(
     () =>
-      requests.filter((request) => request.is_incoming && request.status === 'pending'),
+      requests.filter(
+        (request) => request.is_incoming && request.status === 'pending'
+      ),
     [requests]
   );
   const outgoingRequests = useMemo(
     () =>
-      requests.filter((request) => !request.is_incoming && request.status === 'pending'),
+      requests.filter(
+        (request) => !request.is_incoming && request.status === 'pending'
+      ),
     [requests]
   );
   const acceptedRequests = useMemo(
@@ -359,10 +643,7 @@ export default function NetworkPage() {
       let changed = false;
       keys.forEach((key) => {
         const profileId = Number(key);
-        if (
-          connectedIds.has(profileId) ||
-          pendingIds.has(profileId)
-        ) {
+        if (connectedIds.has(profileId) || pendingIds.has(profileId)) {
           delete next[profileId];
           changed = true;
         }
@@ -374,11 +655,14 @@ export default function NetworkPage() {
   const incomingRequestItems: RequestListItem[] = useMemo(
     () =>
       incomingRequests.map((request) => {
-        const profile = request.from_profile_detail || profileById[request.from_profile];
+        const profile =
+          request.from_profile_detail || profileById[request.from_profile];
         return {
           id: request.id,
           requestId: request.id,
-          name: profile ? formatName(profile) : `Alumni #${request.from_profile}`,
+          name: profile
+            ? formatName(profile)
+            : `Alumni #${request.from_profile}`,
           username: profile?.user.username,
           subtitle: profile?.current_occupation || 'Alumni network member',
           avatarUrl: profile?.profile_picture_url,
@@ -393,7 +677,8 @@ export default function NetworkPage() {
   const outgoingRequestItems: RequestListItem[] = useMemo(
     () =>
       outgoingRequests.map((request) => {
-        const profile = request.to_profile_detail || profileById[request.to_profile];
+        const profile =
+          request.to_profile_detail || profileById[request.to_profile];
         return {
           id: request.id,
           requestId: request.id,
@@ -415,7 +700,9 @@ export default function NetworkPage() {
         const profile = request.is_incoming
           ? request.from_profile_detail || profileById[request.from_profile]
           : request.to_profile_detail || profileById[request.to_profile];
-        const fallbackProfileId = request.is_incoming ? request.from_profile : request.to_profile;
+        const fallbackProfileId = request.is_incoming
+          ? request.from_profile
+          : request.to_profile;
         return {
           id: request.id,
           connectionId: request.id,
@@ -440,7 +727,8 @@ export default function NetworkPage() {
     const yearCounts: Record<string, number> = {};
     visibleProfiles.forEach((profile) => {
       const programKey = normalize(profile.program);
-      if (programKey) programCounts[programKey] = (programCounts[programKey] || 0) + 1;
+      if (programKey)
+        programCounts[programKey] = (programCounts[programKey] || 0) + 1;
       if (profile.graduation_year) {
         const yearKey = String(profile.graduation_year);
         yearCounts[yearKey] = (yearCounts[yearKey] || 0) + 1;
@@ -454,15 +742,20 @@ export default function NetworkPage() {
       let mutualCount = 0;
       const programKey = normalize(profile.program);
       if (programKey) {
-        mutualCount = Math.max(mutualCount, (similarityBuckets.programCounts[programKey] || 1) - 1);
+        mutualCount = Math.max(
+          mutualCount,
+          (similarityBuckets.programCounts[programKey] || 1) - 1
+        );
       }
       if (profile.graduation_year) {
         mutualCount = Math.max(
           mutualCount,
-          (similarityBuckets.yearCounts[String(profile.graduation_year)] || 1) - 1
+          (similarityBuckets.yearCounts[String(profile.graduation_year)] || 1) -
+            1
         );
       }
-      if (viewer.program && programKey === normalize(viewer.program)) mutualCount += 1;
+      if (viewer.program && programKey === normalize(viewer.program))
+        mutualCount += 1;
       if (
         viewer.graduationYear &&
         profile.graduation_year &&
@@ -480,7 +773,11 @@ export default function NetworkPage() {
   const suggestedProfiles = useMemo(() => {
     const scoreProfile = (profile: Profile) => {
       let score = 0;
-      if (viewer.program && normalize(profile.program) === normalize(viewer.program)) score += 3;
+      if (
+        viewer.program &&
+        normalize(profile.program) === normalize(viewer.program)
+      )
+        score += 3;
       if (
         viewer.graduationYear &&
         profile.graduation_year &&
@@ -498,14 +795,17 @@ export default function NetworkPage() {
         if (connectedIds.has(profile.id)) return false;
         if (pendingIds.has(profile.id)) return false;
         const connection = connectionByProfile[profile.id];
-        if (connection && ACTIVE_CONNECTION_STATUSES.has(connection.status)) return false;
+        if (connection && ACTIVE_CONNECTION_STATUSES.has(connection.status))
+          return false;
         if (quickFilters.sameProgram && viewer.program) {
-          if (normalize(profile.program) !== normalize(viewer.program)) return false;
+          if (normalize(profile.program) !== normalize(viewer.program))
+            return false;
         }
         if (quickFilters.sameBatch && viewer.graduationYear) {
           if (profile.graduation_year !== viewer.graduationYear) return false;
         }
-        if (quickFilters.withOccupation && !profile.current_occupation) return false;
+        if (quickFilters.withOccupation && !profile.current_occupation)
+          return false;
         return true;
       })
       .sort((left, right) => {
@@ -573,7 +873,10 @@ export default function NetworkPage() {
               typeof payload.to_profile === 'number'
                 ? payload.to_profile
                 : request.to_profile,
-            status: typeof payload.status === 'string' ? payload.status : fallbackStatus,
+            status:
+              typeof payload.status === 'string'
+                ? payload.status
+                : fallbackStatus,
             is_incoming:
               typeof payload.is_incoming === 'boolean'
                 ? payload.is_incoming
@@ -594,7 +897,9 @@ export default function NetworkPage() {
     setActionError('');
     setActionMessage('');
     try {
-      const response = await api.patch(`/connections/${requestId}/`, { status });
+      const response = await api.patch(`/connections/${requestId}/`, {
+        status,
+      });
       syncRequestFromResponse(requestId, status, response.data);
       setActionMessage(
         status === 'accepted'
@@ -604,7 +909,9 @@ export default function NetworkPage() {
             : 'Connection request canceled.'
       );
     } catch (error) {
-      setActionError(getErrorMessage(error, 'Unable to update connection request.'));
+      setActionError(
+        getErrorMessage(error, 'Unable to update connection request.')
+      );
     } finally {
       setRequestPending(requestId, false);
     }
@@ -620,29 +927,46 @@ export default function NetworkPage() {
     setActionError('');
     setActionMessage('');
     try {
-      const response = await api.post('/connections/', { to_profile: profileId, message: '' });
+      const response = await api.post('/connections/', {
+        to_profile: profileId,
+        message: '',
+      });
       const payload = response.data as Partial<ConnectionRequest>;
       if (typeof payload.id === 'number') {
         const nextRequest: ConnectionRequest = {
           id: payload.id,
           from_profile:
-            typeof payload.from_profile === 'number' ? payload.from_profile : viewer.id || 0,
-          to_profile: typeof payload.to_profile === 'number' ? payload.to_profile : profileId,
-          status: typeof payload.status === 'string' ? payload.status : 'pending',
+            typeof payload.from_profile === 'number'
+              ? payload.from_profile
+              : viewer.id || 0,
+          to_profile:
+            typeof payload.to_profile === 'number'
+              ? payload.to_profile
+              : profileId,
+          status:
+            typeof payload.status === 'string' ? payload.status : 'pending',
           is_incoming: false,
-          created_at: typeof payload.created_at === 'string' ? payload.created_at : undefined,
+          created_at:
+            typeof payload.created_at === 'string'
+              ? payload.created_at
+              : undefined,
           message: typeof payload.message === 'string' ? payload.message : '',
           from_profile_detail: payload.from_profile_detail,
           to_profile_detail: payload.to_profile_detail,
         };
-        setRequests((previous) => [nextRequest, ...previous.filter((item) => item.id !== nextRequest.id)]);
+        setRequests((previous) => [
+          nextRequest,
+          ...previous.filter((item) => item.id !== nextRequest.id),
+        ]);
       } else {
         await loadRequests();
       }
       setActionMessage('Connection request sent.');
     } catch (error) {
       setSuggestionHidden(profileId, false);
-      setActionError(getErrorMessage(error, 'Unable to send connection request.'));
+      setActionError(
+        getErrorMessage(error, 'Unable to send connection request.')
+      );
     } finally {
       setConnectPending(profileId, false);
     }
@@ -664,118 +988,180 @@ export default function NetworkPage() {
     { tab: 'discover' as const, count: discoverItems.length },
   ];
 
+  const shouldShowQuickFilters =
+    activeTab === 'overview' || activeTab === 'discover';
+  const activeQuickFilters = QUICK_FILTER_LABELS.filter(
+    (filter) => quickFilters[filter.key]
+  ).length;
+  const activeTabLabel = TAB_LABELS[activeTab];
+
   const leftRail = (
     <div className="space-y-4">
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardContent className="p-5">
-          <div className="flex items-center gap-3">
-            <Image
-              src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
-              alt={`${viewer.name} profile`}
-              width={48}
-              height={48}
-              className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{viewer.name}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.headline}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.location}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Network menu</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0">
-          {menuItems.map((item) => {
-            const isActive = activeTab === item.tab;
-            const Icon = TAB_ICONS[item.tab];
-            return (
-              <button key={item.tab} type="button" onClick={() => switchTab(item.tab)} className={formatMenuClass(isActive)}>
-                <span className={cn('absolute left-0 top-0 h-full w-1 rounded-r bg-primary-700 transition-opacity', isActive ? 'opacity-100' : 'opacity-0')} />
-                <span className="flex items-center gap-2">
-                  <Icon className="h-4 w-4 text-slate-500" />
-                  {TAB_LABELS[item.tab]}
-                </span>
-                {typeof item.count === 'number' ? (
-                  <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">{item.count}</span>
-                ) : null}
-              </button>
-            );
-          })}
-
-        </CardContent>
-      </Card>
+      <RailViewerCard viewer={viewer} />
+      <NetworkMenuCard
+        activeTab={activeTab}
+        menuItems={menuItems}
+        onSelect={(tab) => switchTab(tab)}
+      />
     </div>
   );
 
   return (
-    <AppShell title="Network">
-      <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
+    <AppShell title="Networking hub">
+      <div className="min-h-full bg-slate-100/80 px-4 pb-10 md:px-6 xl:px-8">
         <div className="mx-auto mt-6 w-full max-w-[1408px]">
-          <div className="grid gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
+          <div className="grid gap-5 xl:grid-cols-[280px_minmax(0,1fr)_296px]">
             <aside className="hidden xl:block">
               <div className="sticky top-20">{leftRail}</div>
             </aside>
 
-            <main className="min-w-0 space-y-4">
-              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h1 className="text-[20px] font-semibold text-slate-900">Network</h1>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Manage requests, connections, and alumni discovery in one consistent workspace.
-                      </p>
+            <main className="min-w-0 space-y-5">
+              <Card className={cn(NETWORK_PANEL_CLASS, 'overflow-hidden')}>
+                <CardContent className="space-y-6 p-6">
+                  <div className="flex flex-col gap-5 lg:flex-row lg:items-start lg:justify-between">
+                    <div className="space-y-3">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={NETWORK_BADGE_CLASS}>
+                          Networking hub
+                        </span>
+                        <span className={NETWORK_META_PILL_CLASS}>
+                          {activeTabLabel}
+                        </span>
+                        {shouldShowQuickFilters && activeQuickFilters > 0 ? (
+                          <span className={NETWORK_META_PILL_CLASS}>
+                            {activeQuickFilters} filters active
+                          </span>
+                        ) : null}
+                      </div>
+                      <div>
+                        <h1 className="text-[28px] font-semibold tracking-tight text-slate-950">
+                          Networking hub
+                        </h1>
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-600">
+                          Manage requests, connections, and alumni discovery in
+                          one workspace with clearer filtering and faster
+                          actions.
+                        </p>
+                      </div>
                     </div>
-                    <Button type="button" variant="outline" className="h-10 rounded-full border-[#E5E7EB] text-slate-700 xl:hidden" onClick={() => setIsNetworkMenuOpen(true)}>
-                      Network menu
-                      <ChevronRight className="ml-1 h-4 w-4" />
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={cn(
+                          'xl:hidden',
+                          NETWORK_SECONDARY_BUTTON_CLASS
+                        )}
+                        onClick={() => setIsNetworkMenuOpen(true)}
+                      >
+                        Network menu
+                        <ChevronRight className="ml-1 h-4 w-4" />
+                      </Button>
+                      <Link href="/me" className="block">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className={NETWORK_SECONDARY_BUTTON_CLASS}
+                        >
+                          <ArrowUpRight className="mr-2 h-4 w-4" />
+                          Edit profile
+                        </Button>
+                      </Link>
+                    </div>
                   </div>
 
-                  <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_auto]">
-                    <div className="relative">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <Input
-                        value={searchQuery}
-                        onChange={(event) => setSearchQuery(event.target.value)}
-                        placeholder="Search by alumni name"
-                        aria-label="Search network by alumni name"
-                        className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-9"
-                      />
-                      {searchQuery ? (
-                        <button type="button" aria-label="Clear search" className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600" onClick={() => setSearchQuery('')}>
-                          <X className="h-4 w-4" />
-                        </button>
-                      ) : null}
+                  <div className={cn(NETWORK_SUBPANEL_CLASS, 'space-y-4 p-4')}>
+                    <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_auto]">
+                      <div className="relative">
+                        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                        <Input
+                          value={searchQuery}
+                          onChange={(event) =>
+                            setSearchQuery(event.target.value)
+                          }
+                          placeholder="Search by alumni name"
+                          aria-label="Search network by alumni name"
+                          className={cn(
+                            NETWORK_CONTROL_CLASS,
+                            'h-11 pl-10 pr-10'
+                          )}
+                        />
+                        {searchQuery ? (
+                          <button
+                            type="button"
+                            aria-label="Clear search"
+                            className="absolute right-2 top-1/2 inline-flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 focus:outline-none focus:ring-2 focus:ring-primary-100"
+                            onClick={() => setSearchQuery('')}
+                          >
+                            <X className="h-4 w-4" />
+                          </button>
+                        ) : null}
+                      </div>
+                      <Button
+                        type="button"
+                        className={cn('h-11', NETWORK_PRIMARY_BUTTON_CLASS)}
+                        onClick={() => switchTab('discover')}
+                      >
+                        <Plus className="mr-2 h-4 w-4" />
+                        Open discover
+                      </Button>
                     </div>
-                    <Button type="button" className="h-10 rounded-full bg-primary-800 text-white hover:bg-primary-900" onClick={() => switchTab('discover')}>
-                      Open discover
-                    </Button>
-                  </div>
 
-                  {(activeTab === 'overview' || activeTab === 'discover') ? (
-                    <div className="flex gap-2 overflow-x-auto pb-1">
-                      {QUICK_FILTER_LABELS.map((chip) => (
-                        <button key={chip.key} type="button" aria-pressed={quickFilters[chip.key]} onClick={() => toggleQuickFilter(chip.key)} className={cn('whitespace-nowrap rounded-full border px-3 py-1.5 text-sm transition-colors', quickFilters[chip.key] ? 'border-primary-200 bg-primary-50 text-primary-800' : 'border-[#E5E7EB] bg-white text-slate-600 hover:border-slate-300')}>
-                          {chip.label}
-                        </button>
-                      ))}
-                    </div>
-                  ) : null}
+                    {shouldShowQuickFilters ? (
+                      <div className="space-y-3">
+                        <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                          <Filter className="h-3.5 w-3.5" />
+                          Discover filters
+                        </div>
+                        <div className="flex flex-wrap gap-2">
+                          {QUICK_FILTER_LABELS.map((chip) => (
+                            <button
+                              key={chip.key}
+                              type="button"
+                              aria-pressed={quickFilters[chip.key]}
+                              onClick={() => toggleQuickFilter(chip.key)}
+                              className={networkChipClassName(
+                                quickFilters[chip.key]
+                              )}
+                            >
+                              {chip.label}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ) : null}
+                  </div>
                 </CardContent>
               </Card>
 
-              {actionError ? <AlertBanner variant="error" title="Action failed">{actionError}</AlertBanner> : null}
-              {actionMessage ? <AlertBanner variant="success">{actionMessage}</AlertBanner> : null}
+              <div className="hidden gap-4 md:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] xl:hidden">
+                <RailViewerCard viewer={viewer} />
+                <NetworkMenuCard
+                  activeTab={activeTab}
+                  menuItems={menuItems}
+                  onSelect={(tab) => switchTab(tab)}
+                />
+              </div>
+
+              {actionError ? (
+                <AlertBanner variant="error" title="Action failed">
+                  {actionError}
+                </AlertBanner>
+              ) : null}
+              {actionMessage ? (
+                <AlertBanner variant="success">{actionMessage}</AlertBanner>
+              ) : null}
 
               {activeTab === 'overview' ? (
                 <>
-                  <NetworkOverviewCard invitesSentCount={outgoingPendingCount} connectionsCount={acceptedCount} followingCount={followingCount} isLoading={isRequestsLoading} errorMessage={requestsError} onRetry={() => void loadRequests()} />
+                  <NetworkOverviewCard
+                    invitesSentCount={outgoingPendingCount}
+                    connectionsCount={acceptedCount}
+                    followingCount={followingCount}
+                    isLoading={isRequestsLoading}
+                    errorMessage={requestsError}
+                    onRetry={() => void loadRequests()}
+                  />
                   <RequestListCard
                     title="Invites received"
                     mode="incoming"
@@ -783,12 +1169,24 @@ export default function NetworkPage() {
                     isLoading={isRequestsLoading}
                     errorMessage={requestsError}
                     onRetry={() => void loadRequests()}
-                    onAccept={(requestId) => void handleRequestStatus(requestId, 'accepted')}
-                    onDecline={(requestId) => void handleRequestStatus(requestId, 'declined')}
+                    onAccept={(requestId) =>
+                      void handleRequestStatus(requestId, 'accepted')
+                    }
+                    onDecline={(requestId) =>
+                      void handleRequestStatus(requestId, 'declined')
+                    }
                     pendingRequestIds={pendingRequestActions}
                     maxItems={3}
-                    searchQuery={searchQuery}
-                    actions={<button type="button" onClick={() => switchTab('requests')} className="text-sm font-medium text-primary-700 hover:underline">Show all</button>}
+                    searchQuery={deferredSearchQuery}
+                    actions={
+                      <button
+                        type="button"
+                        onClick={() => switchTab('requests')}
+                        className="text-sm font-medium text-primary-700 hover:underline"
+                      >
+                        Show all
+                      </button>
+                    }
                     emptyTitle="No invites right now"
                     emptyDescription="Incoming connection requests will appear here."
                     emptyActionLabel="Browse directory"
@@ -803,9 +1201,17 @@ export default function NetworkPage() {
                     onConnect={(profileId) => void handleConnect(profileId)}
                     pendingConnectIds={pendingConnectActions}
                     previewLimit={6}
-                    searchQuery={searchQuery}
+                    searchQuery={deferredSearchQuery}
                     showPagination={false}
-                    actions={<button type="button" onClick={() => switchTab('discover')} className="text-sm font-medium text-primary-700 hover:underline">Show all</button>}
+                    actions={
+                      <button
+                        type="button"
+                        onClick={() => switchTab('discover')}
+                        className="text-sm font-medium text-primary-700 hover:underline"
+                      >
+                        Show all
+                      </button>
+                    }
                     onEmptyAction={() => router.push('/me')}
                   />
                 </>
@@ -820,10 +1226,14 @@ export default function NetworkPage() {
                     isLoading={isRequestsLoading}
                     errorMessage={requestsError}
                     onRetry={() => void loadRequests()}
-                    onAccept={(requestId) => void handleRequestStatus(requestId, 'accepted')}
-                    onDecline={(requestId) => void handleRequestStatus(requestId, 'declined')}
+                    onAccept={(requestId) =>
+                      void handleRequestStatus(requestId, 'accepted')
+                    }
+                    onDecline={(requestId) =>
+                      void handleRequestStatus(requestId, 'declined')
+                    }
                     pendingRequestIds={pendingRequestActions}
-                    searchQuery={searchQuery}
+                    searchQuery={deferredSearchQuery}
                     emptyTitle="No incoming requests"
                     emptyDescription="New incoming invites will appear here."
                     emptyActionLabel="Browse directory"
@@ -836,9 +1246,11 @@ export default function NetworkPage() {
                     isLoading={isRequestsLoading}
                     errorMessage={requestsError}
                     onRetry={() => void loadRequests()}
-                    onCancel={(requestId) => void handleRequestStatus(requestId, 'canceled')}
+                    onCancel={(requestId) =>
+                      void handleRequestStatus(requestId, 'canceled')
+                    }
                     pendingRequestIds={pendingRequestActions}
-                    searchQuery={searchQuery}
+                    searchQuery={deferredSearchQuery}
                     emptyTitle="No outgoing requests"
                     emptyDescription="Requests you send will appear here."
                     emptyActionLabel="Browse directory"
@@ -853,7 +1265,7 @@ export default function NetworkPage() {
                   isLoading={isRequestsLoading}
                   errorMessage={requestsError}
                   onRetry={() => void loadRequests()}
-                  searchQuery={searchQuery}
+                  searchQuery={deferredSearchQuery}
                   onEmptyAction={() => switchTab('discover')}
                 />
               ) : null}
@@ -866,53 +1278,27 @@ export default function NetworkPage() {
                   onRetry={retryAllNetworkData}
                   onConnect={(profileId) => void handleConnect(profileId)}
                   pendingConnectIds={pendingConnectActions}
-                  searchQuery={searchQuery}
+                  searchQuery={deferredSearchQuery}
                   onEmptyAction={() => router.push('/me')}
                 />
               ) : null}
+
+              <div className="grid gap-4 md:grid-cols-2 xl:hidden">
+                <NetworkSupplementaryPanels
+                  requestCount={requestMenuCount}
+                  connectionCount={acceptedCount}
+                  suggestionCount={discoverItems.length}
+                />
+              </div>
             </main>
 
             <aside className="hidden xl:block">
               <div className="sticky top-20 space-y-4">
-                <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-semibold text-slate-900">Network activity</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-3 pt-0">
-                    <div className="rounded-lg border border-[#E5E7EB] p-3">
-                      <p className="text-xs text-slate-500">Pending requests</p>
-                      <p className="text-lg font-semibold text-slate-900">{requestMenuCount}</p>
-                    </div>
-                    <div className="rounded-lg border border-[#E5E7EB] p-3">
-                      <p className="text-xs text-slate-500">Connections</p>
-                      <p className="text-lg font-semibold text-slate-900">{acceptedCount}</p>
-                    </div>
-                    <div className="rounded-lg border border-[#E5E7EB] p-3">
-                      <p className="text-xs text-slate-500">Suggestions</p>
-                      <p className="text-lg font-semibold text-slate-900">{discoverItems.length}</p>
-                    </div>
-                  </CardContent>
-                </Card>
-
-                <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-semibold text-slate-900">Networking tips</CardTitle>
-                  </CardHeader>
-                  <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-                    <p>Reply quickly to incoming invites to keep momentum.</p>
-                    <p>Update your profile headline to improve discovery ranking.</p>
-                    <p>Use Connections to message alumni after accepting requests.</p>
-                    <p className="rounded-lg border border-[#E5E7EB] bg-slate-50 p-2 text-xs text-slate-500">
-                      Need more suggestions? Add your major, batch, and current occupation in your profile.
-                    </p>
-                    <Link href="/me" className="inline-flex">
-                      <Button type="button" className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900">
-                        <Sparkles className="mr-2 h-4 w-4" />
-                        Update profile
-                      </Button>
-                    </Link>
-                  </CardContent>
-                </Card>
+                <NetworkSupplementaryPanels
+                  requestCount={requestMenuCount}
+                  connectionCount={acceptedCount}
+                  suggestionCount={discoverItems.length}
+                />
               </div>
             </aside>
           </div>
@@ -920,12 +1306,30 @@ export default function NetworkPage() {
       </div>
 
       {isNetworkMenuOpen ? (
-        <div className="fixed inset-0 z-40 bg-slate-900/40 xl:hidden" role="presentation" onClick={() => setIsNetworkMenuOpen(false)} />
+        <div
+          className="fixed inset-0 z-40 bg-slate-900/40 xl:hidden"
+          role="presentation"
+          onClick={() => setIsNetworkMenuOpen(false)}
+        />
       ) : null}
-      <aside aria-label="Network navigation" className={cn('fixed inset-y-0 left-0 z-50 w-[320px] max-w-[88vw] overflow-y-auto border-r border-[#E5E7EB] bg-white p-4 transition-transform xl:hidden', isNetworkMenuOpen ? 'translate-x-0' : '-translate-x-full')}>
-        <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-900">Network navigation</p>
-          <Button type="button" variant="ghost" size="icon" aria-label="Close network navigation" onClick={() => setIsNetworkMenuOpen(false)}>
+      <aside
+        aria-label="Network navigation"
+        className={cn(
+          'fixed inset-y-0 left-0 z-50 w-[320px] max-w-[88vw] overflow-y-auto border-r border-slate-200 bg-slate-100 p-4 transition-transform xl:hidden',
+          isNetworkMenuOpen ? 'translate-x-0' : '-translate-x-full'
+        )}
+      >
+        <div className="mb-4 flex items-center justify-between">
+          <p className="text-sm font-semibold text-slate-900">
+            Network navigation
+          </p>
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            aria-label="Close network navigation"
+            onClick={() => setIsNetworkMenuOpen(false)}
+          >
             <X className="h-4 w-4" />
           </Button>
         </div>

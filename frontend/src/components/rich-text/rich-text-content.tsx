@@ -11,14 +11,22 @@ import { emptyRichTextDoc } from '@/lib/rich-text';
 type RichTextContentProps = {
   content?: JSONContent | null;
   className?: string;
+  editorClassName?: string;
 };
 
-export function RichTextContent({ content, className }: RichTextContentProps) {
+export function RichTextContent({
+  content,
+  className,
+  editorClassName,
+}: RichTextContentProps) {
   const editor = useEditor({
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2] } }),
       Underline,
-      LinkExtension.configure({ openOnClick: true, protocols: ['http', 'https'] }),
+      LinkExtension.configure({
+        openOnClick: true,
+        protocols: ['http', 'https'],
+      }),
     ],
     content: content || emptyRichTextDoc,
     editable: false,
@@ -40,7 +48,10 @@ export function RichTextContent({ content, className }: RichTextContentProps) {
         className
       )}
     >
-      <EditorContent editor={editor} className="tiptap" />
+      <EditorContent
+        editor={editor}
+        className={cn('tiptap', editorClassName)}
+      />
     </div>
   );
 }

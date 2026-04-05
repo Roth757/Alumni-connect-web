@@ -1,7 +1,7 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { TopNav } from '@/components/layout/top-nav';
 import { AppSidebar } from '@/components/layout/app-sidebar';
@@ -21,10 +21,16 @@ export function AppShell({
   children,
   hideSidebar = false,
 }: AppShellProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const { isAuthenticated, logout } = useAuth();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const shouldCollapseSidebar = pathname !== '/home';
+  const [isCollapsed, setIsCollapsed] = useState(shouldCollapseSidebar);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setIsCollapsed(shouldCollapseSidebar);
+  }, [shouldCollapseSidebar]);
 
   const handleLogout = () => {
     logout();

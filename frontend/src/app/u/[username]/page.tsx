@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
-import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
@@ -14,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { PostCard } from '@/components/feed/post-card';
+import { PostComposer } from '@/components/feed/post-composer';
 import { PROGRAMS } from '@/constants/programs';
 import api from '@/lib/api';
 import {
@@ -22,12 +22,6 @@ import {
   MIN_GRADUATION_YEAR,
   validateGraduationYear,
 } from '@/lib/graduation-year';
-
-const PostComposer = dynamic(
-  () =>
-    import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
-  { ssr: false }
-);
 import {
   assertSameIdentity,
   broadcastIdentityUpdate,

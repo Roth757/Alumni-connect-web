@@ -1,7 +1,6 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
@@ -29,17 +28,12 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
+import { PostComposer } from '@/components/feed/post-composer';
 import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { useFeed, useInvalidateFeed } from '@/lib/hooks/use-api';
 import { cn } from '@/lib/utils';
-
-// Lazy load heavy components to reduce initial bundle
-const PostComposer = dynamic(
-  () => import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
-  { ssr: false }
-);
 
 const mockConnections: Profile[] = [
   // TODO: Replace mock connections when the directory endpoints are wired in this environment.

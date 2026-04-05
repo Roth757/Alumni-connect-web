@@ -1,6 +1,13 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
 import axios from 'axios';
 import {
   usePathname,
@@ -15,13 +22,19 @@ import {
 } from '@/components/directory/directory-filters-bar';
 import { DirectoryRightPanelCards } from '@/components/directory/directory-right-panel-cards';
 import { DirectorySidebar } from '@/components/directory/directory-sidebar';
+import {
+  directoryBadgeClassName,
+  directoryPanelClassName,
+  directorySectionEyebrowClassName,
+} from '@/components/directory/directory-styles';
 import { AppShell } from '@/components/layout/app-shell';
 import { ApprovalBanner } from '@/components/layout/approval-banner';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
 import api from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 type UserSummary = {
   id: number;
@@ -64,12 +77,19 @@ type DirectoryFilters = DirectoryFilterValues;
 type ViewerState = {
   id: number | null;
   name: string;
+  username: string | null;
   role: string | null;
   approvalStatus: string | null;
   headline: string;
   location: string;
   avatarUrl: string | null;
   avatarVersion: number | null;
+};
+
+type SummaryChipProps = {
+  label: string;
+  value: string;
+  tone?: 'default' | 'accent' | 'success' | 'warning';
 };
 
 const initialFilters: DirectoryFilters = {
@@ -94,6 +114,7 @@ const initialPagination: DirectoryPagination = {
 const DEFAULT_VIEWER: ViewerState = {
   id: null,
   name: 'Alumni member',
+  username: null,
   role: null,
   approvalStatus: null,
   headline: 'Alumni member',
@@ -104,7 +125,9 @@ const DEFAULT_VIEWER: ViewerState = {
 
 const getErrorMessage = (error: unknown, fallback: string) => {
   if (!axios.isAxiosError(error)) return fallback;
-  return error.response?.data?.detail || error.response?.data?.error || fallback;
+  return (
+    error.response?.data?.detail || error.response?.data?.error || fallback
+  );
 };
 
 const parsePageParam = (value: string | null | undefined) => {
@@ -156,7 +179,36 @@ const toRequestParams = (
 const isActiveConnectionStatus = (status: string) =>
   status === 'pending' || status === 'accepted';
 
+function SummaryChip({ label, value, tone = 'default' }: SummaryChipProps) {
+  return (
+    <div
+      className={cn(
+        directoryBadgeClassName,
+        'px-3.5 py-2 text-sm',
+        tone === 'accent' &&
+          'border-primary-200 bg-primary-50 text-primary-800',
+        tone === 'success' &&
+          'border-emerald-200 bg-emerald-50 text-emerald-700',
+        tone === 'warning' && 'border-amber-200 bg-amber-50 text-amber-700'
+      )}
+    >
+      <span className="text-[11px] font-semibold uppercase tracking-[0.14em]">
+        {label}
+      </span>
+      <span className="font-semibold">{value}</span>
+    </div>
+  );
+}
+
 export default function DirectoryPage() {
+  return (
+    <Suspense fallback={<DirectoryPageFallback />}>
+      <DirectoryPageContent />
+    </Suspense>
+  );
+}
+
+function DirectoryPageContent() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -173,18 +225,24 @@ export default function DirectoryPage() {
   const [viewerProfileId, setViewerProfileId] = useState<number | null>(null);
   const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
   const [profiles, setProfiles] = useState<Profile[]>([]);
-  const [pagination, setPagination] = useState<DirectoryPagination>(initialPagination);
+  const [pagination, setPagination] =
+    useState<DirectoryPagination>(initialPagination);
   const [requests, setRequests] = useState<ConnectionRequest[]>([]);
   const [filters, setFilters] = useState<DirectoryFilters>(filtersFromUrl);
-  const [appliedFilters, setAppliedFilters] = useState<DirectoryFilters>(filtersFromUrl);
+  const [appliedFilters, setAppliedFilters] =
+    useState<DirectoryFilters>(filtersFromUrl);
   const [currentPage, setCurrentPage] = useState<number>(pageFromUrl);
   const [isProfilesLoading, setIsProfilesLoading] = useState(true);
   const [isRequestsLoading, setIsRequestsLoading] = useState(true);
   const [profilesError, setProfilesError] = useState('');
   const [actionError, setActionError] = useState('');
   const [actionMessage, setActionMessage] = useState('');
-  const [pendingConnectIds, setPendingConnectIds] = useState<Record<number, boolean>>({});
-  const [pendingRequestIds, setPendingRequestIds] = useState<Record<number, boolean>>({});
+  const [pendingConnectIds, setPendingConnectIds] = useState<
+    Record<number, boolean>
+  >({});
+  const [pendingRequestIds, setPendingRequestIds] = useState<
+    Record<number, boolean>
+  >({});
 
   const setConnectPending = (profileId: number, nextState: boolean) => {
     setPendingConnectIds((previous) => {
@@ -207,8 +265,12 @@ export default function DirectoryPage() {
   const updateDirectoryUrl = useCallback(
     (nextFilters: DirectoryFilters, nextPage: number) => {
       const nextParams = new URLSearchParams();
-      if (nextFilters.name.trim()) nextParams.set('query', nextFilters.name.trim());
-      if (nextFilters.program.trim()) nextParams.set('program', nextFilters.program.trim());
+      if (nextFilters.name.trim()) {
+        nextParams.set('query', nextFilters.name.trim());
+      }
+      if (nextFilters.program.trim()) {
+        nextParams.set('program', nextFilters.program.trim());
+      }
       if (nextFilters.graduation_year.trim()) {
         nextParams.set('year', nextFilters.graduation_year.trim());
       }
@@ -232,12 +294,15 @@ export default function DirectoryPage() {
       const userData = response.data?.user || {};
       const profileData = response.data?.profile || {};
       const id = Number(profileData?.id);
-      const fullName = `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
+      const fullName =
+        `${userData.first_name || ''} ${userData.last_name || ''}`.trim();
 
       setViewerProfileId(Number.isFinite(id) ? id : null);
       setViewer({
         id: Number.isFinite(id) ? id : null,
         name: fullName || userData.username || 'Alumni member',
+        username:
+          typeof userData.username === 'string' ? userData.username : null,
         role: typeof profileData.role === 'string' ? profileData.role : null,
         approvalStatus:
           typeof profileData.approval_status === 'string'
@@ -265,61 +330,70 @@ export default function DirectoryPage() {
     }
   }, []);
 
-  const loadProfiles = useCallback(async (nextFilters: DirectoryFilters, page: number) => {
-    setIsProfilesLoading(true);
-    setProfilesError('');
-    try {
-      const response = await api.get('/profiles/verified/', {
-        params: toRequestParams(nextFilters, page, DEFAULT_PAGE_SIZE),
-      });
-      const payload = response.data;
-      if (Array.isArray(payload)) {
-        setProfiles(payload);
-        setPagination({
-          page,
-          page_size: DEFAULT_PAGE_SIZE,
-          total: payload.length,
-          total_pages: 1,
-          has_next: false,
-          has_prev: false,
+  const loadProfiles = useCallback(
+    async (nextFilters: DirectoryFilters, page: number) => {
+      setIsProfilesLoading(true);
+      setProfilesError('');
+      try {
+        const response = await api.get('/profiles/verified/', {
+          params: toRequestParams(nextFilters, page, DEFAULT_PAGE_SIZE),
         });
-        return;
+        const payload = response.data;
+        if (Array.isArray(payload)) {
+          setProfiles(payload);
+          setPagination({
+            page,
+            page_size: DEFAULT_PAGE_SIZE,
+            total: payload.length,
+            total_pages: 1,
+            has_next: false,
+            has_prev: false,
+          });
+          return;
+        }
+
+        const nextResults = Array.isArray(payload?.results)
+          ? payload.results
+          : [];
+        const rawPagination = payload?.pagination || {};
+        const nextPage = Number(rawPagination.page);
+        const nextPageSize = Number(rawPagination.page_size);
+        const nextTotal = Number(rawPagination.total);
+        const nextTotalPages = Number(rawPagination.total_pages);
+
+        setProfiles(nextResults);
+        setPagination({
+          page:
+            Number.isFinite(nextPage) && nextPage >= DEFAULT_PAGE
+              ? Math.floor(nextPage)
+              : page,
+          page_size:
+            Number.isFinite(nextPageSize) && nextPageSize >= 1
+              ? Math.floor(nextPageSize)
+              : DEFAULT_PAGE_SIZE,
+          total:
+            Number.isFinite(nextTotal) && nextTotal >= 0
+              ? Math.floor(nextTotal)
+              : 0,
+          total_pages:
+            Number.isFinite(nextTotalPages) && nextTotalPages >= 1
+              ? Math.floor(nextTotalPages)
+              : 1,
+          has_next: Boolean(rawPagination.has_next),
+          has_prev: Boolean(rawPagination.has_prev),
+        });
+      } catch (error) {
+        setProfiles([]);
+        setPagination(initialPagination);
+        setProfilesError(
+          getErrorMessage(error, 'Unable to load alumni directory.')
+        );
+      } finally {
+        setIsProfilesLoading(false);
       }
-
-      const nextResults = Array.isArray(payload?.results) ? payload.results : [];
-      const rawPagination = payload?.pagination || {};
-      const nextPage = Number(rawPagination.page);
-      const nextPageSize = Number(rawPagination.page_size);
-      const nextTotal = Number(rawPagination.total);
-      const nextTotalPages = Number(rawPagination.total_pages);
-
-      setProfiles(nextResults);
-      setPagination({
-        page:
-          Number.isFinite(nextPage) && nextPage >= DEFAULT_PAGE
-            ? Math.floor(nextPage)
-            : page,
-        page_size:
-          Number.isFinite(nextPageSize) && nextPageSize >= 1
-            ? Math.floor(nextPageSize)
-            : DEFAULT_PAGE_SIZE,
-        total:
-          Number.isFinite(nextTotal) && nextTotal >= 0 ? Math.floor(nextTotal) : 0,
-        total_pages:
-          Number.isFinite(nextTotalPages) && nextTotalPages >= 1
-            ? Math.floor(nextTotalPages)
-            : 1,
-        has_next: Boolean(rawPagination.has_next),
-        has_prev: Boolean(rawPagination.has_prev),
-      });
-    } catch (error) {
-      setProfiles([]);
-      setPagination(initialPagination);
-      setProfilesError(getErrorMessage(error, 'Unable to load alumni directory.'));
-    } finally {
-      setIsProfilesLoading(false);
-    }
-  }, []);
+    },
+    []
+  );
 
   const loadRequests = useCallback(async () => {
     setIsRequestsLoading(true);
@@ -345,7 +419,9 @@ export default function DirectoryPage() {
     setAppliedFilters((previous) =>
       areFiltersEqual(previous, filtersFromUrl) ? previous : filtersFromUrl
     );
-    setCurrentPage((previous) => (previous === pageFromUrl ? previous : pageFromUrl));
+    setCurrentPage((previous) =>
+      previous === pageFromUrl ? previous : pageFromUrl
+    );
   }, [filtersFromUrl, pageFromUrl]);
 
   useEffect(() => {
@@ -442,10 +518,15 @@ export default function DirectoryPage() {
     setActionMessage('');
     try {
       await api.post('/connections/', { to_profile: profileId, message: '' });
-      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
+      await Promise.all([
+        loadRequests(),
+        loadProfiles(appliedFilters, currentPage),
+      ]);
       setActionMessage('Connection request sent.');
     } catch (error) {
-      setActionError(getErrorMessage(error, 'Unable to send connection request.'));
+      setActionError(
+        getErrorMessage(error, 'Unable to send connection request.')
+      );
     } finally {
       setConnectPending(profileId, false);
     }
@@ -462,7 +543,10 @@ export default function DirectoryPage() {
     setActionMessage('');
     try {
       await api.patch(`/connections/${requestId}/`, { status });
-      await Promise.all([loadRequests(), loadProfiles(appliedFilters, currentPage)]);
+      await Promise.all([
+        loadRequests(),
+        loadProfiles(appliedFilters, currentPage),
+      ]);
       setActionMessage(
         status === 'accepted'
           ? 'Connection request accepted.'
@@ -483,9 +567,9 @@ export default function DirectoryPage() {
     () =>
       Boolean(
         appliedFilters.name ||
-          appliedFilters.program ||
-          appliedFilters.graduation_year ||
-          appliedFilters.occupation
+        appliedFilters.program ||
+        appliedFilters.graduation_year ||
+        appliedFilters.occupation
       ),
     [appliedFilters]
   );
@@ -506,8 +590,13 @@ export default function DirectoryPage() {
           value: appliedFilters.occupation,
         },
       ].filter(
-        (filter): filter is { key: keyof DirectoryFilters; label: string; value: string } =>
-          Boolean(filter.value)
+        (
+          filter
+        ): filter is {
+          key: keyof DirectoryFilters;
+          label: string;
+          value: string;
+        } => Boolean(filter.value)
       ),
     [appliedFilters]
   );
@@ -515,7 +604,12 @@ export default function DirectoryPage() {
   const showingStart = useMemo(() => {
     if (pagination.total === 0 || profiles.length === 0) return 0;
     return (pagination.page - 1) * pagination.page_size + 1;
-  }, [pagination.page, pagination.page_size, pagination.total, profiles.length]);
+  }, [
+    pagination.page,
+    pagination.page_size,
+    pagination.total,
+    profiles.length,
+  ]);
 
   const showingEnd = useMemo(() => {
     if (pagination.total === 0 || profiles.length === 0) return 0;
@@ -524,209 +618,340 @@ export default function DirectoryPage() {
 
   const rightPanel = (
     <DirectoryRightPanelCards
-      isProfilesLoading={isProfilesLoading}
       isRequestsLoading={isRequestsLoading}
-      profilesCount={pagination.total}
-      connectedCount={connectedCount}
       incomingPendingCount={incomingPendingCount}
       outgoingPendingCount={outgoingPendingCount}
     />
   );
 
+  const leftPanel = (
+    <DirectorySidebar
+      viewer={viewer}
+      pendingRequestsCount={
+        isRequestsLoading ? null : incomingPendingCount + outgoingPendingCount
+      }
+      connectedCount={isRequestsLoading ? null : connectedCount}
+      requestedCount={isRequestsLoading ? null : outgoingPendingCount}
+    />
+  );
+
   return (
     <AppShell title="Alumni directory">
-      <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
-        <div className="mx-auto mt-6 w-full max-w-[1408px]">
-          <div className="grid gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
+      <div className="min-h-full bg-slate-50 px-4 pb-10 md:px-6 xl:px-8">
+        <div className="mx-auto mt-6 w-full max-w-[1480px] space-y-6">
+          <ApprovalBanner />
+
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_290px] xl:grid-cols-[232px_minmax(0,1fr)_260px]">
             <aside className="hidden xl:block">
-              <div className="sticky top-20">
-                <DirectorySidebar
-                  viewer={viewer}
-                  pendingRequestsCount={
-                    isRequestsLoading
-                      ? null
-                      : incomingPendingCount + outgoingPendingCount
-                  }
-                  connectedCount={isRequestsLoading ? null : connectedCount}
-                  requestedCount={isRequestsLoading ? null : outgoingPendingCount}
-                />
-              </div>
+              <div className="sticky top-24">{leftPanel}</div>
             </aside>
 
-            <main className="min-w-0 space-y-4">
-              <ApprovalBanner />
+            <main className="min-w-0">
+              <Card className={directoryPanelClassName}>
+                <CardContent className="p-0">
+                  <section className="border-b border-slate-200/80 px-5 py-5 sm:px-6 sm:py-6">
+                    <div className="space-y-5">
+                      <header className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
+                        <div className="max-w-3xl space-y-2">
+                          <p className={directorySectionEyebrowClassName}>
+                            Verified directory
+                          </p>
+                          <div>
+                            <h1 className="text-2xl font-semibold tracking-tight text-slate-950 sm:text-[28px]">
+                              Alumni directory
+                            </h1>
+                            <p className="mt-2 text-sm leading-6 text-slate-600">
+                              Browse verified alumni, compare profile details,
+                              and manage connection activity from one focused
+                              workspace.
+                            </p>
+                          </div>
+                        </div>
 
-              <div className="xl:hidden">
-                <DirectorySidebar
-                  viewer={viewer}
-                  pendingRequestsCount={
-                    isRequestsLoading
-                      ? null
-                      : incomingPendingCount + outgoingPendingCount
-                  }
-                  connectedCount={isRequestsLoading ? null : connectedCount}
-                  requestedCount={isRequestsLoading ? null : outgoingPendingCount}
-                />
-              </div>
-
-              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="space-y-4 p-5">
-                  <div>
-                    <h1 className="text-[20px] font-semibold text-slate-900">
-                      Alumni directory
-                    </h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Search verified alumni by name, program, graduation year,
-                      and occupation.
-                    </p>
-                  </div>
-
-                  <DirectoryFiltersBar
-                    filters={filters}
-                    activeFilters={activeFilterChips}
-                    onFilterChange={(field, value) =>
-                      setFilters((previous) => ({ ...previous, [field]: value }))
-                    }
-                    onSubmit={handleFilterSubmit}
-                    onClear={clearFilters}
-                  />
-                </CardContent>
-              </Card>
-
-              {profilesError ? (
-                <AlertBanner variant="error" title="Directory unavailable">
-                  {profilesError}
-                </AlertBanner>
-              ) : null}
-
-              {actionError ? (
-                <AlertBanner variant="error" title="Action failed">
-                  {actionError}
-                </AlertBanner>
-              ) : null}
-
-              {actionMessage ? (
-                <AlertBanner variant="success">{actionMessage}</AlertBanner>
-              ) : null}
-
-              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardHeader className="pb-3">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <CardTitle className="text-[18px] font-semibold text-slate-900">
-                        Verified alumni
-                      </CardTitle>
-                      <p className="mt-1 text-sm text-slate-500">
-                        {hasActiveFilters
-                          ? 'Showing filtered directory results.'
-                          : 'Showing all approved, visible alumni profiles.'}
-                      </p>
-                    </div>
-                    <span className="text-sm text-slate-500">
-                      {isProfilesLoading
-                        ? 'Loading...'
-                        : pagination.total === 0
-                          ? '0 results'
-                          : `Showing ${showingStart}-${showingEnd} of ${pagination.total}`}
-                    </span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3 pt-0">
-                  {isProfilesLoading ? (
-                    <div className="space-y-3">
-                      {Array.from({ length: 4 }).map((_, index) => (
-                        <Card
-                          key={`directory-loading-${index}`}
-                          className="rounded-xl border border-[#E5E7EB] shadow-none"
-                        >
-                          <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                        </Card>
-                      ))}
-                    </div>
-                  ) : profiles.length === 0 ? (
-                    <EmptyState
-                      title="No alumni found"
-                      description="Try adjusting your filters to widen the search."
-                    />
-                  ) : (
-                    <div className="space-y-3">
-                      {profiles.map((profile) => {
-                        const isSelf = viewerProfileId === profile.id;
-                        const connection = connectionByProfile[profile.id];
-                        const isConnectBusy = Boolean(pendingConnectIds[profile.id]);
-                        const isRequestBusy = Boolean(
-                          connection ? pendingRequestIds[connection.id] : false
-                        );
-
-                        return (
-                          <AlumniCard
-                            key={profile.id}
-                            profile={profile}
-                            isSelf={isSelf}
-                            connection={connection}
-                            isConnectBusy={isConnectBusy}
-                            isRequestBusy={isRequestBusy}
-                            onConnect={() => void handleConnect(profile.id)}
-                            onAcceptIncoming={() => {
-                              if (!connection) return;
-                              void handleRequestStatus(connection.id, 'accepted');
-                            }}
-                            onDeclineIncoming={() => {
-                              if (!connection) return;
-                              void handleRequestStatus(connection.id, 'declined');
-                            }}
-                            onCancelOutgoing={() => {
-                              if (!connection) return;
-                              void handleRequestStatus(connection.id, 'canceled');
-                            }}
+                        <div className="flex flex-wrap gap-2">
+                          <SummaryChip
+                            label="Scope"
+                            value="Verified only"
+                            tone="accent"
                           />
-                        );
-                      })}
-                    </div>
-                  )}
+                          <SummaryChip
+                            label="Visible"
+                            value={
+                              isProfilesLoading
+                                ? 'Loading'
+                                : `${pagination.total} profiles`
+                            }
+                          />
+                          <SummaryChip
+                            label="Connected"
+                            value={
+                              isRequestsLoading
+                                ? 'Loading'
+                                : String(connectedCount)
+                            }
+                            tone="success"
+                          />
+                          <SummaryChip
+                            label="Pending"
+                            value={
+                              isRequestsLoading
+                                ? 'Loading'
+                                : String(
+                                    incomingPendingCount + outgoingPendingCount
+                                  )
+                            }
+                            tone="warning"
+                          />
+                        </div>
+                      </header>
 
-                  {!isProfilesLoading && pagination.total > 0 ? (
-                    <div className="mt-1 flex flex-col gap-3 border-t border-[#E5E7EB] pt-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div className="space-y-1">
-                        <p className="text-sm text-slate-600">
+                      <DirectoryFiltersBar
+                        filters={filters}
+                        activeFilters={activeFilterChips}
+                        onFilterChange={(field, value) =>
+                          setFilters((previous) => ({
+                            ...previous,
+                            [field]: value,
+                          }))
+                        }
+                        onSubmit={handleFilterSubmit}
+                        onClear={clearFilters}
+                      />
+                    </div>
+                  </section>
+
+                  {profilesError || actionError || actionMessage ? (
+                    <section className="space-y-3 border-b border-slate-200/80 px-5 py-4 sm:px-6">
+                      {profilesError ? (
+                        <AlertBanner
+                          variant="error"
+                          title="Directory unavailable"
+                        >
+                          {profilesError}
+                        </AlertBanner>
+                      ) : null}
+
+                      {actionError ? (
+                        <AlertBanner variant="error" title="Action failed">
+                          {actionError}
+                        </AlertBanner>
+                      ) : null}
+
+                      {actionMessage ? (
+                        <AlertBanner variant="success">
+                          {actionMessage}
+                        </AlertBanner>
+                      ) : null}
+                    </section>
+                  ) : null}
+
+                  <section className="px-5 py-5 sm:px-6 sm:py-6">
+                    <div className="flex flex-col gap-3 border-b border-slate-200/80 pb-4 md:flex-row md:items-end md:justify-between">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="text-lg font-semibold tracking-tight text-slate-950">
+                            Results
+                          </h2>
+                          <span className={directoryBadgeClassName}>
+                            {isProfilesLoading
+                              ? 'Loading'
+                              : `${pagination.total} profiles`}
+                          </span>
+                        </div>
+                        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-500">
+                          {hasActiveFilters
+                            ? 'Showing alumni that match the current search criteria.'
+                            : 'Showing all approved and visible alumni profiles in the directory.'}
+                        </p>
+                      </div>
+
+                      <div className="space-y-1 text-sm text-slate-500 md:text-right">
+                        <p className="font-semibold text-slate-900">
+                          {isProfilesLoading
+                            ? 'Loading results'
+                            : pagination.total === 0
+                              ? 'No matching profiles'
+                              : `Showing ${showingStart}-${showingEnd} of ${pagination.total}`}
+                        </p>
+                        <p>
                           Page {pagination.page} of {pagination.total_pages}
                         </p>
-                        <p className="text-sm text-slate-500">
-                          Showing {showingStart}-{showingEnd} of {pagination.total}
-                        </p>
-                      </div>
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
-                          onClick={handlePreviousPage}
-                          disabled={!pagination.has_prev || isProfilesLoading}
-                        >
-                          Previous
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-100"
-                          onClick={handleNextPage}
-                          disabled={!pagination.has_next || isProfilesLoading}
-                        >
-                          Next
-                        </Button>
                       </div>
                     </div>
-                  ) : null}
+
+                    <div className="pt-4">
+                      {isProfilesLoading ? (
+                        <div className="space-y-3">
+                          {Array.from({ length: 4 }).map((_, index) => (
+                            <Card
+                              key={`directory-loading-${index}`}
+                              className={directoryPanelClassName}
+                            >
+                              <CardContent className="p-4 sm:p-5">
+                                <div className="h-[144px] animate-pulse rounded-xl bg-slate-100" />
+                              </CardContent>
+                            </Card>
+                          ))}
+                        </div>
+                      ) : profiles.length === 0 ? (
+                        <EmptyState
+                          title="No alumni found"
+                          description="Try adjusting your filters to widen the search."
+                          className="py-12"
+                        />
+                      ) : (
+                        <div className="space-y-3">
+                          {profiles.map((profile) => {
+                            const isSelf = viewerProfileId === profile.id;
+                            const connection = connectionByProfile[profile.id];
+                            const isConnectBusy = Boolean(
+                              pendingConnectIds[profile.id]
+                            );
+                            const isRequestBusy = Boolean(
+                              connection
+                                ? pendingRequestIds[connection.id]
+                                : false
+                            );
+
+                            return (
+                              <AlumniCard
+                                key={profile.id}
+                                profile={profile}
+                                isSelf={isSelf}
+                                connection={connection}
+                                isConnectBusy={isConnectBusy}
+                                isRequestBusy={isRequestBusy}
+                                onConnect={() => void handleConnect(profile.id)}
+                                onAcceptIncoming={() => {
+                                  if (!connection) return;
+                                  void handleRequestStatus(
+                                    connection.id,
+                                    'accepted'
+                                  );
+                                }}
+                                onDeclineIncoming={() => {
+                                  if (!connection) return;
+                                  void handleRequestStatus(
+                                    connection.id,
+                                    'declined'
+                                  );
+                                }}
+                                onCancelOutgoing={() => {
+                                  if (!connection) return;
+                                  void handleRequestStatus(
+                                    connection.id,
+                                    'canceled'
+                                  );
+                                }}
+                              />
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+
+                    {!isProfilesLoading && pagination.total > 0 ? (
+                      <div className="mt-5 flex flex-col gap-4 border-t border-slate-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="space-y-1">
+                          <p className="text-sm font-semibold text-slate-900">
+                            Page {pagination.page} of {pagination.total_pages}
+                          </p>
+                          <p className="text-sm text-slate-500">
+                            Showing {showingStart}-{showingEnd} of{' '}
+                            {pagination.total}
+                          </p>
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-10 rounded-xl border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                            onClick={handlePreviousPage}
+                            disabled={!pagination.has_prev || isProfilesLoading}
+                          >
+                            Previous
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-10 rounded-xl border-slate-200 bg-white px-4 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                            onClick={handleNextPage}
+                            disabled={!pagination.has_next || isProfilesLoading}
+                          >
+                            Next
+                          </Button>
+                        </div>
+                      </div>
+                    ) : null}
+                  </section>
                 </CardContent>
               </Card>
             </main>
 
+            <aside className="hidden lg:block xl:hidden">
+              <div className="sticky top-24 space-y-4">
+                {leftPanel}
+                {rightPanel}
+              </div>
+            </aside>
+
             <aside className="hidden xl:block">
-              <div className="sticky top-20">{rightPanel}</div>
+              <div className="sticky top-24">{rightPanel}</div>
             </aside>
           </div>
 
-          <div className="mt-6 xl:hidden">{rightPanel}</div>
+          <div className="space-y-4 lg:hidden">
+            {leftPanel}
+            {rightPanel}
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
+
+function DirectoryPageFallback() {
+  return (
+    <AppShell title="Alumni directory">
+      <div className="min-h-full bg-slate-50 px-4 pb-12 md:px-6 xl:px-8">
+        <div className="mx-auto mt-6 w-full max-w-[1480px]">
+          <Card className={directoryPanelClassName}>
+            <CardContent className="p-0">
+              <div className="animate-pulse">
+                <div className="space-y-5 border-b border-slate-200/80 px-5 py-5 sm:px-6 sm:py-6">
+                  <div className="h-4 w-28 rounded-full bg-slate-100" />
+                  <div className="space-y-3">
+                    <div className="h-8 w-56 rounded-lg bg-slate-100" />
+                    <div className="h-4 w-full max-w-3xl rounded-lg bg-slate-100" />
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {Array.from({ length: 4 }).map((_, index) => (
+                      <div
+                        key={`directory-fallback-chip-${index}`}
+                        className="h-9 w-32 rounded-full bg-slate-100"
+                      />
+                    ))}
+                  </div>
+                  <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.6fr)_repeat(3,minmax(0,0.9fr))]">
+                    {Array.from({ length: 4 }).map((_, index) => (
+                      <div
+                        key={`directory-fallback-filter-${index}`}
+                        className="h-11 rounded-xl bg-slate-100"
+                      />
+                    ))}
+                  </div>
+                </div>
+                <div className="space-y-3 px-5 py-5 sm:px-6 sm:py-6">
+                  {Array.from({ length: 3 }).map((_, index) => (
+                    <div
+                      key={`directory-fallback-card-${index}`}
+                      className="h-[144px] rounded-2xl bg-slate-100"
+                    />
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
         </div>
       </div>
     </AppShell>

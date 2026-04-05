@@ -1,6 +1,18 @@
-import { AlertTriangle, BarChart3 } from 'lucide-react';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  AlertTriangle,
+  BarChart3,
+  Handshake,
+  SendHorizonal,
+  Users,
+} from 'lucide-react';
 import { NetworkEmptyState } from '@/components/network/network-empty-state';
+import {
+  NETWORK_BADGE_CLASS,
+  NETWORK_ICON_WRAP_CLASS,
+  NETWORK_PANEL_CLASS,
+} from '@/components/network/network-styles';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { cn } from '@/lib/utils';
 
 type NetworkOverviewCardProps = {
   invitesSentCount: number;
@@ -14,18 +26,52 @@ type NetworkOverviewCardProps = {
 type StatProps = {
   label: string;
   value: number;
+  description: string;
+  icon: React.ReactNode;
   isLoading: boolean;
+  featured?: boolean;
 };
 
-function Stat({ label, value, isLoading }: StatProps) {
+function Stat({
+  label,
+  value,
+  description,
+  icon,
+  isLoading,
+  featured = false,
+}: StatProps) {
   return (
-    <div className="rounded-lg border border-[#E5E7EB] bg-white p-4">
-      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
-      {isLoading ? (
-        <div className="mt-2 h-7 w-14 animate-pulse rounded bg-slate-100" />
-      ) : (
-        <p className="mt-2 text-2xl font-semibold text-slate-900">{value}</p>
+    <div
+      className={cn(
+        'rounded-2xl border p-4 shadow-sm',
+        featured
+          ? 'border-primary-200 bg-primary-50/80 shadow-primary-100/40'
+          : 'border-slate-200 bg-white shadow-slate-100/80'
       )}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+            {label}
+          </p>
+          {isLoading ? (
+            <div className="mt-3 h-8 w-16 animate-pulse rounded-lg bg-slate-100" />
+          ) : (
+            <p className="mt-3 text-3xl font-semibold tracking-tight text-slate-950">
+              {value}
+            </p>
+          )}
+        </div>
+        <span
+          className={cn(
+            NETWORK_ICON_WRAP_CLASS,
+            featured ? 'border-primary-200 bg-white text-primary-700' : ''
+          )}
+        >
+          {icon}
+        </span>
+      </div>
+      <p className="mt-4 text-sm leading-6 text-slate-600">{description}</p>
     </div>
   );
 }
@@ -39,13 +85,21 @@ export function NetworkOverviewCard({
   onRetry,
 }: NetworkOverviewCardProps) {
   return (
-    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-      <CardHeader className="pb-3">
-        <CardTitle className="text-[18px] font-semibold text-slate-900">
-          Network overview
-        </CardTitle>
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <CardTitle className="text-[18px] font-semibold text-slate-950">
+              Network overview
+            </CardTitle>
+            <p className="mt-1 text-sm text-slate-500">
+              A quick snapshot of your current alumni networking activity.
+            </p>
+          </div>
+          <span className={NETWORK_BADGE_CLASS}>Live summary</span>
+        </div>
       </CardHeader>
-      <CardContent className="pt-0">
+      <CardContent className="pt-5">
         {errorMessage ? (
           <NetworkEmptyState
             title={errorMessage}
@@ -53,27 +107,50 @@ export function NetworkOverviewCard({
             icon={<AlertTriangle className="h-4 w-4" />}
             actionLabel={onRetry ? 'Retry' : undefined}
             onAction={onRetry}
+            align="left"
           />
         ) : (
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-3">
               <Stat
                 label="Invites sent"
                 value={invitesSentCount}
+                description="Requests you have sent and are still waiting to hear back on."
+                icon={<SendHorizonal className="h-4 w-4" />}
                 isLoading={isLoading}
               />
               <Stat
                 label="Connections"
                 value={connectionsCount}
+                description="Accepted alumni connections currently active in your network."
+                icon={<Handshake className="h-4 w-4" />}
+                isLoading={isLoading}
+                featured
+              />
+              <Stat
+                label="Following"
+                value={followingCount}
+                description="People whose updates and alumni activity stay visible in your hub."
+                icon={<Users className="h-4 w-4" />}
                 isLoading={isLoading}
               />
-              <Stat label="Following" value={followingCount} isLoading={isLoading} />
             </div>
-            <div className="rounded-lg border border-[#E5E7EB] bg-slate-50 p-3">
-              <p className="flex items-center gap-2 text-xs text-slate-500">
-                <BarChart3 className="h-4 w-4 text-slate-400" />
-                Keep profile details current to improve recommendation quality.
-              </p>
+
+            <div className="rounded-2xl border border-primary-100 bg-primary-50/70 p-4">
+              <div className="flex items-start gap-3">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-primary-100 bg-white text-primary-700">
+                  <BarChart3 className="h-4 w-4" />
+                </span>
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-slate-900">
+                    Improve recommendation quality
+                  </p>
+                  <p className="mt-1 text-sm leading-6 text-slate-600">
+                    Keep your program, graduation year, and current occupation
+                    up to date so the hub can surface stronger alumni matches.
+                  </p>
+                </div>
+              </div>
             </div>
           </div>
         )}

@@ -109,7 +109,11 @@
   }
 
   .tiptap .ProseMirror {
-    @apply min-h-[280px] outline-none;
+    @apply outline-none;
+  }
+
+  .tiptap--editable .ProseMirror {
+    @apply min-h-[280px];
   }
 }
 
