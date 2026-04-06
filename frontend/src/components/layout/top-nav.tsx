@@ -228,7 +228,7 @@ export function TopNav({
             {isMenuOpen ? (
               <div
                 role="menu"
-                className="absolute right-0 mt-2 w-56 rounded-xl border border-border bg-background p-2 shadow-lg"
+                className="fixed top-16 right-4 z-50 w-56 max-w-[calc(100vw-2rem)] rounded-xl border border-border bg-background p-2 shadow-lg"
               >
                 <ProfileLink
                   username={viewer?.username}
