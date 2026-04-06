@@ -4,15 +4,17 @@ import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { navItems } from '@/components/layout/nav-items';
+import {
+  getNavItemsByGroup,
+  isAdminRole,
+  isNavItemActive,
+  type NavItem,
+} from '@/components/layout/nav-items';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { SidebarProfileCompact } from '@/components/layout/sidebar-profile-compact';
 import { subscribeIdentityUpdates, type UserIdentity } from '@/lib/identity';
 import { cn } from '@/lib/utils';
 import type { UserRole } from '@/types';
-
-const isAdminRole = (role?: UserRole | string | null) =>
-  role === 'admin' || role === 'moderator';
 
 const linkBase =
   'group relative flex items-center gap-2 rounded-lg px-2 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2';
@@ -61,22 +63,22 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
 
   const isAdmin = isAdminRole(role);
 
-  const { primaryLinks, networkingLinks, adminLinks } = useMemo(() => {
-    const primaryLinks = navItems.filter((item) => item.group === 'primary');
-    const networkingLinks = navItems.filter((item) => item.group === 'networking');
-    const adminLinks = navItems.filter((item) => item.group === 'admin');
-    return { primaryLinks, networkingLinks, adminLinks };
-  }, []);
+  const quickLinks = useMemo(
+    () => getNavItemsByGroup('quick-links', role),
+    [role]
+  );
+  const networkingLinks = useMemo(
+    () => getNavItemsByGroup('networking', role),
+    [role]
+  );
+  const adminLinks = useMemo(() => getNavItemsByGroup('admin', role), [role]);
 
-  const renderLink = (item: (typeof navItems)[number]) => {
-    const matchPaths = item.match ?? [item.href];
-    const isActive = matchPaths.some(
-      (path) => pathname === path || pathname?.startsWith(`${path}/`)
-    );
+  const renderLink = (item: NavItem) => {
+    const isActive = isNavItemActive(item, pathname);
     const Icon = item.icon;
     return (
       <Link
-        key={item.href}
+        key={item.id}
         href={item.href}
         aria-label={item.label}
         aria-current={isActive ? 'page' : undefined}
@@ -125,7 +127,7 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
           <CardTitle className="text-base">Quick links</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
-          <div className="space-y-1">{primaryLinks.map(renderLink)}</div>
+          <div className="space-y-1">{quickLinks.map(renderLink)}</div>
 
           <div className="rounded-lg border border-border p-3">
             <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -133,13 +135,10 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
               {networkingLinks.map((item) => {
-                const matchPaths = item.match ?? [item.href];
-                const isActive = matchPaths.some(
-                  (path) => pathname === path || pathname?.startsWith(`${path}/`)
-                );
+                const isActive = isNavItemActive(item, pathname);
                 return (
                   <Link
-                    key={item.href}
+                    key={item.id}
                     href={item.href}
                     className={cn(
                       'rounded-full border px-3 py-1 text-xs font-medium transition-colors',

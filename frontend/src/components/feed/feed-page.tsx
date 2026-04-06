@@ -1,12 +1,10 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { PageShell } from '@/components/layout/page-shell';
-import { Sidebar } from '@/components/feed/sidebar';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
@@ -30,119 +28,12 @@ import {
   type SocialPost,
 } from '@/lib/feed';
 import { FeedList } from '@/components/feed/feed-list';
+import { PostComposer } from '@/components/feed/post-composer';
 import { RightPanel } from '@/components/feed/right-panel';
 import type { UserRole } from '@/types';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { useFeed, useInvalidateFeed } from '@/lib/hooks/use-api';
 import { cn } from '@/lib/utils';
-
-// Lazy load heavy components to reduce initial bundle
-const PostComposer = dynamic(
-  () => import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
-  { ssr: false }
-);
-
-const mockPosts: SocialPost[] = [
-  {
-    id: 101,
-    type: 'post',
-    text: 'Highlights from the recent alumni founders meetup and key takeaways for current students.',
-    visibility: 'alumni',
-    status: 'published',
-    created_at: new Date().toISOString(),
-    updated_at: new Date().toISOString(),
-    stats: {
-      likeCount: 18,
-      commentCount: 4,
-      shareCount: 2,
-    },
-    viewer: {
-      liked: false,
-      canEdit: false,
-    },
-    author_detail: {
-      id: 1,
-      user: {
-        id: 1,
-        username: 'aupp_admin',
-        first_name: 'AUPP',
-        last_name: 'Admin',
-      },
-    },
-    media: [
-      {
-        id: 1,
-        type: 'image',
-        url: '/images/feed-placeholder-1.svg',
-        created_at: new Date().toISOString(),
-      },
-      {
-        id: 2,
-        type: 'image',
-        url: '/images/feed-placeholder-2.svg',
-        created_at: new Date().toISOString(),
-      },
-    ],
-  },
-  {
-    id: 102,
-    type: 'article',
-    article_title: 'AUPP career fair spotlight',
-    article_content: {
-      type: 'doc',
-      content: [
-        {
-          type: 'paragraph',
-          content: [
-            {
-              type: 'text',
-              text: 'Students and alumni connected with hiring partners across fintech, NGO, and tech sectors.',
-            },
-          ],
-        },
-      ],
-    },
-    cover_image_url: '/images/feed-placeholder-2.svg',
-    visibility: 'alumni',
-    status: 'published',
-    created_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-    updated_at: new Date(Date.now() - 1000 * 60 * 60 * 6).toISOString(),
-    stats: {
-      likeCount: 42,
-      commentCount: 12,
-      shareCount: 5,
-    },
-    viewer: {
-      liked: true,
-      canEdit: false,
-    },
-    author_detail: {
-      id: 2,
-      user: {
-        id: 2,
-        username: 'career_team',
-        first_name: 'Career',
-        last_name: 'Services',
-      },
-    },
-  },
-];
-
-const mockEvents: Event[] = [
-  // TODO: Replace mock events when the events feed endpoints are wired in this environment.
-  {
-    id: 201,
-    title: 'Global alumni networking mixer',
-    description: 'Meet fellow alumni across industries and regions in this virtual mixer.',
-    location: 'Virtual',
-    start_at: new Date().toISOString(),
-    end_at: null,
-    status: 'scheduled',
-    is_registered: false,
-    registration_count: 42,
-    spots_remaining: 18,
-  },
-];
 
 const mockConnections: Profile[] = [
   // TODO: Replace mock connections when the directory endpoints are wired in this environment.
@@ -226,9 +117,9 @@ export function FeedPage() {
         ? (feedError.response?.data?.detail || feedError.response?.data?.error || 'Unable to load the home feed.')
         : 'Unable to load the home feed.';
       setErrorMessage(message);
-      setPosts(mockPosts);
-      setEvents(mockEvents);
-      setNoticeMessage('Showing sample feed items until the feed endpoints are available.');
+      setPosts([]);
+      setEvents([]);
+      setNoticeMessage('Unable to load live feed data right now.');
       setIsLoading(false);
     }
     if (!isFeedLoading && !feedData && !feedError) {
@@ -432,9 +323,12 @@ export function FeedPage() {
     visibility?: 'public' | 'alumni' | 'private';
     media?: Array<{
       type: 'image' | 'video';
-      url: string;
+      media_key: string;
+      mime_type?: string;
+      file_size?: number | null;
       width?: number | null;
       height?: number | null;
+      url?: string;
     }>;
   }) => {
     const tempId = -Date.now();
@@ -458,12 +352,16 @@ export function FeedPage() {
       viewer: {
         liked: false,
         canEdit: true,
+        canDelete: true,
       },
       author_detail: viewerProfile,
       media: payload.media?.map((item, index) => ({
         id: tempId - index - 1,
         type: item.type,
-        url: item.url,
+        url: item.url || '',
+        media_key: item.media_key,
+        mime_type: item.mime_type,
+        file_size: item.file_size,
         width: item.width,
         height: item.height,
         created_at: new Date().toISOString(),
@@ -674,23 +572,6 @@ export function FeedPage() {
         className="xl:h-[calc(100vh-128px)] xl:overflow-hidden"
         containerClassName="xl:mt-0 xl:h-full xl:pt-6"
         contentClassName="xl:min-h-0 xl:overflow-y-auto xl:pr-2 xl:pb-6"
-        leftSidebar={
-          <Sidebar
-            isAdmin={isAdmin}
-            viewer={
-              viewerProfile
-                ? {
-                    name: formatName(viewerProfile),
-                    username: viewerProfile.user.username,
-                    roleLabel: isAdmin ? 'Admin access' : undefined,
-                    currentOccupation: viewerProfile.current_occupation,
-                    profilePictureUrl: viewerProfile.profile_picture_url,
-                    profilePictureVersion: viewerProfile.avatar_version ?? null,
-                  }
-                : null
-            }
-          />
-        }
         rightSidebar={
           <RightPanel
             upcomingEvents={upcomingEvents}

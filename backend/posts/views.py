@@ -1,10 +1,11 @@
-from pathlib import Path
 from datetime import timedelta
+from io import BytesIO
 
-from django.core.files.storage import default_storage
+from django.conf import settings
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
+from PIL import Image, ImageOps, UnidentifiedImageError
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
@@ -15,6 +16,13 @@ from api.sanitizers import json_size, sanitize_plain_text, sanitize_rich_text, s
 from connections.models import ConnectionRequest
 from users.models import Profile
 
+from .media_storage import (
+    MediaStorageError,
+    build_post_media_key,
+    canonical_media_key,
+    get_post_media_storage,
+    key_belongs_to_profile,
+)
 from .models import HiddenPost, Post, PostComment, PostLike, PostMedia, PostReport
 from .serializers import (
     ArticleDraftSerializer,
@@ -30,7 +38,15 @@ from .serializers import (
 
 MAX_ARTICLE_CONTENT_SIZE = 200_000
 MAX_MEDIA_ITEMS = 6
-MAX_UPLOAD_BYTES = 15 * 1024 * 1024
+MAX_UPLOAD_BYTES = getattr(settings, "POST_MEDIA_MAX_BYTES", 15 * 1024 * 1024)
+IMAGE_UPLOAD_TYPES = {
+    "image/jpeg",
+    "image/png",
+    "image/webp",
+    "image/gif",
+}
+VIDEO_UPLOAD_TYPES = {"video/mp4", "video/webm"}
+ALLOWED_UPLOAD_TYPES = IMAGE_UPLOAD_TYPES | VIDEO_UPLOAD_TYPES
 
 
 def is_admin_or_moderator(profile):
@@ -81,6 +97,65 @@ def _sanitize_article_payload(data):
     return title, cleaned_content, cover
 
 
+class MediaValidationError(ValueError):
+    pass
+
+
+def _prepare_media_items_for_post(media_items, profile):
+    if not media_items:
+        return []
+
+    storage = get_post_media_storage()
+    prepared = []
+
+    for item in media_items:
+        media_type = item.get("type")
+        media_key = canonical_media_key(item.get("media_key"))
+        mime_type = (item.get("mime_type") or "").strip().lower()
+        file_size = item.get("file_size")
+        width = item.get("width")
+        height = item.get("height")
+
+        if not key_belongs_to_profile(media_key, profile.id):
+            raise MediaValidationError("Invalid media key for current profile.")
+        if mime_type and mime_type not in ALLOWED_UPLOAD_TYPES:
+            raise MediaValidationError("Unsupported media type.")
+        if media_type == PostMedia.MediaType.IMAGE and mime_type and not mime_type.startswith(
+            "image/"
+        ):
+            raise MediaValidationError("Image media must use an image MIME type.")
+        if media_type == PostMedia.MediaType.VIDEO and mime_type and not mime_type.startswith(
+            "video/"
+        ):
+            raise MediaValidationError("Video media must use a video MIME type.")
+        if file_size and file_size > MAX_UPLOAD_BYTES:
+            raise MediaValidationError("Media file exceeds upload limit.")
+
+        prepared.append(
+            {
+                "type": media_type,
+                "media_key": media_key,
+                "url": storage.build_public_url(media_key),
+                "mime_type": mime_type,
+                "file_size": file_size,
+                "width": width,
+                "height": height,
+            }
+        )
+    return prepared
+
+
+def _extract_image_dimensions(upload_bytes):
+    try:
+        with Image.open(BytesIO(upload_bytes)) as image:
+            image.verify()
+        with Image.open(BytesIO(upload_bytes)) as image:
+            image = ImageOps.exif_transpose(image)
+            return image.width, image.height
+    except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
+        return None, None
+
+
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsApprovedProfile])
 def create_post(request):
@@ -103,6 +178,16 @@ def create_post(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
+    try:
+        prepared_media_items = _prepare_media_items_for_post(media_items, profile)
+    except MediaValidationError as exc:
+        return Response({"media": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+    except MediaStorageError as exc:
+        return Response(
+            {"detail": str(exc)},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
     post = Post.objects.create(
         author=profile,
         type=Post.Type.POST,
@@ -111,18 +196,14 @@ def create_post(request):
         status=Post.Status.PUBLISHED,
     )
 
-    for item in media_items:
-        safe_url = sanitize_url(item.get("url"))
-        if not safe_url:
-            post.delete()
-            return Response(
-                {"media": "Invalid media URL."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+    for item in prepared_media_items:
         PostMedia.objects.create(
             post=post,
             type=item.get("type"),
-            url=safe_url,
+            url=item.get("url"),
+            media_key=item.get("media_key"),
+            mime_type=item.get("mime_type") or "",
+            file_size=item.get("file_size"),
             width=item.get("width"),
             height=item.get("height"),
         )
@@ -587,6 +668,13 @@ def delete_post_comment(request, comment_id):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated, IsApprovedProfile])
 def upload_media(request):
+    profile = _get_profile(request)
+    if not profile:
+        return Response(
+            {"detail": "Profile not found."},
+            status=status.HTTP_404_NOT_FOUND,
+        )
+
     upload = request.FILES.get("file")
     if not upload:
         return Response(
@@ -598,22 +686,60 @@ def upload_media(request):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    content_type = upload.content_type or ""
-    allowed_types = {
-        "image/jpeg",
-        "image/png",
-        "image/webp",
-        "image/gif",
-        "video/mp4",
-        "video/webm",
-    }
-    if content_type not in allowed_types:
+    content_type = (upload.content_type or "").lower()
+    if content_type not in ALLOWED_UPLOAD_TYPES:
         return Response(
             {"detail": "Unsupported file type."},
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    safe_name = Path(upload.name).name
-    path = default_storage.save(f"uploads/{safe_name}", upload)
-    url = request.build_absolute_uri(default_storage.url(path))
-    return Response({"url": url, "content_type": content_type})
+    upload_bytes = upload.read()
+    if not upload_bytes:
+        return Response(
+            {"detail": "Uploaded file is empty."},
+            status=status.HTTP_400_BAD_REQUEST,
+        )
+
+    media_type = (
+        PostMedia.MediaType.VIDEO
+        if content_type in VIDEO_UPLOAD_TYPES
+        else PostMedia.MediaType.IMAGE
+    )
+    width = None
+    height = None
+    if media_type == PostMedia.MediaType.IMAGE:
+        width, height = _extract_image_dimensions(upload_bytes)
+        if not width or not height:
+            return Response(
+                {"detail": "Unsupported or corrupted image."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+    media_key = build_post_media_key(profile.id, upload.name, content_type)
+
+    try:
+        storage = get_post_media_storage()
+        uploaded_media = storage.upload_bytes(
+            key=media_key,
+            content=upload_bytes,
+            content_type=content_type,
+        )
+    except MediaStorageError as exc:
+        return Response(
+            {"detail": str(exc)},
+            status=status.HTTP_503_SERVICE_UNAVAILABLE,
+        )
+
+    return Response(
+        {
+            "type": media_type,
+            "media_key": uploaded_media.key,
+            "url": uploaded_media.url,
+            "mime_type": content_type,
+            "content_type": content_type,
+            "file_size": len(upload_bytes),
+            "width": width,
+            "height": height,
+        },
+        status=status.HTTP_201_CREATED,
+    )

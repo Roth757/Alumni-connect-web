@@ -1,9 +1,15 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { AlertTriangle, MessageCircle, Users } from 'lucide-react';
-import { ProfileLink } from '@/components/profile/profile-link';
-import { NetworkAvatar } from '@/components/network/network-avatar';
 import { NetworkEmptyState } from '@/components/network/network-empty-state';
+import { NetworkPersonRow } from '@/components/network/network-person-row';
+import {
+  NETWORK_BADGE_CLASS,
+  NETWORK_CONTROL_CLASS,
+  NETWORK_META_PILL_CLASS,
+  NETWORK_PANEL_CLASS,
+  NETWORK_SECONDARY_BUTTON_CLASS,
+} from '@/components/network/network-styles';
 import { type ConnectionListItem } from '@/components/network/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -64,18 +70,21 @@ export function ConnectionsListCard({
   }, [items, normalizedSearch, sortMode]);
 
   return (
-    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-      <CardHeader className="pb-3">
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <CardTitle className="text-[18px] font-semibold text-slate-900">
-            Connected alumni
-          </CardTitle>
+          <div className="flex min-w-0 items-center gap-3">
+            <CardTitle className="truncate text-[18px] font-semibold text-slate-950">
+              Connected alumni
+            </CardTitle>
+            <span className={NETWORK_BADGE_CLASS}>{visibleItems.length}</span>
+          </div>
           <label className="flex items-center gap-2 text-sm text-slate-500">
             <span>Sort</span>
             <select
               value={sortMode}
               onChange={(event) => setSortMode(event.target.value as SortMode)}
-              className="h-9 rounded-full border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
+              className={NETWORK_CONTROL_CLASS}
               aria-label="Sort connections"
             >
               <option value="recent">Recent</option>
@@ -84,13 +93,13 @@ export function ConnectionsListCard({
           </label>
         </div>
       </CardHeader>
-      <CardContent className="pt-0">
+      <CardContent className="pt-5">
         {isLoading ? (
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={`connection-loading-${index}`}
-                className="h-20 animate-pulse rounded-lg border border-[#E5E7EB] bg-slate-100"
+                className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
               />
             ))}
           </div>
@@ -104,7 +113,11 @@ export function ConnectionsListCard({
           />
         ) : visibleItems.length === 0 ? (
           <NetworkEmptyState
-            title="No connections found"
+            title={
+              normalizedSearch
+                ? 'No connections match your search'
+                : 'No connections found'
+            }
             description={
               normalizedSearch
                 ? 'No connected alumni match your search.'
@@ -117,41 +130,38 @@ export function ConnectionsListCard({
         ) : (
           <ul className="space-y-3">
             {visibleItems.map((item) => (
-              <li
-                key={item.connectionId}
-                className="flex flex-col gap-3 rounded-lg border border-[#E5E7EB] p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex min-w-0 items-start gap-3">
-                  <NetworkAvatar
-                    size="sm"
-                    name={item.name}
-                    avatarUrl={item.avatarUrl}
-                    avatarVersion={item.avatarVersion}
-                  />
-                  <div className="min-w-0">
-                    <ProfileLink
-                      username={item.username}
-                      className="block truncate text-sm font-semibold text-slate-900"
-                      title={item.name}
-                    >
-                      {item.name}
-                    </ProfileLink>
-                    <p className="truncate text-sm text-slate-500">{item.subtitle}</p>
-                    <p className="mt-1 text-xs text-slate-500">
+              <li key={item.connectionId}>
+                <NetworkPersonRow
+                  avatarSize="sm"
+                  name={item.name}
+                  username={item.username}
+                  subtitle={item.subtitle}
+                  avatarUrl={item.avatarUrl}
+                  avatarVersion={item.avatarVersion}
+                  meta={
+                    <span className={NETWORK_META_PILL_CLASS}>
                       {formatConnectedLabel(item.connectedAt)}
+                    </span>
+                  }
+                  details={
+                    <p className="text-xs leading-5 text-slate-500">
+                      Stay in touch through messaging and shared alumni
+                      activity.
                     </p>
-                  </div>
-                </div>
-                <Link href="/messaging" className="sm:shrink-0">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    className="h-9 rounded-full border-[#E5E7EB] px-4 text-slate-700 hover:bg-slate-50"
-                  >
-                    <MessageCircle className="mr-2 h-4 w-4" />
-                    Send message
-                  </Button>
-                </Link>
+                  }
+                  trailing={
+                    <Link href="/messaging">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className={NETWORK_SECONDARY_BUTTON_CLASS}
+                      >
+                        <MessageCircle className="mr-2 h-4 w-4" />
+                        Send message
+                      </Button>
+                    </Link>
+                  }
+                />
               </li>
             ))}
           </ul>

@@ -15,6 +15,7 @@ import { PostMediaGrid } from '@/components/feed/post-media-grid';
 import { extractTextFromTiptap } from '@/lib/article';
 import { ProfileLink } from '@/components/profile/profile-link';
 import { getAvatarSrc } from '@/lib/identity';
+import { normalizeImageSrc } from '@/lib/image-src';
 import {
   deletePost,
   fetchPostDetail,
@@ -41,6 +42,7 @@ export default function PostDetailPage() {
   const id = Number(params?.id);
   const [post, setPost] = useState<SocialPost | null>(null);
   const [viewer, setViewer] = useState<Profile | null>(null);
+  const [viewerRole, setViewerRole] = useState('');
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [isEditing, setIsEditing] = useState(false);
@@ -54,6 +56,13 @@ export default function PostDetailPage() {
   const isAuthor = useMemo(
     () => viewer?.id && post?.author_detail?.id === viewer.id,
     [viewer, post]
+  );
+  const canDeletePost = useMemo(
+    () =>
+      Boolean(
+        isAuthor || viewerRole === 'admin' || viewerRole === 'moderator'
+      ),
+    [isAuthor, viewerRole]
   );
 
   useEffect(() => {
@@ -70,6 +79,7 @@ export default function PostDetailPage() {
           fetchProfileMe(),
         ]);
         setPost(postResult);
+        setViewerRole(profileResult.profile?.role || '');
         if (profileResult.profile?.id) {
           setViewer({
             id: profileResult.profile.id,
@@ -164,34 +174,24 @@ export default function PostDetailPage() {
           title={post.type === 'article' ? post.article_title || 'Article' : 'Post'}
           subtitle={`Shared on ${timestamp}`}
           actions={
-            isAuthor ? (
-              post.type === 'article' ? (
-                <div className="flex items-center gap-2">
-                  <Button
-                    variant="destructive"
-                    onClick={handleDelete}
-                    disabled={isDeleting}
-                  >
-                    {isDeleting ? 'Deleting...' : 'Delete'}
-                  </Button>
-                </div>
-              ) : (
-                <div className="flex items-center gap-2">
+            canDeletePost ? (
+              <div className="flex items-center gap-2">
+                {post.type !== 'article' && isAuthor ? (
                   <Button
                     variant="ghost"
                     onClick={() => setIsEditing((prev) => !prev)}
                   >
                     {isEditing ? 'Cancel' : 'Edit'}
                   </Button>
-                  <Button
-                    variant="destructive"
-                    onClick={handleDelete}
-                    disabled={isDeleting}
-                  >
-                    {isDeleting ? 'Deleting...' : 'Delete'}
-                  </Button>
-                </div>
-              )
+                ) : null}
+                <Button
+                  variant="destructive"
+                  onClick={handleDelete}
+                  disabled={isDeleting}
+                >
+                  {isDeleting ? 'Deleting...' : 'Delete'}
+                </Button>
+              </div>
             ) : null
           }
         />
@@ -238,7 +238,7 @@ export default function PostDetailPage() {
                 {post.cover_image_url ? (
                   <div className="relative aspect-[16/9] overflow-hidden rounded-xl bg-muted">
                     <Image
-                      src={post.cover_image_url}
+                      src={normalizeImageSrc(post.cover_image_url)}
                       alt={post.article_title || 'Article cover'}
                       fill
                       sizes="(max-width: 768px) 100vw, 720px"

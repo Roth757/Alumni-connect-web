@@ -6,6 +6,7 @@ import { snippetFromTiptap } from '@/lib/article';
 import { formatName, type SocialPost } from '@/lib/feed';
 import { ProfileLink } from '@/components/profile/profile-link';
 import { getAvatarSrc } from '@/lib/identity';
+import { normalizeImageSrc } from '@/lib/image-src';
 
 type SocialPostCardProps = {
   post: SocialPost;
@@ -57,7 +58,7 @@ export function SocialPostCard({ post }: SocialPostCardProps) {
               {post.cover_image_url ? (
                 <div className="relative aspect-[16/9] overflow-hidden rounded-lg bg-muted">
                   <Image
-                    src={post.cover_image_url}
+                    src={normalizeImageSrc(post.cover_image_url)}
                     alt={post.article_title || 'Article cover'}
                     fill
                     sizes="(max-width: 768px) 100vw, 520px"

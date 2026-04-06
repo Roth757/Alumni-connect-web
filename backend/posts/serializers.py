@@ -1,14 +1,36 @@
 from rest_framework import serializers
 
+from users.models import Profile
 from users.serializers import ProfileSerializer
 
+from .media_storage import MediaStorageError, get_post_media_storage
 from .models import Post, PostComment, PostMedia, PostReport
 
 
 class PostMediaSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
     class Meta:
         model = PostMedia
-        fields = ("id", "type", "url", "width", "height", "created_at")
+        fields = (
+            "id",
+            "type",
+            "url",
+            "media_key",
+            "mime_type",
+            "file_size",
+            "width",
+            "height",
+            "created_at",
+        )
+
+    def get_url(self, obj):
+        if not obj.media_key:
+            return obj.url
+        try:
+            return get_post_media_storage().build_access_url(obj.media_key)
+        except MediaStorageError:
+            return obj.url
 
 
 class PostSerializer(serializers.ModelSerializer):
@@ -60,11 +82,19 @@ class PostSerializer(serializers.ModelSerializer):
         request = self.context.get("request")
         profile = getattr(request.user, "profile", None) if request else None
         liked = False
+        can_edit = False
+        can_delete = False
         if profile:
             liked = obj.likes.filter(profile=profile).exists()
+            can_edit = obj.author_id == profile.id
+            can_delete = can_edit or profile.role in {
+                Profile.Role.ADMIN,
+                Profile.Role.MODERATOR,
+            }
         return {
             "liked": liked,
-            "canEdit": bool(profile and obj.author_id == profile.id),
+            "canEdit": can_edit,
+            "canDelete": can_delete,
         }
 
     def get_posting_style(self, _obj):
@@ -111,9 +141,19 @@ class PostCommentInputSerializer(serializers.Serializer):
 
 class PostMediaInputSerializer(serializers.Serializer):
     type = serializers.ChoiceField(choices=PostMedia.MediaType.choices)
-    url = serializers.URLField()
-    width = serializers.IntegerField(required=False, allow_null=True)
-    height = serializers.IntegerField(required=False, allow_null=True)
+    media_key = serializers.CharField(max_length=500)
+    mime_type = serializers.CharField(
+        required=False, allow_blank=True, allow_null=True, max_length=100
+    )
+    file_size = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    width = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+    height = serializers.IntegerField(required=False, allow_null=True, min_value=1)
+
+    def validate_media_key(self, value):
+        key = value.strip().lstrip("/")
+        if not key or ".." in key or "\\" in key:
+            raise serializers.ValidationError("Invalid media key.")
+        return key
 
 
 class PostCreateSerializer(serializers.Serializer):

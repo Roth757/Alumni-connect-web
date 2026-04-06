@@ -1,8 +1,7 @@
 from connections.serializers import ConnectionRequestSerializer
 from csr.serializers import (
-    CsrDonationSerializer,
     CsrInitiativeSerializer,
-    CsrVolunteerSignupSerializer,
+    CsrParticipationSerializer,
 )
 from events.serializers import EventRegistrationSerializer, EventSerializer, NotificationSerializer
 from jobs.serializers import JobApplicationSerializer, JobPostSerializer
@@ -61,8 +60,7 @@ __all__ = [
     "MentorshipRequestSerializer",
     "MentorshipFeedbackSerializer",
     "CsrInitiativeSerializer",
-    "CsrDonationSerializer",
-    "CsrVolunteerSignupSerializer",
+    "CsrParticipationSerializer",
     "PartnerSerializer",
     "DiscountOfferSerializer",
     "OfferFavoriteSerializer",

@@ -76,6 +76,32 @@ We use **Supabase** (PostgreSQL) as our shared cloud database. All team members 
 - **Dashboard:** https://supabase.com/dashboard (ask for access)
 - **Connection type:** Session Pooler (better connectivity)
 
+## Feed Media Storage (Object Storage)
+
+Feed post uploads (`POST /api/v1/uploads/`) now store binaries in S3-compatible
+object storage instead of local `MEDIA_ROOT`.
+
+Set these environment variables in `backend/.env`:
+
+```env
+POST_MEDIA_STORAGE_BACKEND=s3
+POST_MEDIA_BUCKET=<bucket-name>
+POST_MEDIA_REGION=<region-or-auto>
+POST_MEDIA_ENDPOINT_URL=<optional-s3-compatible-endpoint>
+POST_MEDIA_ACCESS_KEY_ID=<access-key>
+POST_MEDIA_SECRET_ACCESS_KEY=<secret-key>
+POST_MEDIA_PUBLIC_BASE_URL=<public-or-cdn-base-url>
+POST_MEDIA_KEY_PREFIX=posts
+POST_MEDIA_MAX_MB=15
+POST_MEDIA_USE_SIGNED_URLS=false
+POST_MEDIA_SIGNED_URL_TTL=900
+```
+
+Notes:
+- `POST_MEDIA_PUBLIC_BASE_URL` should point to your public bucket/CDN domain.
+- `POST_MEDIA_USE_SIGNED_URLS=true` makes API responses return signed read URLs.
+- Existing local-media posts continue to render; new feed uploads use object storage.
+
 ## Creating a Superuser
 
 To access the Django admin panel:

@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { TopNav } from '@/components/layout/top-nav';
 import { AppSidebar } from '@/components/layout/app-sidebar';
 import { SiteHeader } from '@/components/layout/site-header';
+import { cn } from '@/lib/utils';
 
 type AppShellProps = {
   title: string;
@@ -20,16 +21,28 @@ export function AppShell({
   children,
   hideSidebar = false,
 }: AppShellProps) {
+  const pathname = usePathname();
   const router = useRouter();
   const { isAuthenticated, logout } = useAuth();
-  const [isCollapsed, setIsCollapsed] = useState(false);
+  const shouldCollapseSidebar = pathname !== '/home';
+  const [isCollapsed, setIsCollapsed] = useState(shouldCollapseSidebar);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+
+  useEffect(() => {
+    setIsCollapsed(shouldCollapseSidebar);
+  }, [shouldCollapseSidebar]);
 
   const handleLogout = () => {
     logout();
     setIsMobileOpen(false);
     router.replace('/login');
   };
+
+  const desktopOffsetClass = hideSidebar
+    ? ''
+    : isCollapsed
+    ? 'lg:pl-[84px]'
+    : 'lg:pl-[280px]';
 
   if (!isAuthenticated) {
     return (
@@ -49,7 +62,6 @@ export function AppShell({
             isMobileOpen={isMobileOpen}
             onToggleCollapse={() => setIsCollapsed((prev) => !prev)}
             onCloseMobile={() => setIsMobileOpen(false)}
-            onLogout={handleLogout}
           />
           {isMobileOpen ? (
             <div
@@ -60,7 +72,12 @@ export function AppShell({
           ) : null}
         </>
       ) : null}
-      <div className="flex min-h-screen flex-col">
+      <div
+        className={cn(
+          'flex min-h-screen flex-col transition-[padding] duration-300',
+          desktopOffsetClass
+        )}
+      >
         <TopNav
           searchSlot={searchSlot}
           onMenuClick={() => setIsMobileOpen(true)}

@@ -1,340 +1,395 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
-import axios from 'axios';
+import Link from 'next/link';
+import { useMemo, useState } from 'react';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
-import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { AlertBanner } from '@/components/ui/alert-banner';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { EmptyState } from '@/components/ui/empty-state';
+import { Input } from '@/components/ui/input';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionCard } from '@/components/ui/section-card';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import api from '@/lib/api';
+import {
+  type CsrCategory,
+  type CsrStatus,
+  useCsrHistory,
+  useCsrInitiatives,
+} from '@/lib/hooks/use-api';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
+import {
+  CSR_CATEGORY_LABELS,
+  CSR_STATUS_LABELS,
+  csrCategoryBadgeClass,
+  csrStatusBadgeClass,
+  formatCurrency,
+  formatDateRange,
+  fundingProgressPercent,
+  isCsrInitiativeClosedForActions,
+} from '@/lib/csr';
+import { cn } from '@/lib/utils';
 
-type CsrInitiative = {
-  id: number;
-  title: string;
-  description: string;
-  goal_amount: number | null;
-  starts_on: string | null;
-  ends_on: string | null;
-  status: string;
-  donation_total: number;
-  volunteer_count: number;
-  has_donated: boolean;
-  is_volunteering: boolean;
+type CategoryFilter = 'all' | CsrCategory;
+type StatusFilter = 'all' | CsrStatus;
+
+const CATEGORY_OPTIONS: Array<{ value: CategoryFilter; label: string }> = [
+  { value: 'all', label: 'All categories' },
+  { value: 'donation', label: 'Donation' },
+  { value: 'fundraising', label: 'Fundraising' },
+  { value: 'volunteer', label: 'Volunteer' },
+];
+
+const STATUS_OPTIONS: Array<{ value: StatusFilter; label: string }> = [
+  { value: 'all', label: 'All statuses' },
+  { value: 'published', label: 'Published' },
+  { value: 'closed', label: 'Closed' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'draft', label: 'Draft' },
+  { value: 'cancelled', label: 'Cancelled' },
+];
+
+const toDisplayName = (value?: {
+  username?: string;
+  first_name?: string;
+  last_name?: string;
+}) => {
+  if (!value) return 'AUPP Team';
+  const fullName = `${value.first_name || ''} ${value.last_name || ''}`.trim();
+  return fullName || value.username || 'AUPP Team';
 };
 
-type CsrDonation = {
-  id: number;
-  amount: number;
-  status: string;
-  created_at: string;
-  initiative_detail: CsrInitiative;
-};
-
-type CsrVolunteerSignup = {
-  id: number;
-  initiative: number;
-  status: string;
-};
+const isManagerRole = (role?: string | null) =>
+  ['staff', 'admin', 'moderator'].includes(role || '');
 
 export default function CsrPage() {
-  const [initiatives, setInitiatives] = useState<CsrInitiative[]>([]);
-  const [donations, setDonations] = useState<CsrDonation[]>([]);
-  const [volunteers, setVolunteers] = useState<CsrVolunteerSignup[]>([]);
-  const [donationAmounts, setDonationAmounts] = useState<Record<number, string>>(
-    {}
+  const { data: profileMe } = useProfileMe();
+  const [query, setQuery] = useState('');
+  const [category, setCategory] = useState<CategoryFilter>('all');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+
+  const filters = useMemo(
+    () => ({
+      q: query.trim() || undefined,
+      category: category === 'all' ? undefined : category,
+      status: statusFilter === 'all' ? undefined : statusFilter,
+    }),
+    [category, query, statusFilter]
   );
-  const [isLoading, setIsLoading] = useState(true);
-  const [isUpdating, setIsUpdating] = useState<number | null>(null);
-  const [errorMessage, setErrorMessage] = useState('');
-  const [successMessage, setSuccessMessage] = useState('');
 
-  const loadInitiatives = async () => {
-    try {
-      const response = await api.get('/csr/initiatives/');
-      setInitiatives(response.data || []);
-    } catch (error) {
-      let message = 'Unable to load CSR initiatives.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    }
-  };
+  const {
+    data: initiatives = [],
+    isLoading: initiativesLoading,
+    error: initiativesError,
+    isFetching: initiativesFetching,
+  } = useCsrInitiatives(filters);
+  const {
+    data: historyData,
+    isLoading: historyLoading,
+    error: historyError,
+  } = useCsrHistory();
 
-  const loadDonations = async () => {
-    try {
-      const response = await api.get('/csr/donations/');
-      setDonations(response.data || []);
-    } catch (error) {
-      // Donation list is optional.
-    }
-  };
+  const canManage = isManagerRole(profileMe?.profile?.role);
+  const historyItems = historyData?.results || [];
+  const historySummary = historyData?.summary;
 
-  const loadVolunteers = async () => {
-    try {
-      const response = await api.get('/csr/volunteers/');
-      setVolunteers(response.data || []);
-    } catch (error) {
-      // Volunteer list is optional.
-    }
-  };
-
-  useEffect(() => {
-    const loadData = async () => {
-      setIsLoading(true);
-      setErrorMessage('');
-      await Promise.all([loadInitiatives(), loadDonations(), loadVolunteers()]);
-      setIsLoading(false);
-    };
-    loadData();
-  }, []);
-
-  const volunteerMap = useMemo(() => {
-    const map: Record<number, CsrVolunteerSignup> = {};
-    volunteers.forEach((volunteer) => {
-      if (volunteer.status !== 'canceled') {
-        map[volunteer.initiative] = volunteer;
-      }
-    });
-    return map;
-  }, [volunteers]);
-
-  const featuredInitiative = initiatives[0] || null;
-
-  const handleDonate = async (initiativeId: number) => {
-    const amountValue = Number(donationAmounts[initiativeId] || 0);
-    if (!amountValue || Number.isNaN(amountValue)) {
-      setErrorMessage('Enter a valid donation amount.');
-      return;
-    }
-    setIsUpdating(initiativeId);
-    setErrorMessage('');
-    setSuccessMessage('');
-    try {
-      await api.post('/csr/donations/', {
-        initiative: initiativeId,
-        amount: amountValue,
-      });
-      setDonationAmounts((prev) => ({ ...prev, [initiativeId]: '' }));
-      await Promise.all([loadInitiatives(), loadDonations()]);
-      setSuccessMessage('Thank you for supporting this initiative.');
-    } catch (error) {
-      let message = 'Unable to process donation.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    } finally {
-      setIsUpdating(null);
-    }
-  };
-
-  const handleVolunteer = async (initiativeId: number) => {
-    setIsUpdating(initiativeId);
-    setErrorMessage('');
-    setSuccessMessage('');
-    try {
-      await api.post('/csr/volunteers/', { initiative: initiativeId });
-      await Promise.all([loadInitiatives(), loadVolunteers()]);
-      setSuccessMessage('Volunteer sign-up confirmed.');
-    } catch (error) {
-      let message = 'Unable to sign up as volunteer.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    } finally {
-      setIsUpdating(null);
-    }
-  };
-
-  const handleWithdraw = async (initiativeId: number) => {
-    const signup = volunteerMap[initiativeId];
-    if (!signup) {
-      return;
-    }
-    setIsUpdating(initiativeId);
-    setErrorMessage('');
-    try {
-      await api.delete(`/csr/volunteers/${signup.id}/`);
-      await Promise.all([loadInitiatives(), loadVolunteers()]);
-    } catch (error) {
-      let message = 'Unable to withdraw from volunteering.';
-      if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
-      }
-      setErrorMessage(message);
-    } finally {
-      setIsUpdating(null);
-    }
-  };
+  const publishedCount = initiatives.filter(
+    (item) => item.status === 'published'
+  ).length;
+  const volunteerCount = initiatives.filter(
+    (item) => item.category === 'volunteer'
+  ).length;
+  const openForParticipationCount = initiatives.filter(
+    (item) => item.can_participate
+  ).length;
 
   return (
     <AppShell title="CSR initiatives">
       <DashboardLayout
         rightSidebar={
           <div className="space-y-6">
-            <SectionCard title="Your participation">
-              <div className="space-y-3 text-sm text-muted-foreground">
-                <p>
-                  <span className="font-medium text-foreground">
-                    Donations:
-                  </span>{' '}
-                  {donations.length}
-                </p>
-                <p>
-                  <span className="font-medium text-foreground">
-                    Volunteer sign-ups:
-                  </span>{' '}
-                  {volunteers.length}
-                </p>
-              </div>
-            </SectionCard>
-
-            <SectionCard title="Featured initiative">
-              {featuredInitiative ? (
+            <SectionCard title="Your CSR history">
+              {historyLoading ? (
+                <SkeletonLoader rows={3} />
+              ) : historyError ? (
+                <AlertBanner variant="error" title="Unable to load history">
+                  Contribution history is unavailable right now.
+                </AlertBanner>
+              ) : historySummary ? (
                 <div className="space-y-2 text-sm text-muted-foreground">
-                  <p className="font-medium text-foreground">
-                    {featuredInitiative.title}
+                  <p>
+                    <span className="font-medium text-foreground">
+                      Total contributed:
+                    </span>{' '}
+                    {formatCurrency(historySummary.total_amount_contributed)}
                   </p>
-                  <p>{featuredInitiative.description || 'Make a difference today.'}</p>
-                  <SecondaryButton type="button" disabled>
-                    Learn more
-                  </SecondaryButton>
+                  <p>
+                    <span className="font-medium text-foreground">Donations:</span>{' '}
+                    {historySummary.donation_count}
+                  </p>
+                  <p>
+                    <span className="font-medium text-foreground">Fundraising:</span>{' '}
+                    {historySummary.fundraising_count}
+                  </p>
+                  <p>
+                    <span className="font-medium text-foreground">Volunteer records:</span>{' '}
+                    {historySummary.volunteer_count}
+                  </p>
                 </div>
               ) : (
                 <EmptyState
-                  title="No featured initiative"
-                  description="New opportunities will appear here."
+                  title="No CSR activity yet"
+                  description="Once you donate or volunteer, your history appears here."
                 />
               )}
             </SectionCard>
+
+            <SectionCard title="Recent contributions">
+              {historyItems.length === 0 ? (
+                <EmptyState
+                  title="No records"
+                  description="Recent participation will be listed here."
+                />
+              ) : (
+                <div className="space-y-3">
+                  {historyItems.slice(0, 4).map((item) => (
+                    <div
+                      key={item.id}
+                      className="rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm"
+                    >
+                      <p className="font-medium text-foreground">
+                        {item.initiative_detail?.title || 'CSR initiative'}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {CSR_CATEGORY_LABELS[item.participation_type]}
+                        {item.amount ? ` • ${formatCurrency(item.amount)}` : ''}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </SectionCard>
+
+            {canManage ? (
+              <SectionCard title="Management">
+                <div className="space-y-2">
+                  <Link href="/csr/manage/new" className="block">
+                    <Button className="w-full">Create initiative</Button>
+                  </Link>
+                </div>
+              </SectionCard>
+            ) : null}
           </div>
         }
       >
         <PageHeader
           title="CSR initiatives"
-          subtitle="Support alumni-led community initiatives through donations and volunteering."
+          subtitle="Discover donation drives, fundraising activities, and volunteer programs for the AUPP community."
         />
 
-        {errorMessage ? (
+        <SectionCard
+          title="Overview"
+          description={initiativesFetching ? 'Refreshing initiatives…' : undefined}
+        >
+          <div className="grid gap-3 text-sm sm:grid-cols-3">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-muted-foreground">Published</p>
+              <p className="text-xl font-semibold text-foreground">{publishedCount}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-muted-foreground">Volunteer programs</p>
+              <p className="text-xl font-semibold text-foreground">{volunteerCount}</p>
+            </div>
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-muted-foreground">Open for participation</p>
+              <p className="text-xl font-semibold text-foreground">
+                {openForParticipationCount}
+              </p>
+            </div>
+          </div>
+        </SectionCard>
+
+        <SectionCard
+          title="Find initiatives"
+          actions={
+            canManage ? (
+              <Link href="/csr/manage/new">
+                <Button size="sm">Create initiative</Button>
+              </Link>
+            ) : null
+          }
+        >
+          <div className="grid gap-3 md:grid-cols-[2fr_1fr_1fr]">
+            <Input
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              placeholder="Search by title, objective, or location"
+            />
+            <select
+              className="h-10 w-full rounded-xl border border-[#E5E7EB] px-3 text-sm"
+              value={category}
+              onChange={(event) => setCategory(event.target.value as CategoryFilter)}
+            >
+              {CATEGORY_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <select
+              className="h-10 w-full rounded-xl border border-[#E5E7EB] px-3 text-sm"
+              value={statusFilter}
+              onChange={(event) => setStatusFilter(event.target.value as StatusFilter)}
+            >
+              {STATUS_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </SectionCard>
+
+        {initiativesError ? (
           <AlertBanner variant="error" title="Unable to load initiatives">
-            {errorMessage}
+            Please try again in a moment.
           </AlertBanner>
         ) : null}
 
-        {successMessage ? (
-          <AlertBanner variant="success">{successMessage}</AlertBanner>
-        ) : null}
-
-        {isLoading ? (
-          <SkeletonLoader rows={4} />
+        {initiativesLoading ? (
+          <SkeletonLoader rows={5} />
         ) : initiatives.length === 0 ? (
           <EmptyState
-            title="No CSR initiatives are active right now"
-            description="Check back for new alumni-led programs."
+            title="No initiatives found"
+            description="Try adjusting your filters or check back for new community programs."
           />
         ) : (
-          <SectionCard title="Active initiatives">
-            <div className="space-y-4">
-              {initiatives.map((initiative) => (
-                <Card key={initiative.id} className="flex h-full flex-col">
-                  <CardHeader>
-                    <CardTitle className="text-lg text-primary-800">
-                      {initiative.title}
-                    </CardTitle>
+          <div className="grid gap-4">
+            {initiatives.map((initiative) => {
+              const fundingPercent = fundingProgressPercent(
+                initiative.amount_raised,
+                initiative.funding_goal
+              );
+              const isClosed = isCsrInitiativeClosedForActions(initiative.status);
+              const creatorName = toDisplayName(initiative.created_by_detail?.user);
+              return (
+                <Card key={initiative.id} className="rounded-xl border border-[#E5E7EB] shadow-none">
+                  <CardHeader className="pb-3">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <CardTitle className="text-lg text-slate-900">
+                        {initiative.title}
+                      </CardTitle>
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-xs font-medium',
+                          csrCategoryBadgeClass(initiative.category)
+                        )}
+                      >
+                        {CSR_CATEGORY_LABELS[initiative.category]}
+                      </span>
+                      <span
+                        className={cn(
+                          'rounded-full border px-2 py-0.5 text-xs font-medium',
+                          csrStatusBadgeClass(initiative.status)
+                        )}
+                      >
+                        {CSR_STATUS_LABELS[initiative.status]}
+                      </span>
+                    </div>
                     <p className="text-xs text-muted-foreground">
-                      {initiative.starts_on
-                        ? `Starts ${new Date(
-                            initiative.starts_on
-                          ).toLocaleDateString()}`
-                        : 'Ongoing'}{' '}
-                      {initiative.ends_on
-                        ? ` - Ends ${new Date(
-                            initiative.ends_on
-                          ).toLocaleDateString()}`
-                        : ''}
+                      {formatDateRange(initiative.start_date, initiative.end_date)} • Created
+                      by {creatorName}
                     </p>
                   </CardHeader>
-                  <CardContent className="flex h-full flex-col gap-4">
+                  <CardContent className="space-y-4 pt-0">
                     <p className="text-sm text-muted-foreground">
-                      {initiative.description || 'No description provided.'}
+                      {initiative.description || initiative.objective || 'No description provided.'}
                     </p>
-                    <div className="text-sm text-muted-foreground">
+
+                    <div className="grid gap-3 text-sm text-muted-foreground sm:grid-cols-2">
                       <p>
-                        Donations:{' '}
-                        <span className="font-medium text-foreground">
-                          {initiative.donation_total}
-                        </span>
+                        <span className="font-medium text-foreground">Objective:</span>{' '}
+                        {initiative.objective || 'N/A'}
                       </p>
                       <p>
-                        Volunteers:{' '}
-                        <span className="font-medium text-foreground">
-                          {initiative.volunteer_count}
-                        </span>
+                        <span className="font-medium text-foreground">Location:</span>{' '}
+                        {initiative.location || 'Not specified'}
                       </p>
-                      {initiative.goal_amount ? (
-                        <p>
-                          Goal:{' '}
-                          <span className="font-medium text-foreground">
-                            ${initiative.goal_amount}
-                          </span>
-                        </p>
-                      ) : null}
                     </div>
-                    <div className="space-y-3">
-                      <div className="flex flex-col gap-2 sm:flex-row">
-                        <Input
-                          type="number"
-                          className="no-spinner"
-                          min="1"
-                          placeholder="Donation amount"
-                          value={donationAmounts[initiative.id] || ''}
-                          onChange={(event) =>
-                            setDonationAmounts((prev) => ({
-                              ...prev,
-                              [initiative.id]: event.target.value,
-                            }))
-                          }
-                        />
-                        <PrimaryButton
-                          onClick={() => handleDonate(initiative.id)}
-                          disabled={isUpdating === initiative.id}
-                        >
-                          {isUpdating === initiative.id ? 'Processing...' : 'Donate'}
-                        </PrimaryButton>
+
+                    {initiative.category !== 'volunteer' ? (
+                      <div className="space-y-2">
+                        <div className="flex items-center justify-between text-sm">
+                          <span className="text-muted-foreground">
+                            Raised {formatCurrency(initiative.amount_raised)}
+                          </span>
+                          <span className="font-medium text-foreground">
+                            Goal {formatCurrency(initiative.funding_goal)}
+                          </span>
+                        </div>
+                        <div className="h-2 rounded-full bg-slate-200">
+                          <div
+                            className="h-2 rounded-full bg-primary-700"
+                            style={{ width: `${fundingPercent}%` }}
+                          />
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          {fundingPercent}% funded
+                        </p>
                       </div>
-                      {initiative.is_volunteering ? (
-                        <SecondaryButton
-                          onClick={() => handleWithdraw(initiative.id)}
-                          disabled={isUpdating === initiative.id}
-                        >
-                          Withdraw volunteering
-                        </SecondaryButton>
-                      ) : (
-                        <SecondaryButton
-                          onClick={() => handleVolunteer(initiative.id)}
-                          disabled={isUpdating === initiative.id}
-                        >
-                          Volunteer
-                        </SecondaryButton>
-                      )}
+                    ) : (
+                      <div className="text-sm text-muted-foreground">
+                        <p>
+                          <span className="font-medium text-foreground">Volunteers:</span>{' '}
+                          {initiative.participant_count}
+                          {initiative.max_participants
+                            ? ` / ${initiative.max_participants}`
+                            : ''}
+                        </p>
+                        <p>
+                          <span className="font-medium text-foreground">Spots remaining:</span>{' '}
+                          {initiative.spots_remaining ?? 'Unlimited'}
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap gap-2">
+                      <Link href={`/csr/${initiative.id}`}>
+                        <Button size="sm">View details</Button>
+                      </Link>
+                      {canManage ? (
+                        <Link href={`/csr/manage/${initiative.id}`}>
+                          <Button size="sm" variant="outline">
+                            Edit
+                          </Button>
+                        </Link>
+                      ) : null}
+                      {!initiative.can_participate || isClosed ? (
+                        <Button size="sm" variant="outline" disabled>
+                          Participation closed
+                        </Button>
+                      ) : initiative.category !== 'volunteer' ? (
+                        <span className="inline-flex items-center rounded-full border border-blue-200 bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700">
+                          Payment required
+                        </span>
+                      ) : null}
+                      {initiative.category === 'volunteer' && initiative.user_is_volunteering ? (
+                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
+                          You are registered
+                        </span>
+                      ) : null}
+                      {initiative.category !== 'volunteer' && initiative.user_has_contributed ? (
+                        <span className="inline-flex items-center rounded-full border border-emerald-200 bg-emerald-50 px-2 py-1 text-xs font-medium text-emerald-700">
+                          Contributed
+                        </span>
+                      ) : null}
                     </div>
                   </CardContent>
                 </Card>
-              ))}
-            </div>
-          </SectionCard>
+              );
+            })}
+          </div>
         )}
       </DashboardLayout>
     </AppShell>

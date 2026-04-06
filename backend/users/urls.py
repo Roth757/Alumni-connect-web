@@ -2,6 +2,7 @@ from django.urls import path
 from rest_framework.routers import DefaultRouter
 
 from . import views
+from . import dashboard_views
 from .viewsets import ProfileViewSet
 
 
@@ -24,6 +25,9 @@ urlpatterns = [
     ),
     path("profiles/<int:profile_id>/stats/", views.profile_stats, name="profile_stats"),
     path("profiles/<int:profile_id>/posts/", views.profile_posts, name="profile_posts"),
+    path("dashboard/summary/", dashboard_views.dashboard_summary, name="dashboard_summary"),
+    path("dashboard/activity/", dashboard_views.dashboard_activity, name="dashboard_activity"),
+    path("account/settings/", dashboard_views.account_settings, name="account_settings"),
 ]
 
 urlpatterns += router.urls

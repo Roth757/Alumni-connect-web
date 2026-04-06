@@ -1,21 +1,28 @@
+import uuid
+
 from django.db import IntegrityError
 from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
+from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
-from api.permissions import IsAdminOrModerator, IsApprovedProfile, IsStaffOrAdminOrModerator
+from api.permissions import IsApprovedProfile, IsStaffOrAdminOrModerator
 from api.viewsets_base import (
     ApprovedModelViewSet,
-    is_admin_or_moderator,
     is_content_manager,
     notify_event_change,
 )
 
-from .models import Event, EventRegistration, Notification
-from .serializers import EventRegistrationSerializer, EventSerializer, NotificationSerializer
+from .models import Event, EventCheckIn, EventRegistration, Notification
+from .serializers import (
+    EventCheckInSerializer,
+    EventRegistrationSerializer,
+    EventSerializer,
+    NotificationSerializer,
+)
 
 
 def parse_bool_param(value):
@@ -117,6 +124,15 @@ class EventRegistrationViewSet(ApprovedModelViewSet):
     serializer_class = EventRegistrationSerializer
     http_method_names = ["get", "post", "patch", "delete"]
 
+    def get_permissions(self):
+        if self.action == "check_in":
+            return [
+                IsAuthenticated(),
+                IsApprovedProfile(),
+                IsStaffOrAdminOrModerator(),
+            ]
+        return super().get_permissions()
+
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -144,7 +160,8 @@ class EventRegistrationViewSet(ApprovedModelViewSet):
                 if event.capacity is not None and active_count >= event.capacity:
                     raise ValidationError({"error": "This event is full."})
                 existing.status = EventRegistration.Status.REGISTERED
-                existing.save(update_fields=["status", "updated_at"])
+                existing.checked_in_at = None
+                existing.save(update_fields=["status", "checked_in_at", "updated_at"])
                 return Response(
                     self.get_serializer(existing).data,
                     status=status.HTTP_200_OK,
@@ -152,13 +169,14 @@ class EventRegistrationViewSet(ApprovedModelViewSet):
             raise ValidationError({"error": "You are already registered for this event."})
 
         try:
-            serializer.save(profile=profile)
+            registration = serializer.save(profile=profile)
         except IntegrityError:
             raise ValidationError({"error": "You are already registered for this event."})
 
-        headers = self.get_success_headers(serializer.data)
+        response_data = self.get_serializer(registration).data
+        headers = self.get_success_headers(response_data)
         return Response(
-            serializer.data,
+            response_data,
             status=status.HTTP_201_CREATED,
             headers=headers,
         )
@@ -168,7 +186,7 @@ class EventRegistrationViewSet(ApprovedModelViewSet):
         queryset = EventRegistration.objects.select_related(
             "event", "profile__user"
         )
-        if not is_admin_or_moderator(profile):
+        if not is_content_manager(profile):
             queryset = queryset.filter(profile=profile)
         event_id = self.request.query_params.get("event")
         if event_id:
@@ -181,15 +199,115 @@ class EventRegistrationViewSet(ApprovedModelViewSet):
 
     def perform_update(self, serializer):
         profile = self.get_profile()
-        if not is_admin_or_moderator(profile) and serializer.instance.profile != profile:
+        if not is_content_manager(profile) and serializer.instance.profile != profile:
             raise PermissionDenied("Cannot update this registration.")
         serializer.save()
 
     def perform_destroy(self, instance):
         profile = self.get_profile()
-        if not is_admin_or_moderator(profile) and instance.profile != profile:
+        if not is_content_manager(profile) and instance.profile != profile:
             raise PermissionDenied("Cannot delete this registration.")
         instance.delete()
+
+    @action(detail=True, methods=["get"])
+    def confirmation(self, request, pk=None):
+        registration = self.get_object()
+        profile = self.get_profile()
+
+        if not is_content_manager(profile) and registration.profile_id != profile.id:
+            raise PermissionDenied("Cannot view this registration confirmation.")
+
+        registration.ensure_checkin_artifacts()
+        registration.save(update_fields=["confirmation_code", "qr_token", "updated_at"])
+
+        return Response(
+            {
+                "registration": self.get_serializer(registration).data,
+                "event": EventSerializer(
+                    registration.event,
+                    context=self.get_serializer_context(),
+                ).data,
+                "confirmation_code": registration.confirmation_code,
+                "qr_token": str(registration.qr_token),
+                "checked_in_at": registration.checked_in_at,
+            }
+        )
+
+    @action(detail=False, methods=["post"], url_path="check-in")
+    def check_in(self, request):
+        profile = self.get_profile()
+        if not is_content_manager(profile):
+            raise PermissionDenied("Cannot check in attendees.")
+
+        registration_id = request.data.get("registration_id")
+        event_id = request.data.get("event")
+        confirmation_code = str(request.data.get("confirmation_code") or "").strip().upper()
+        qr_token = str(request.data.get("qr_token") or "").strip()
+        notes = str(request.data.get("notes") or "").strip()
+
+        queryset = EventRegistration.objects.select_related("event", "profile__user")
+        if registration_id:
+            queryset = queryset.filter(id=registration_id)
+        elif confirmation_code:
+            queryset = queryset.filter(confirmation_code=confirmation_code)
+        elif qr_token:
+            try:
+                parsed_token = uuid.UUID(qr_token)
+            except ValueError:
+                raise ValidationError({"error": "Invalid QR token format."})
+            queryset = queryset.filter(qr_token=parsed_token)
+        else:
+            raise ValidationError(
+                {"error": "Provide registration_id, confirmation_code, or qr_token."}
+            )
+
+        if event_id:
+            queryset = queryset.filter(event_id=event_id)
+
+        registration = queryset.first()
+        if not registration:
+            raise ValidationError({"error": "Registration not found."})
+
+        if registration.status == EventRegistration.Status.CANCELED:
+            raise ValidationError({"error": "This registration is canceled."})
+        if registration.event.status in {Event.Status.DRAFT, Event.Status.CANCELED}:
+            raise ValidationError({"error": "This event is not open for check-in."})
+
+        if registration.status == EventRegistration.Status.ATTENDED and registration.checked_in_at:
+            payload = self.get_serializer(registration).data
+            payload["message"] = "Attendee is already checked in."
+            return Response(payload, status=status.HTTP_200_OK)
+
+        method_raw = str(request.data.get("method") or "").strip().lower()
+        if method_raw in EventCheckIn.Method.values:
+            method = method_raw
+        elif qr_token:
+            method = EventCheckIn.Method.QR
+        elif confirmation_code:
+            method = EventCheckIn.Method.CONFIRMATION
+        else:
+            method = EventCheckIn.Method.MANUAL
+
+        checked_in_at = timezone.now()
+        registration.status = EventRegistration.Status.ATTENDED
+        registration.checked_in_at = checked_in_at
+        registration.save(update_fields=["status", "checked_in_at", "updated_at"])
+
+        checkin = EventCheckIn.objects.create(
+            event=registration.event,
+            registration=registration,
+            checked_in_profile=profile,
+            method=method,
+            notes=notes,
+        )
+
+        payload = self.get_serializer(registration).data
+        payload["message"] = "Attendee checked in successfully."
+        payload["checkin"] = EventCheckInSerializer(
+            checkin,
+            context=self.get_serializer_context(),
+        ).data
+        return Response(payload, status=status.HTTP_200_OK)
 
 
 class NotificationViewSet(ApprovedModelViewSet):

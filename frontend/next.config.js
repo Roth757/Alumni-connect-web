@@ -79,6 +79,7 @@ const nextConfig = {
     removeConsole: process.env.NODE_ENV === 'production',
   },
   images: {
+    unoptimized: process.env.NODE_ENV !== 'production',
     formats: ['image/avif', 'image/webp'],
     deviceSizes: [640, 750, 828, 1080, 1200, 1920],
     imageSizes: [16, 32, 48, 64, 96, 128, 256],
@@ -86,12 +87,18 @@ const nextConfig = {
       {
         protocol: 'http',
         hostname: 'localhost',
-        port: '8000',
       },
       {
         protocol: 'http',
         hostname: '127.0.0.1',
-        port: '8000',
+      },
+      {
+        protocol: 'https',
+        hostname: 'localhost',
+      },
+      {
+        protocol: 'https',
+        hostname: '127.0.0.1',
       },
       {
         protocol: 'https',
@@ -112,6 +119,14 @@ const nextConfig = {
     return {
       // Use 'beforeFiles' to ensure rewrites run before Next.js handles the request
       beforeFiles: [
+        {
+          source: '/media/:path*/',
+          destination: `${backendOrigin}/media/:path*/`,
+        },
+        {
+          source: '/media/:path*',
+          destination: `${backendOrigin}/media/:path*`,
+        },
         {
           source: '/api/v1/:path*/',
           destination: `${backendOrigin}/api/v1/:path*/`,

@@ -12,7 +12,7 @@ import api from '@/lib/api';
 // Events
 // ---------------------------------------------------------------------------
 export const EVENTS_QUERY_KEY = ['events'] as const;
-export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop';
+export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop' | 'social';
 export type EventTimeframe = 'upcoming' | 'past';
 export type EventStatus = 'draft' | 'live' | 'completed' | 'canceled';
 export type EventFilters = {
@@ -364,7 +364,9 @@ export async function applyToJob(
   if (payload.message) {
     formData.append('message', payload.message);
   }
-  const res = await api.post(`/jobs/${jobId}/apply/`, formData);
+  const res = await api.post(`/jobs/${jobId}/apply/`, formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+  });
   return res.data as JobApplication;
 }
 
@@ -568,17 +570,332 @@ export async function deleteNewsPost(postId: number) {
 // CSR Initiatives
 // ---------------------------------------------------------------------------
 export const CSR_QUERY_KEY = ['csr'] as const;
+export const CSR_PARTICIPATIONS_QUERY_KEY = ['csr', 'participations'] as const;
+export const CSR_HISTORY_QUERY_KEY = ['csr', 'history'] as const;
 
-export function useCsr(enabled = true) {
-  return useQuery<unknown[]>({
-    queryKey: CSR_QUERY_KEY,
+export type CsrCategory = 'donation' | 'fundraising' | 'volunteer';
+export type CsrStatus =
+  | 'draft'
+  | 'published'
+  | 'closed'
+  | 'completed'
+  | 'cancelled';
+
+export type CsrParticipationType = CsrCategory;
+export type CsrPaymentStatus =
+  | 'initiated'
+  | 'pending'
+  | 'success'
+  | 'failed'
+  | 'cancelled'
+  | 'refunded';
+export type CsrVolunteerStatus =
+  | 'registered'
+  | 'confirmed'
+  | 'withdrawn'
+  | 'completed';
+export type CsrAttendanceStatus =
+  | 'not_marked'
+  | 'attended'
+  | 'no_show'
+  | 'excused';
+
+export type CsrInitiative = {
+  id: number;
+  created_by: number;
+  created_by_detail?: {
+    id: number;
+    user?: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+  };
+  title: string;
+  description: string;
+  objective: string;
+  category: CsrCategory;
+  funding_goal: string | number | null;
+  amount_raised: string | number;
+  start_date: string | null;
+  end_date: string | null;
+  status: CsrStatus;
+  cover_image: string;
+  location: string;
+  max_participants: number | null;
+  participant_count: number;
+  spots_remaining: number | null;
+  user_has_contributed: boolean;
+  user_is_volunteering: boolean;
+  can_participate: boolean;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CsrParticipation = {
+  id: number;
+  initiative: number;
+  initiative_detail?: {
+    id: number;
+    title: string;
+    category: CsrCategory;
+    status: CsrStatus;
+    start_date: string | null;
+    end_date: string | null;
+  };
+  user: number;
+  user_detail?: {
+    id: number;
+    user?: {
+      id: number;
+      username: string;
+      first_name: string;
+      last_name: string;
+    };
+  };
+  participation_type: CsrParticipationType;
+  amount: string | number | null;
+  payment_status: CsrPaymentStatus | null;
+  volunteer_status: CsrVolunteerStatus | null;
+  attendance_status: CsrAttendanceStatus | null;
+  payment_provider: string;
+  payment_session_id: string | null;
+  transaction_reference: string;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CsrHistoryResponse = {
+  summary: {
+    total_amount_contributed: string | number;
+    donation_count: number;
+    fundraising_count: number;
+    volunteer_count: number;
+    total_records: number;
+  };
+  results: CsrParticipation[];
+};
+
+export type CsrInitiativeFilters = {
+  category?: CsrCategory;
+  status?: CsrStatus | `${CsrStatus},${string}` | string;
+  q?: string;
+};
+
+export type CsrParticipationFilters = {
+  initiative?: number;
+  participation_type?: CsrParticipationType;
+  payment_status?: CsrPaymentStatus;
+};
+
+export function useCsrInitiatives(
+  filters: CsrInitiativeFilters = {},
+  enabled = true
+) {
+  return useQuery<CsrInitiative[]>({
+    queryKey: [...CSR_QUERY_KEY, filters],
     queryFn: async () => {
-      const res = await api.get('/csr/initiatives/');
-      return Array.isArray(res.data) ? res.data : [];
+      const res = await api.get('/csr/initiatives/', {
+        params: compactParams(filters),
+      });
+      return Array.isArray(res.data) ? (res.data as CsrInitiative[]) : [];
     },
     staleTime: 60_000,
     enabled,
   });
+}
+
+export function useCsrInitiative(initiativeId?: number, enabled = true) {
+  return useQuery<CsrInitiative | null>({
+    queryKey: [...CSR_QUERY_KEY, 'detail', initiativeId],
+    queryFn: async () => {
+      if (!initiativeId) return null;
+      const res = await api.get(`/csr/initiatives/${initiativeId}/`);
+      return (res.data || null) as CsrInitiative | null;
+    },
+    staleTime: 30_000,
+    enabled: enabled && Boolean(initiativeId),
+  });
+}
+
+export function useCsrParticipations(
+  filters: CsrParticipationFilters = {},
+  enabled = true
+) {
+  return useQuery<CsrParticipation[]>({
+    queryKey: [...CSR_PARTICIPATIONS_QUERY_KEY, filters],
+    queryFn: async () => {
+      const res = await api.get('/csr/participations/', {
+        params: compactParams(filters),
+      });
+      return Array.isArray(res.data) ? (res.data as CsrParticipation[]) : [];
+    },
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export function useCsrHistory(enabled = true) {
+  return useQuery<CsrHistoryResponse | null>({
+    queryKey: CSR_HISTORY_QUERY_KEY,
+    queryFn: async () => {
+      const res = await api.get('/csr/participations/history/');
+      return (res.data || null) as CsrHistoryResponse | null;
+    },
+    staleTime: 30_000,
+    enabled,
+  });
+}
+
+export async function createCsrInitiative(
+  payload: Pick<
+    CsrInitiative,
+    | 'title'
+    | 'description'
+    | 'objective'
+    | 'category'
+    | 'funding_goal'
+    | 'start_date'
+    | 'end_date'
+    | 'status'
+    | 'cover_image'
+    | 'location'
+    | 'max_participants'
+  >
+) {
+  const res = await api.post('/csr/initiatives/', payload);
+  return res.data as CsrInitiative;
+}
+
+export async function updateCsrInitiative(
+  initiativeId: number,
+  payload: Partial<
+    Pick<
+      CsrInitiative,
+      | 'title'
+      | 'description'
+      | 'objective'
+      | 'category'
+      | 'funding_goal'
+      | 'start_date'
+      | 'end_date'
+      | 'cover_image'
+      | 'location'
+      | 'max_participants'
+    >
+  >
+) {
+  const res = await api.patch(`/csr/initiatives/${initiativeId}/`, payload);
+  return res.data as CsrInitiative;
+}
+
+export async function deleteCsrInitiative(initiativeId: number) {
+  await api.delete(`/csr/initiatives/${initiativeId}/`);
+}
+
+export async function publishCsrInitiative(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/publish/`);
+  return res.data as CsrInitiative;
+}
+
+export async function unpublishCsrInitiative(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/unpublish/`);
+  return res.data as CsrInitiative;
+}
+
+export async function closeCsrInitiative(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/close/`);
+  return res.data as CsrInitiative;
+}
+
+export async function completeCsrInitiative(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/complete/`);
+  return res.data as CsrInitiative;
+}
+
+export async function cancelCsrInitiative(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/cancel/`);
+  return res.data as CsrInitiative;
+}
+
+export async function registerVolunteerForCsr(initiativeId: number, notes = '') {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/register-volunteer/`, {
+    notes,
+  });
+  return res.data as CsrParticipation;
+}
+
+export async function withdrawVolunteerFromCsr(initiativeId: number) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/withdraw-volunteer/`);
+  return res.data as CsrParticipation;
+}
+
+export async function createCsrPaymentSession(
+  initiativeId: number,
+  payload: { amount: string | number; notes?: string }
+) {
+  const res = await api.post(`/csr/initiatives/${initiativeId}/payment-session/`, payload);
+  return res.data as {
+    session_id: string;
+    checkout_url: string;
+    verification_token?: string | null;
+    participation: CsrParticipation;
+  };
+}
+
+export async function verifyCsrPayment(payload: {
+  session_id: string;
+  verification_token: string;
+  status?: string;
+  transaction_reference?: string;
+}) {
+  const res = await api.post('/csr/payments/verify/', payload);
+  return res.data as {
+    verified: boolean;
+    participation: CsrParticipation;
+  };
+}
+
+export async function fetchCsrParticipants(
+  initiativeId: number,
+  participationType?: CsrParticipationType
+) {
+  const params = participationType
+    ? { participation_type: participationType }
+    : undefined;
+  const res = await api.get(`/csr/initiatives/${initiativeId}/participants/`, {
+    params,
+  });
+  return Array.isArray(res.data) ? (res.data as CsrParticipation[]) : [];
+}
+
+export async function updateCsrParticipation(
+  participationId: number,
+  payload: Partial<{
+    volunteer_status: CsrVolunteerStatus;
+    attendance_status: CsrAttendanceStatus;
+    notes: string;
+    payment_status: CsrPaymentStatus;
+  }>
+) {
+  const res = await api.patch(`/csr/participations/${participationId}/`, payload);
+  return res.data as CsrParticipation;
+}
+
+export function useInvalidateCsr() {
+  const qc = useQueryClient();
+  return () =>
+    Promise.all([
+      qc.invalidateQueries({ queryKey: CSR_QUERY_KEY }),
+      qc.invalidateQueries({ queryKey: CSR_PARTICIPATIONS_QUERY_KEY }),
+      qc.invalidateQueries({ queryKey: CSR_HISTORY_QUERY_KEY }),
+    ]);
+}
+
+export function useCsr(enabled = true) {
+  return useCsrInitiatives({}, enabled);
 }
 
 // ---------------------------------------------------------------------------

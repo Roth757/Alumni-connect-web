@@ -33,6 +33,84 @@ class UserSession(models.Model):
         return f"{self.user_id}:{self.session_key}"
 
 
+class UserSettings(models.Model):
+    class Visibility(models.TextChoices):
+        PUBLIC = "public", "Public"
+        ALUMNI = "alumni", "Alumni only"
+        PRIVATE = "private", "Private"
+
+    user = models.OneToOneField(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="account_settings",
+    )
+    email_notifications_enabled = models.BooleanField(default=True)
+    push_notifications_enabled = models.BooleanField(default=True)
+    event_notifications_enabled = models.BooleanField(default=True)
+    mentorship_notifications_enabled = models.BooleanField(default=True)
+    job_notifications_enabled = models.BooleanField(default=True)
+    csr_notifications_enabled = models.BooleanField(default=True)
+    profile_visibility = models.CharField(
+        max_length=20,
+        choices=Visibility.choices,
+        default=Visibility.ALUMNI,
+    )
+    network_visibility = models.CharField(
+        max_length=20,
+        choices=Visibility.choices,
+        default=Visibility.ALUMNI,
+    )
+    activity_visibility = models.CharField(
+        max_length=20,
+        choices=Visibility.choices,
+        default=Visibility.ALUMNI,
+    )
+    allow_connection_requests = models.BooleanField(default=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        db_table = "api_usersettings"
+        indexes = [models.Index(fields=["updated_at"])]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:settings"
+
+
+class UserActivityLog(models.Model):
+    class ActivityType(models.TextChoices):
+        LOGIN = "login", "Login"
+        PROFILE_UPDATED = "profile_updated", "Profile updated"
+        SETTINGS_UPDATED = "settings_updated", "Settings updated"
+        CONNECTION_SENT = "connection_sent", "Connection sent"
+        CONNECTION_RECEIVED = "connection_received", "Connection received"
+        CONNECTION_ACCEPTED = "connection_accepted", "Connection accepted"
+        MENTORSHIP_STARTED = "mentorship_started", "Mentorship started"
+        JOB_APPLICATION_SUBMITTED = "job_application_submitted", "Job application submitted"
+        EVENT_REGISTERED = "event_registered", "Event registered"
+        CSR_JOINED = "csr_joined", "CSR joined"
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="activity_logs",
+    )
+    activity_type = models.CharField(max_length=40, choices=ActivityType.choices)
+    description = models.CharField(max_length=255)
+    metadata = models.JSONField(blank=True, null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        db_table = "api_useractivitylog"
+        indexes = [
+            models.Index(fields=["user", "created_at"]),
+            models.Index(fields=["activity_type", "created_at"]),
+        ]
+
+    def __str__(self) -> str:
+        return f"{self.user_id}:{self.activity_type}"
+
+
 class Profile(models.Model):
     class Role(models.TextChoices):
         ALUMNI = "alumni", "Alumni"

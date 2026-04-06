@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ChangeEvent } from 'react';
 import Image from 'next/image';
-import dynamic from 'next/dynamic';
 import { useParams, useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
@@ -14,6 +13,7 @@ import { EmptyState } from '@/components/ui/empty-state';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { SkeletonLoader } from '@/components/ui/skeleton-loader';
 import { PostCard } from '@/components/feed/post-card';
+import { PostComposer } from '@/components/feed/post-composer';
 import { PROGRAMS } from '@/constants/programs';
 import api from '@/lib/api';
 import {
@@ -22,12 +22,6 @@ import {
   MIN_GRADUATION_YEAR,
   validateGraduationYear,
 } from '@/lib/graduation-year';
-
-const PostComposer = dynamic(
-  () =>
-    import('@/components/feed/post-composer').then((mod) => mod.PostComposer),
-  { ssr: false }
-);
 import {
   assertSameIdentity,
   broadcastIdentityUpdate,
@@ -57,6 +51,7 @@ import {
   type ProfileStats,
   type SocialPost,
 } from '@/lib/feed';
+import { normalizeImageSrc } from '@/lib/image-src';
 import { cn } from '@/lib/utils';
 
 type ProfileView = {
@@ -265,9 +260,12 @@ export default function ProfilePage() {
     visibility?: 'public' | 'alumni' | 'private';
     media?: Array<{
       type: 'image' | 'video';
-      url: string;
+      media_key: string;
+      mime_type?: string;
+      file_size?: number | null;
       width?: number | null;
       height?: number | null;
+      url?: string;
     }>;
   }) => {
     if (!profileData?.profile) {
@@ -284,12 +282,15 @@ export default function ProfilePage() {
       created_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
       stats: { likeCount: 0, commentCount: 0, shareCount: 0 },
-      viewer: { liked: false, canEdit: true },
+      viewer: { liked: false, canEdit: true, canDelete: true },
       author_detail: profileData.profile,
       media: payload.media?.map((item, index) => ({
         id: tempId - index - 1,
         type: item.type,
-        url: item.url,
+        url: item.url || '',
+        media_key: item.media_key,
+        mime_type: item.mime_type,
+        file_size: item.file_size,
         width: item.width,
         height: item.height,
         created_at: new Date().toISOString(),
@@ -1032,7 +1033,12 @@ export default function ProfilePage() {
                     key={item.id}
                     className="relative aspect-square overflow-hidden rounded-xl border border-border bg-muted"
                   >
-                    <Image src={item.url} alt="Profile media" fill className="object-cover" />
+                    <Image
+                      src={normalizeImageSrc(item.url)}
+                      alt="Profile media"
+                      fill
+                      className="object-cover"
+                    />
                   </div>
                 ))}
               </div>

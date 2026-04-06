@@ -30,7 +30,12 @@ type ToolbarButtonProps = {
   children: ReactNode;
 };
 
-function ToolbarButton({ label, active, onClick, children }: ToolbarButtonProps) {
+function ToolbarButton({
+  label,
+  active,
+  onClick,
+  children,
+}: ToolbarButtonProps) {
   return (
     <button
       type="button"
@@ -46,7 +51,11 @@ function ToolbarButton({ label, active, onClick, children }: ToolbarButtonProps)
   );
 }
 
-export function RichTextEditor({ editor, isPreview = false, error }: RichTextEditorProps) {
+export function RichTextEditor({
+  editor,
+  isPreview = false,
+  error,
+}: RichTextEditorProps) {
   const [linkValue, setLinkValue] = useState('');
   const [showLinkInput, setShowLinkInput] = useState(false);
 
@@ -61,7 +70,12 @@ export function RichTextEditor({ editor, isPreview = false, error }: RichTextEdi
       setLinkValue('');
       return;
     }
-    editor.chain().focus().extendMarkRange('link').setLink({ href: linkValue }).run();
+    editor
+      .chain()
+      .focus()
+      .extendMarkRange('link')
+      .setLink({ href: linkValue })
+      .run();
     setShowLinkInput(false);
     setLinkValue('');
   };
@@ -95,14 +109,18 @@ export function RichTextEditor({ editor, isPreview = false, error }: RichTextEdi
           <ToolbarButton
             label="Heading 1"
             active={editor.isActive('heading', { level: 1 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 1 }).run()
+            }
           >
             <Heading1 className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
             label="Heading 2"
             active={editor.isActive('heading', { level: 2 })}
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+            onClick={() =>
+              editor.chain().focus().toggleHeading({ level: 2 }).run()
+            }
           >
             <Heading2 className="h-4 w-4" />
           </ToolbarButton>
@@ -163,7 +181,7 @@ export function RichTextEditor({ editor, isPreview = false, error }: RichTextEdi
         )}
         onClick={() => editor.chain().focus().run()}
       >
-        <EditorContent editor={editor} className="tiptap" />
+        <EditorContent editor={editor} className="tiptap tiptap--editable" />
       </div>
       {error ? <p className="text-sm text-rose-500">{error}</p> : null}
     </div>

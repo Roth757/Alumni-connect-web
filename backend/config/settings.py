@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     "csr",
     "partners",
     "api",
+    "admin_panel.apps.AdminPanelConfig",
 ]
 
 MIDDLEWARE = [
@@ -180,6 +181,38 @@ def resolve_media_root() -> Path:
 MEDIA_ROOT = resolve_media_root()
 PROFILE_PHOTO_MAX_MB = int(os.getenv("PROFILE_PHOTO_MAX_MB", "5"))
 PROFILE_PHOTO_MAX_BYTES = PROFILE_PHOTO_MAX_MB * 1024 * 1024
+POST_MEDIA_MAX_MB = int(os.getenv("POST_MEDIA_MAX_MB", "15"))
+POST_MEDIA_MAX_BYTES = POST_MEDIA_MAX_MB * 1024 * 1024
+POST_MEDIA_STORAGE_BACKEND = (
+    os.getenv("POST_MEDIA_STORAGE_BACKEND", "s3").strip().lower()
+)
+POST_MEDIA_BUCKET = os.getenv("POST_MEDIA_BUCKET", "").strip()
+POST_MEDIA_REGION = os.getenv("POST_MEDIA_REGION", "").strip()
+POST_MEDIA_ENDPOINT_URL = os.getenv("POST_MEDIA_ENDPOINT_URL", "").strip()
+POST_MEDIA_ACCESS_KEY_ID = os.getenv("POST_MEDIA_ACCESS_KEY_ID", "").strip()
+POST_MEDIA_SECRET_ACCESS_KEY = os.getenv("POST_MEDIA_SECRET_ACCESS_KEY", "").strip()
+POST_MEDIA_PUBLIC_BASE_URL = os.getenv("POST_MEDIA_PUBLIC_BASE_URL", "").strip()
+POST_MEDIA_KEY_PREFIX = (
+    os.getenv("POST_MEDIA_KEY_PREFIX", "posts").strip().strip("/")
+)
+POST_MEDIA_S3_ADDRESSING_STYLE = os.getenv("POST_MEDIA_S3_ADDRESSING_STYLE", "").strip()
+POST_MEDIA_USE_SIGNED_URLS = env_bool("POST_MEDIA_USE_SIGNED_URLS", "false")
+POST_MEDIA_SIGNED_URL_TTL = int(os.getenv("POST_MEDIA_SIGNED_URL_TTL", "900"))
+SERVE_MEDIA_FILES = env_bool("DJANGO_SERVE_MEDIA_FILES", "true")
+
+CSR_PAYMENT_PROVIDER = os.getenv("CSR_PAYMENT_PROVIDER", "stub").strip().lower()
+CSR_PAYMENT_ALLOW_SIMULATION = DEBUG and env_bool(
+    "CSR_PAYMENT_ALLOW_SIMULATION", "true"
+)
+CSR_PAYMENT_STUB_CHECKOUT_PATH = (
+    os.getenv("CSR_PAYMENT_STUB_CHECKOUT_PATH", "/csr/checkout").strip()
+)
+CSR_PAYMENT_STUB_SECRET = os.getenv("CSR_PAYMENT_STUB_SECRET", SECRET_KEY).strip()
+CSR_PAYMENT_STUB_TOKEN_TTL_SECONDS = int(
+    os.getenv("CSR_PAYMENT_STUB_TOKEN_TTL_SECONDS", "1800")
+)
+CSR_PAYMENT_WEBHOOK_SECRET = os.getenv("CSR_PAYMENT_WEBHOOK_SECRET", SECRET_KEY).strip()
+
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 CORS_ALLOWED_ORIGINS = [

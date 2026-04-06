@@ -10,7 +10,10 @@ export function ArticleContent({ content }: { content: JSONContent }) {
     extensions: [
       StarterKit.configure({ heading: { levels: [1, 2] } }),
       Underline,
-      LinkExtension.configure({ openOnClick: true, protocols: ['http', 'https'] }),
+      LinkExtension.configure({
+        openOnClick: true,
+        protocols: ['http', 'https'],
+      }),
     ],
     content,
     editable: false,
@@ -18,7 +21,7 @@ export function ArticleContent({ content }: { content: JSONContent }) {
 
   return (
     <div className="rounded-xl border border-border bg-background px-4 py-4 text-sm">
-      <EditorContent editor={editor} className="tiptap" />
+      <EditorContent editor={editor} className="tiptap tiptap--readonly" />
     </div>
   );
 }

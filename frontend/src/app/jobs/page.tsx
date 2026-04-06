@@ -1,29 +1,43 @@
 'use client';
 
 import { useMemo, useRef, useState, type FormEvent } from 'react';
-import Image from 'next/image';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import type { JSONContent } from '@tiptap/react';
-import {
-  BriefcaseBusiness,
-  CalendarDays,
-  ChevronRight,
-  ClipboardCheck,
-  MapPin,
-  Search,
-  Sparkles,
-  UserRound,
-  X,
-} from 'lucide-react';
+import { CalendarDays, MapPin, Search, Sparkles, X } from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
+import {
+  JobsApplicationTipsPanel,
+  JobsBoardOverview,
+  JobsBoardUtilityPanel,
+} from '@/components/jobs/jobs-page-sections';
+import { JobListingCard } from '@/components/jobs/job-listing-card';
+import {
+  JOB_TYPE_LABELS,
+  ROLE_LABELS,
+  canApplyToJob,
+  formatJobDate,
+  getClosedJobLabel,
+  getClosedJobTone,
+  getJobStatusLabel,
+  getJobStatusTone,
+  hasJobDeadlinePassed,
+  toLabel,
+} from '@/components/jobs/job-board-helpers';
+import {
+  JobsBadge,
+  JobsFilterField,
+  JobsGhostButton,
+  JobsPanel,
+  JobsToolbarInput,
+  JobsToolbarSelect,
+} from '@/components/jobs/jobs-board-ui';
 import { AppShell } from '@/components/layout/app-shell';
 import { RichTextContent } from '@/components/rich-text/rich-text-content';
 import { AlertBanner } from '@/components/ui/alert-banner';
-import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Button, buttonVariants } from '@/components/ui/button';
+import { EmptyState } from '@/components/ui/empty-state';
 import { Input } from '@/components/ui/input';
-import { getAvatarSrc } from '@/lib/identity';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import {
   applyToJob,
@@ -35,31 +49,13 @@ import {
 } from '@/lib/hooks/use-api';
 import { cn } from '@/lib/utils';
 
-const JOB_TYPE_LABELS: Record<string, string> = {
-  full_time: 'Full-time',
-  part_time: 'Part-time',
-  internship: 'Internship',
-};
-
-const ROLE_LABELS: Record<string, string> = {
-  admin: 'Admin',
-  moderator: 'Moderator',
-};
-
-const toLabel = (value?: string | null) => {
-  if (!value) return '';
-  return value
-    .replaceAll('_', ' ')
-    .split(' ')
-    .filter(Boolean)
-    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
-    .join(' ');
-};
-
 const toErrorText = (payload: unknown): string => {
   if (typeof payload === 'string') return payload;
   if (Array.isArray(payload)) {
-    return payload.map((value) => toErrorText(value)).filter(Boolean).join(' ');
+    return payload
+      .map((value) => toErrorText(value))
+      .filter(Boolean)
+      .join(' ');
   }
   if (!payload || typeof payload !== 'object') return '';
 
@@ -73,31 +69,6 @@ const toErrorText = (payload: unknown): string => {
   const message = toErrorText(value);
   if (!message) return '';
   return field === 'non_field_errors' ? message : `${field}: ${message}`;
-};
-
-const formatDate = (value?: string | null) => {
-  if (!value) return 'No deadline';
-  const parsed = new Date(value);
-  if (Number.isNaN(parsed.getTime())) return 'No deadline';
-  return parsed.toLocaleDateString(undefined, {
-    year: 'numeric',
-    month: 'short',
-    day: 'numeric',
-  });
-};
-
-const hasDeadlinePassed = (value?: string | null) => {
-  if (!value) return false;
-  const deadline = new Date(`${value}T23:59:59Z`).getTime();
-  if (Number.isNaN(deadline)) return false;
-  return Date.now() > deadline;
-};
-
-const closedLabel = (job: JobPost) => {
-  if (job.status === 'filled') return 'Filled';
-  if (job.status === 'expired') return 'Expired';
-  if (hasDeadlinePassed(job.application_deadline)) return 'Deadline passed';
-  return 'Not accepting applications';
 };
 
 export default function JobsPage() {
@@ -121,23 +92,25 @@ export default function JobsPage() {
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const visibleJobs = useMemo(() => jobs as JobPost[], [jobs]);
-  const viewerName = useMemo(() => {
-    const firstName = profileMe?.user?.first_name || '';
-    const lastName = profileMe?.user?.last_name || '';
-    const fullName = `${firstName} ${lastName}`.trim();
-    return fullName || profileMe?.user?.username || 'Alumni member';
-  }, [profileMe]);
-  const viewerHeadline =
-    profileMe?.profile?.current_occupation || toLabel(viewerRole) || 'Alumni member';
-  const viewerLocation = profileMe?.profile?.location || 'Location not set';
-  const viewerRoleLabel = ROLE_LABELS[viewerRole] || toLabel(viewerRole) || 'Member';
+  const viewerRoleLabel =
+    ROLE_LABELS[viewerRole] || toLabel(viewerRole) || 'Member';
+  const viewerApprovalLabel = toLabel(
+    profileMe?.profile?.approval_status || ''
+  );
+
   const jobsCount = visibleJobs.length;
   const internshipsCount = useMemo(
     () => visibleJobs.filter((job) => job.job_type === 'internship').length,
     [visibleJobs]
   );
   const openCount = useMemo(
-    () => visibleJobs.filter((job) => job.can_apply && !hasDeadlinePassed(job.application_deadline)).length,
+    () =>
+      visibleJobs.filter(
+        (job) =>
+          job.can_apply &&
+          !job.has_applied &&
+          !hasJobDeadlinePassed(job.application_deadline)
+      ).length,
     [visibleJobs]
   );
   const appliedCount = useMemo(
@@ -145,22 +118,50 @@ export default function JobsPage() {
     [visibleJobs]
   );
   const hasActiveFilters = Boolean(
-    filters.q?.trim() || filters.location?.trim() || filters.company?.trim() || filters.job_type
+    filters.q?.trim() ||
+    filters.location?.trim() ||
+    filters.company?.trim() ||
+    filters.job_type
   );
   const activeFilterChips = useMemo(
     () =>
       [
-        { key: 'q', label: 'Query', value: filters.q || '' },
+        { key: 'q', label: 'Search', value: filters.q || '' },
         { key: 'location', label: 'Location', value: filters.location || '' },
         { key: 'company', label: 'Company', value: filters.company || '' },
         {
           key: 'job_type',
           label: 'Type',
-          value: filters.job_type ? JOB_TYPE_LABELS[filters.job_type] || filters.job_type : '',
+          value: filters.job_type
+            ? JOB_TYPE_LABELS[filters.job_type] || filters.job_type
+            : '',
         },
       ].filter((chip) => Boolean(chip.value)),
     [filters.company, filters.job_type, filters.location, filters.q]
   );
+
+  const scrollToJobs = () => {
+    jobsRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'start',
+    });
+  };
+
+  const openJobDrawer = (job: JobPost) => {
+    setActiveJob(job);
+    setSubmitError('');
+    setSubmitSuccess('');
+    setAttachments([]);
+    setMessage('');
+  };
+
+  const closeJobDrawer = () => {
+    setActiveJob(null);
+    setAttachments([]);
+    setMessage('');
+    setSubmitError('');
+    setSubmitSuccess('');
+  };
 
   const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -170,6 +171,7 @@ export default function JobsPage() {
       company: draftFilters.company?.trim() || undefined,
       job_type: draftFilters.job_type || undefined,
     });
+    scrollToJobs();
   };
 
   const clearFilters = () => {
@@ -195,557 +197,523 @@ export default function JobsPage() {
       setSubmitSuccess('Application submitted successfully.');
       setAttachments([]);
       setMessage('');
+      setActiveJob((previous) =>
+        previous
+          ? {
+              ...previous,
+              has_applied: true,
+            }
+          : previous
+      );
       queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
       queryClient.invalidateQueries({ queryKey: JOB_APPLICATIONS_QUERY_KEY });
     } catch (applyError) {
       const fallback = 'Unable to submit your application.';
-      const nextMessage = isAxiosError(applyError)
-        ? toErrorText(applyError.response?.data) || fallback
-        : fallback;
+      const responseData = isAxiosError(applyError)
+        ? applyError.response?.data
+        : (applyError as { response?: { data?: unknown } })?.response?.data;
+      const nextMessage = toErrorText(responseData) || fallback;
       setSubmitError(String(nextMessage));
     } finally {
       setIsSubmitting(false);
     }
   };
 
-  const leftRail = (
-    <div className="space-y-4">
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardContent className="p-5">
-          <div className="flex items-center gap-3">
-            <Image
-              src={getAvatarSrc(
-                profileMe?.profile?.profile_picture_url || null,
-                profileMe?.profile?.avatar_version ?? null
-              )}
-              alt={`${viewerName} profile`}
-              width={48}
-              height={48}
-              className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
-            />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{viewerName}</p>
-              <p className="truncate text-xs text-slate-500">{viewerHeadline}</p>
-              <p className="truncate text-xs text-slate-500">{viewerLocation}</p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Jobs menu</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0">
-          <button
-            type="button"
-            onClick={() => jobsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
-          >
-            <span className="inline-flex items-center gap-2">
-              <Search className="h-4 w-4 text-slate-500" />
-              Browse jobs
-            </span>
-            <span className="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600">
-              {jobsCount}
-            </span>
-          </button>
-
-          {isLoggedIn ? (
-            <Link
-              href="/jobs/new"
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-100"
-            >
-              <span className="inline-flex items-center gap-2">
-                <BriefcaseBusiness className="h-4 w-4 text-slate-500" />
-                Post a job
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-          ) : null}
-
-          {isLoggedIn ? (
-            <Link
-              href="/jobs/hiring"
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-100"
-            >
-              <span className="inline-flex items-center gap-2">
-                <ClipboardCheck className="h-4 w-4 text-slate-500" />
-                Your postings
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-          ) : null}
-
-          {isModerator ? (
-            <Link
-              href="/jobs/moderation"
-              className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm text-slate-700 transition-colors hover:bg-slate-100"
-            >
-              <span className="inline-flex items-center gap-2">
-                <UserRound className="h-4 w-4 text-slate-500" />
-                Moderation queue
-              </span>
-              <ChevronRight className="h-4 w-4 text-slate-400" />
-            </Link>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Application tips</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <p>Tailor your resume to the role before submitting.</p>
-          <p>Check application deadlines before you apply.</p>
-          <p>Use the optional message to highlight your fit.</p>
-        </CardContent>
-      </Card>
-    </div>
-  );
-
-  const rightRailContent = (
-    <>
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Jobs summary</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Live jobs</span>
-            <span className="font-semibold text-slate-900">{jobsCount}</span>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Internships</span>
-            <span className="font-semibold text-slate-900">{internshipsCount}</span>
-          </div>
-          <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-            <span>Open to apply</span>
-            <span className="font-semibold text-slate-900">{openCount}</span>
-          </div>
-          {isLoggedIn ? (
-            <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
-              <span>Your applications</span>
-              <span className="font-semibold text-slate-900">{appliedCount}</span>
-            </div>
-          ) : null}
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Hiring tips</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <p>Use filters to narrow by role, location, and company.</p>
-          <p>Apply early for roles with near deadlines.</p>
-          <p>Visit Hiring Dashboard to track your job postings.</p>
-        </CardContent>
-      </Card>
-
-      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-        <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Access</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
-          <p>
-            Signed in as <span className="font-semibold text-slate-900">{viewerRoleLabel}</span>
-          </p>
-          {isModerator ? (
-            <Link href="/jobs/moderation" className="text-sm font-medium text-primary-700 hover:underline">
-              Open moderation queue
-            </Link>
-          ) : (
-            <p>Moderation tools are available to admins and moderators.</p>
-          )}
-        </CardContent>
-      </Card>
-    </>
-  );
+  const activeCanApply = activeJob
+    ? canApplyToJob(activeJob) && !activeJob.has_applied
+    : false;
+  const activeStatusVisible = activeJob
+    ? activeJob.is_owner || isModerator
+    : false;
 
   return (
     <AppShell title="Jobs board">
-      <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
-        <div className="mx-auto mt-6 w-full max-w-[1408px]">
-          <div className="grid gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
-            <aside className="hidden xl:block">
-              <div className="sticky top-20">{leftRail}</div>
-            </aside>
+      <div className="min-h-full bg-[#F6F7FB] px-4 pb-10 md:px-6 xl:px-8">
+        <div className="mx-auto mt-6 w-full max-w-[1380px] space-y-6">
+          <JobsBoardOverview
+            isLoggedIn={isLoggedIn}
+            isModerator={isModerator}
+            jobsCount={jobsCount}
+            internshipsCount={internshipsCount}
+            openCount={openCount}
+            appliedCount={appliedCount}
+          />
 
-            <main className="min-w-0 space-y-4">
-              <div className="xl:hidden">{leftRail}</div>
+          {error ? (
+            <AlertBanner variant="error" title="Failed to load jobs">
+              {isAxiosError(error)
+                ? error.response?.data?.detail ||
+                  error.response?.data?.error ||
+                  'Unable to load jobs.'
+                : 'Unable to load jobs.'}
+            </AlertBanner>
+          ) : null}
 
-              <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="space-y-4 p-5">
-                  <div className="flex flex-wrap items-start justify-between gap-3">
-                    <div>
-                      <h1 className="text-[20px] font-semibold text-slate-900">Jobs and Internships</h1>
-                      <p className="mt-1 text-sm text-slate-500">
-                        Browse approved opportunities and apply before the deadline.
-                      </p>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      {isLoggedIn ? (
-                        <Link href="/jobs/new">
-                          <Button className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900">
-                            <BriefcaseBusiness className="mr-2 h-4 w-4" />
-                            Post a Job
-                          </Button>
-                        </Link>
-                      ) : null}
-                      {isLoggedIn ? (
-                        <Link href="/jobs/hiring">
-                          <Button variant="outline" className="h-10 rounded-full border-[#E5E7EB]">
-                            <ClipboardCheck className="mr-2 h-4 w-4" />
-                            Hiring Dashboard
-                          </Button>
-                        </Link>
-                      ) : null}
-                      {isModerator ? (
-                        <Link href="/jobs/moderation">
-                          <Button variant="outline" className="h-10 rounded-full border-[#E5E7EB]">
-                            Moderation Queue
-                          </Button>
-                        </Link>
-                      ) : null}
-                    </div>
-                  </div>
-
-                  <form
-                    className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1fr)_180px_auto_auto]"
-                    onSubmit={handleFilterSubmit}
-                  >
-                    <div className="relative md:col-span-2 xl:col-span-1">
-                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-                      <Input
-                        value={draftFilters.q || ''}
-                        onChange={(event) =>
-                          setDraftFilters((previous) => ({ ...previous, q: event.target.value }))
-                        }
-                        placeholder="Search title or description"
-                        className="h-10 rounded-full border-[#E5E7EB] bg-white pl-9 pr-4 text-slate-700 placeholder:text-slate-400"
-                      />
-                    </div>
-
-                    <Input
-                      value={draftFilters.location || ''}
-                      onChange={(event) =>
-                        setDraftFilters((previous) => ({ ...previous, location: event.target.value }))
-                      }
-                      placeholder="Location"
-                      className="h-10 rounded-full border-[#E5E7EB] bg-white px-4 text-slate-700 placeholder:text-slate-400"
-                    />
-
-                    <Input
-                      value={draftFilters.company || ''}
-                      onChange={(event) =>
-                        setDraftFilters((previous) => ({ ...previous, company: event.target.value }))
-                      }
-                      placeholder="Company"
-                      className="h-10 rounded-full border-[#E5E7EB] bg-white px-4 text-slate-700 placeholder:text-slate-400"
-                    />
-
-                    <select
-                      value={draftFilters.job_type || ''}
-                      onChange={(event) =>
-                        setDraftFilters((previous) => ({
-                          ...previous,
-                          job_type: (event.target.value || undefined) as JobFilters['job_type'],
-                        }))
-                      }
-                      className="h-10 rounded-full border border-[#E5E7EB] bg-white px-4 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700 focus-visible:ring-offset-2"
-                    >
-                      <option value="">All job types</option>
-                      <option value="full_time">Full-time</option>
-                      <option value="part_time">Part-time</option>
-                      <option value="internship">Internship</option>
-                    </select>
-
-                    <Button
-                      type="submit"
-                      className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                    >
-                      Apply filters
-                    </Button>
-
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      className="h-10 rounded-full px-4 text-slate-700 hover:bg-slate-100"
-                      onClick={clearFilters}
-                    >
-                      Clear
-                    </Button>
-                  </form>
-
-                  {activeFilterChips.length ? (
-                    <div className="flex flex-wrap items-center gap-2 text-xs">
-                      <span className="text-slate-500">Active filters:</span>
-                      {activeFilterChips.map((chip) => (
-                        <span
-                          key={`${chip.key}-${chip.value}`}
-                          className="rounded-full border border-primary-200 bg-primary-50 px-3 py-1 font-medium text-primary-800"
-                        >
-                          {chip.label}: {chip.value}
-                        </span>
-                      ))}
-                    </div>
-                  ) : null}
-                </CardContent>
-              </Card>
-
-              {error ? (
-                <AlertBanner variant="error" title="Failed to load jobs">
-                  {isAxiosError(error)
-                    ? error.response?.data?.detail || error.response?.data?.error || 'Unable to load jobs.'
-                    : 'Unable to load jobs.'}
-                </AlertBanner>
-              ) : null}
-
-              <Card ref={jobsRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardHeader className="pb-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <CardTitle className="text-[18px] font-semibold text-slate-900">
-                      Live jobs
-                    </CardTitle>
-                    <span className="text-sm text-slate-500">{jobsCount} results</span>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-3 pt-0">
-                  {isLoading ? (
-                    <>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                        <CardContent className="h-24 animate-pulse rounded-xl bg-slate-100" />
-                      </Card>
-                    </>
-                  ) : visibleJobs.length === 0 ? (
-                    <Card className="rounded-xl border border-[#E5E7EB] bg-white shadow-none">
-                      <CardContent className="space-y-3 p-6 text-center">
-                        <Sparkles className="mx-auto h-5 w-5 text-slate-400" />
-                        <div>
-                          <p className="text-base font-semibold text-slate-900">
-                            No jobs available right now
-                          </p>
-                          <p className="mt-1 text-sm text-slate-500">
-                            {hasActiveFilters
-                              ? 'Try adjusting your filters to widen the search.'
-                              : 'Check back soon for new opportunities.'}
-                          </p>
+          <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
+            <main className="min-w-0 space-y-6">
+              <section aria-label="Search and filters">
+                <JobsPanel
+                  title="Search and filters"
+                  description="Start broad with search, then narrow by location, company, or job type."
+                >
+                  <form className="space-y-5" onSubmit={handleFilterSubmit}>
+                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-12">
+                      <JobsFilterField
+                        htmlFor="jobs-search"
+                        label="Search"
+                        hint="Title, keyword, or description"
+                        className="xl:col-span-6"
+                      >
+                        <div className="relative">
+                          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                          <JobsToolbarInput
+                            id="jobs-search"
+                            value={draftFilters.q || ''}
+                            onChange={(event) =>
+                              setDraftFilters((previous) => ({
+                                ...previous,
+                                q: event.target.value,
+                              }))
+                            }
+                            placeholder="Search title or description"
+                            className="pl-11"
+                          />
                         </div>
-                        {hasActiveFilters ? (
-                          <Button
-                            type="button"
-                            variant="outline"
-                            className="h-10 rounded-full border-primary-200 text-primary-800 hover:bg-primary-50"
-                            onClick={clearFilters}
-                          >
-                            Clear filters
-                          </Button>
-                        ) : isLoggedIn ? (
-                          <Link href="/jobs/new">
-                            <Button className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900">
-                              Post a Job
-                            </Button>
-                          </Link>
-                        ) : null}
-                      </CardContent>
-                    </Card>
-                  ) : (
-                    visibleJobs.map((job) => {
-                      const showStatus = job.is_owner || isModerator;
-                      const deadlinePassed = hasDeadlinePassed(job.application_deadline);
-                      const canApplyNow = job.can_apply && !deadlinePassed;
+                      </JobsFilterField>
 
-                      return (
-                        <Card
-                          key={job.id}
-                          className="rounded-xl border border-[#E5E7EB] shadow-none transition-shadow hover:shadow-[0_6px_20px_rgba(15,23,42,0.06)]"
+                      <JobsFilterField
+                        htmlFor="jobs-location"
+                        label="Location"
+                        className="xl:col-span-2"
+                      >
+                        <JobsToolbarInput
+                          id="jobs-location"
+                          value={draftFilters.location || ''}
+                          onChange={(event) =>
+                            setDraftFilters((previous) => ({
+                              ...previous,
+                              location: event.target.value,
+                            }))
+                          }
+                          placeholder="Remote or city"
+                        />
+                      </JobsFilterField>
+
+                      <JobsFilterField
+                        htmlFor="jobs-company"
+                        label="Company"
+                        className="xl:col-span-2"
+                      >
+                        <JobsToolbarInput
+                          id="jobs-company"
+                          value={draftFilters.company || ''}
+                          onChange={(event) =>
+                            setDraftFilters((previous) => ({
+                              ...previous,
+                              company: event.target.value,
+                            }))
+                          }
+                          placeholder="Company name"
+                        />
+                      </JobsFilterField>
+
+                      <JobsFilterField
+                        htmlFor="jobs-type"
+                        label="Job type"
+                        className="xl:col-span-2"
+                      >
+                        <JobsToolbarSelect
+                          id="jobs-type"
+                          value={draftFilters.job_type || ''}
+                          onChange={(event) =>
+                            setDraftFilters((previous) => ({
+                              ...previous,
+                              job_type: (event.target.value ||
+                                undefined) as JobFilters['job_type'],
+                            }))
+                          }
                         >
-                          <CardContent className="p-5">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div className="min-w-0">
-                                <h2 className="truncate text-base font-semibold text-slate-900">{job.title}</h2>
-                                <p className="mt-1 text-sm font-medium text-slate-700">{job.company_display}</p>
-                                <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
-                                  <span className="rounded-full border border-[#D1D5DB] px-2 py-1 text-slate-700">
-                                    {JOB_TYPE_LABELS[job.job_type] || job.job_type}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 text-slate-500">
-                                    <MapPin className="h-3.5 w-3.5" />
-                                    {job.location}
-                                  </span>
-                                  <span className="inline-flex items-center gap-1 text-slate-500">
-                                    <CalendarDays className="h-3.5 w-3.5" />
-                                    Deadline: {formatDate(job.application_deadline)}
-                                  </span>
-                                  {showStatus ? (
-                                    <span
-                                      className={cn(
-                                        'rounded-full border px-2 py-1 font-medium',
-                                        job.status === 'pending' && 'border-amber-200 bg-amber-50 text-amber-700',
-                                        job.status === 'needs_revision' && 'border-orange-200 bg-orange-50 text-orange-700',
-                                        job.status === 'approved' && 'border-emerald-200 bg-emerald-50 text-emerald-700',
-                                        job.status === 'rejected' && 'border-rose-200 bg-rose-50 text-rose-700',
-                                        job.status === 'filled' && 'border-slate-200 bg-slate-100 text-slate-700',
-                                        job.status === 'expired' && 'border-slate-200 bg-slate-100 text-slate-700'
-                                      )}
-                                    >
-                                      {job.status.replace('_', ' ')}
-                                    </span>
-                                  ) : null}
-                                </div>
-                              </div>
+                          <option value="">All job types</option>
+                          <option value="full_time">Full-time</option>
+                          <option value="part_time">Part-time</option>
+                          <option value="internship">Internship</option>
+                        </JobsToolbarSelect>
+                      </JobsFilterField>
+                    </div>
 
-                              <div className="flex items-center gap-2">
-                                {job.has_applied ? (
-                                  <span className="rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-medium text-emerald-700">
-                                    Applied
-                                  </span>
-                                ) : canApplyNow ? (
-                                  <Button
-                                    className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                                    onClick={() => {
-                                      setActiveJob(job);
-                                      setSubmitError('');
-                                      setSubmitSuccess('');
-                                      setAttachments([]);
-                                      setMessage('');
-                                    }}
-                                  >
-                                    Apply
-                                  </Button>
-                                ) : (
-                                  <span className="rounded-full border border-[#D1D5DB] bg-slate-100 px-3 py-1 text-xs font-medium text-slate-600">
-                                    {closedLabel(job)}
-                                  </span>
-                                )}
-                              </div>
+                    <div className="flex flex-col gap-4 border-t border-slate-200 pt-5 lg:flex-row lg:items-center lg:justify-between">
+                      <div className="min-h-[40px]">
+                        {activeFilterChips.length ? (
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-xs font-medium text-slate-500">
+                              Active filters
+                            </span>
+                            {activeFilterChips.map((chip) => (
+                              <JobsBadge
+                                key={`${chip.key}-${chip.value}`}
+                                tone="brand"
+                              >
+                                {chip.label}: {chip.value}
+                              </JobsBadge>
+                            ))}
+                          </div>
+                        ) : (
+                          <p className="text-sm leading-6 text-slate-500">
+                            Search first, then use the narrower controls only
+                            when you need to reduce noise in the results.
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap gap-2 lg:justify-end">
+                        <JobsGhostButton
+                          className="min-w-[120px]"
+                          onClick={clearFilters}
+                        >
+                          Clear filters
+                        </JobsGhostButton>
+                        <Button
+                          type="submit"
+                          className="h-11 min-w-[148px] rounded-xl bg-primary px-5 text-white hover:bg-primary/90"
+                        >
+                          Browse jobs
+                        </Button>
+                      </div>
+                    </div>
+                  </form>
+                </JobsPanel>
+              </section>
+
+              <div ref={jobsRef}>
+                <section aria-label="Job results">
+                  <JobsPanel
+                    title="Job results"
+                    description={
+                      hasActiveFilters
+                        ? 'Filtered roles across approved jobs and internships.'
+                        : 'Approved opportunities currently visible to the alumni community.'
+                    }
+                    action={
+                      <JobsBadge tone="neutral">{jobsCount} results</JobsBadge>
+                    }
+                    contentClassName="space-y-4"
+                  >
+                    {isLoading ? (
+                      <>
+                        {Array.from({ length: 3 }).map((_, index) => (
+                          <div
+                            key={index}
+                            className="animate-pulse rounded-[28px] border border-slate-200 bg-white px-5 py-5 sm:px-6"
+                          >
+                            <div className="h-5 w-28 rounded bg-slate-200" />
+                            <div className="mt-4 h-6 w-3/5 rounded bg-slate-200" />
+                            <div className="mt-3 flex flex-wrap gap-2">
+                              <div className="h-10 w-36 rounded-xl bg-slate-200" />
+                              <div className="h-10 w-40 rounded-xl bg-slate-200" />
                             </div>
-
-                            {job.description_rich ? (
-                              <div className="mt-3">
-                                <RichTextContent
-                                  content={job.description_rich as JSONContent}
-                                  className="border-[#E5E7EB] bg-slate-50"
-                                />
-                              </div>
-                            ) : (
-                              <p className="mt-3 whitespace-pre-line text-sm text-slate-600">{job.description}</p>
-                            )}
-
-                            {job.is_owner && job.status === 'needs_revision' && job.review_feedback ? (
-                              <AlertBanner variant="warning" className="mt-3" title="Revision requested">
-                                {job.review_feedback}
-                              </AlertBanner>
-                            ) : null}
-                          </CardContent>
-                        </Card>
-                      );
-                    })
-                  )}
-                </CardContent>
-              </Card>
-
-              <div className="space-y-4 xl:hidden">{rightRailContent}</div>
+                            <div className="mt-5 h-24 rounded-2xl bg-slate-200" />
+                          </div>
+                        ))}
+                      </>
+                    ) : visibleJobs.length === 0 ? (
+                      <EmptyState
+                        title="No jobs available right now"
+                        description={
+                          hasActiveFilters
+                            ? 'Try adjusting the filters to widen the search.'
+                            : 'Check back soon for new opportunities.'
+                        }
+                        icon={<Sparkles className="h-5 w-5" />}
+                        action={
+                          hasActiveFilters ? (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              className="h-10 rounded-xl border-slate-200 bg-white px-4 text-slate-700 hover:bg-slate-50"
+                              onClick={clearFilters}
+                            >
+                              Clear filters
+                            </Button>
+                          ) : isLoggedIn ? (
+                            <Link
+                              href="/jobs/new"
+                              className={cn(
+                                buttonVariants({ variant: 'outline' }),
+                                'h-10 rounded-xl border-slate-200 bg-white px-4 text-slate-700 hover:bg-slate-50'
+                              )}
+                            >
+                              Post a job
+                            </Link>
+                          ) : null
+                        }
+                      />
+                    ) : (
+                      visibleJobs.map((job) => (
+                        <JobListingCard
+                          key={job.id}
+                          job={job}
+                          isModerator={isModerator}
+                          onViewDetails={openJobDrawer}
+                          onApply={openJobDrawer}
+                        />
+                      ))
+                    )}
+                  </JobsPanel>
+                </section>
+              </div>
             </main>
 
-            <aside className="hidden xl:block">
-              <div className="sticky top-20 space-y-4">{rightRailContent}</div>
+            <aside className="min-w-0">
+              <div className="space-y-6 xl:sticky xl:top-20">
+                <JobsBoardUtilityPanel
+                  isLoggedIn={isLoggedIn}
+                  isModerator={isModerator}
+                  jobsCount={jobsCount}
+                  viewerRoleLabel={viewerRoleLabel}
+                  viewerApprovalLabel={viewerApprovalLabel}
+                  onBrowseJobs={scrollToJobs}
+                />
+              </div>
             </aside>
           </div>
+
+          <JobsApplicationTipsPanel />
         </div>
       </div>
 
       {activeJob ? (
         <>
           <div
-            className="fixed inset-0 z-[70] bg-slate-900/40"
+            className="fixed inset-0 z-[70] bg-slate-900/50 backdrop-blur-[2px]"
             role="presentation"
-            onClick={() => setActiveJob(null)}
+            onClick={closeJobDrawer}
           />
-          <aside className="fixed inset-y-0 right-0 z-[80] w-full max-w-xl overflow-y-auto border-l border-[#E5E7EB] bg-white p-5">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div>
-                <h3 className="text-lg font-semibold text-slate-900">Apply to {activeJob.title}</h3>
-                <p className="text-sm text-slate-500">{activeJob.company_display}</p>
+          <aside className="fixed inset-y-0 right-0 z-[80] flex w-full max-w-[560px] flex-col border-l border-slate-200 bg-[#F8FAFC]">
+            <div className="border-b border-slate-200 bg-white px-5 py-5 sm:px-6">
+              <div className="flex items-start justify-between gap-4">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <JobsBadge
+                      tone={
+                        activeJob.job_type === 'internship'
+                          ? 'brand'
+                          : 'neutral'
+                      }
+                    >
+                      {JOB_TYPE_LABELS[activeJob.job_type] ||
+                        activeJob.job_type}
+                    </JobsBadge>
+                    {activeStatusVisible ? (
+                      <JobsBadge tone={getJobStatusTone(activeJob.status)}>
+                        {getJobStatusLabel(activeJob.status)}
+                      </JobsBadge>
+                    ) : null}
+                    {activeJob.has_applied ? (
+                      <JobsBadge tone="success">Applied</JobsBadge>
+                    ) : null}
+                    {!activeJob.has_applied && !activeCanApply ? (
+                      <JobsBadge tone={getClosedJobTone(activeJob)}>
+                        {getClosedJobLabel(activeJob)}
+                      </JobsBadge>
+                    ) : null}
+                  </div>
+                  <h2 className="mt-3 text-xl font-semibold tracking-tight text-slate-900">
+                    {activeJob.title}
+                  </h2>
+                  <p className="mt-1 text-sm font-medium text-slate-600">
+                    {activeJob.company_display}
+                  </p>
+                </div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  className="rounded-xl text-slate-600 hover:bg-slate-100"
+                  onClick={closeJobDrawer}
+                >
+                  <X className="h-4 w-4" />
+                </Button>
               </div>
-              <Button variant="ghost" size="icon" onClick={() => setActiveJob(null)}>
-                <X className="h-4 w-4" />
-              </Button>
             </div>
 
-            <div className="mb-4 rounded-xl border border-[#E5E7EB] bg-slate-50 p-3 text-sm text-slate-600">
-              <p className="font-medium text-slate-800">{JOB_TYPE_LABELS[activeJob.job_type] || activeJob.job_type}</p>
-              <p className="mt-1 inline-flex items-center gap-1">
-                <MapPin className="h-3.5 w-3.5" />
-                {activeJob.location}
-              </p>
-              <p className="mt-1 inline-flex items-center gap-1">
-                <CalendarDays className="h-3.5 w-3.5" />
-                Deadline: {formatDate(activeJob.application_deadline)}
-              </p>
-            </div>
+            <div className="flex-1 overflow-y-auto px-5 py-5 sm:px-6">
+              <div className="space-y-5">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Job type
+                    </p>
+                    <p className="mt-2 text-sm font-semibold text-slate-900">
+                      {JOB_TYPE_LABELS[activeJob.job_type] ||
+                        activeJob.job_type}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Deadline
+                    </p>
+                    <p className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <CalendarDays className="h-4 w-4 text-slate-400" />
+                      {formatJobDate(activeJob.application_deadline)}
+                    </p>
+                  </div>
+                  <div className="rounded-xl border border-slate-200 bg-white px-4 py-4 sm:col-span-2">
+                    <p className="text-xs font-semibold uppercase tracking-[0.08em] text-slate-500">
+                      Location
+                    </p>
+                    <p className="mt-2 inline-flex items-center gap-2 text-sm font-semibold text-slate-900">
+                      <MapPin className="h-4 w-4 text-slate-400" />
+                      {activeJob.location}
+                    </p>
+                  </div>
+                </div>
 
-            {submitError ? (
-              <AlertBanner variant="error" title="Unable to submit">
-                {submitError}
-              </AlertBanner>
-            ) : null}
-            {submitSuccess ? (
-              <AlertBanner variant="success" title="Success">
-                {submitSuccess}
-              </AlertBanner>
-            ) : null}
-
-            <form className="mt-4 space-y-4" onSubmit={handleApply}>
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Attachments</label>
-                <Input
-                  type="file"
-                  multiple
-                  required
-                  onChange={(event) =>
-                    setAttachments(event.target.files ? Array.from(event.target.files) : [])
-                  }
-                />
-                {attachments.length > 0 ? (
-                  <ul className="mt-2 space-y-1 text-xs text-slate-500">
-                    {attachments.map((file) => (
-                      <li key={`${file.name}-${file.size}`}>{file.name}</li>
-                    ))}
-                  </ul>
+                {activeJob.is_owner &&
+                activeJob.status === 'needs_revision' &&
+                activeJob.review_feedback ? (
+                  <AlertBanner variant="warning" title="Revision requested">
+                    {activeJob.review_feedback}
+                  </AlertBanner>
                 ) : null}
+
+                <JobsPanel
+                  title="Role overview"
+                  description="Full posting details from the employer."
+                >
+                  {activeJob.description_rich ? (
+                    <RichTextContent
+                      content={activeJob.description_rich as JSONContent}
+                      className="rounded-2xl border-slate-200 bg-white px-4 py-4 shadow-none"
+                    />
+                  ) : (
+                    <div className="rounded-2xl border border-slate-200 bg-white px-4 py-4">
+                      <p className="whitespace-pre-line text-sm leading-6 text-slate-600">
+                        {activeJob.description}
+                      </p>
+                    </div>
+                  )}
+                </JobsPanel>
+
+                {submitError ? (
+                  <AlertBanner variant="error" title="Unable to submit">
+                    {submitError}
+                  </AlertBanner>
+                ) : null}
+                {submitSuccess ? (
+                  <AlertBanner variant="success" title="Application sent">
+                    {submitSuccess}
+                  </AlertBanner>
+                ) : null}
+
+                {activeCanApply ? (
+                  <JobsPanel
+                    title="Apply to this role"
+                    description="Attach at least one file and include an optional message for the employer."
+                  >
+                    <form className="space-y-4" onSubmit={handleApply}>
+                      <div>
+                        <label
+                          htmlFor="job-attachments"
+                          className="mb-2 block text-sm font-medium text-slate-700"
+                        >
+                          Attachments
+                        </label>
+                        <Input
+                          id="job-attachments"
+                          type="file"
+                          multiple
+                          required
+                          accept=".pdf,.jpeg,.jpg,.png,application/pdf,image/jpeg,image/jpg,image/png"
+                          className="h-auto rounded-xl border-slate-200 px-3 py-3 text-sm text-slate-700 file:mr-3 file:rounded-lg file:border-0 file:bg-slate-900 file:px-3 file:py-2 file:text-sm file:font-medium file:text-white hover:file:bg-slate-800"
+                          onChange={(event) =>
+                            setAttachments(
+                              event.target.files
+                                ? Array.from(event.target.files)
+                                : []
+                            )
+                          }
+                        />
+                        <p className="mt-2 text-xs leading-5 text-slate-500">
+                          Accepted formats: PDF, JPEG/JPG, PNG.
+                        </p>
+                        {attachments.length > 0 ? (
+                          <ul className="mt-3 space-y-1 text-xs leading-5 text-slate-500">
+                            {attachments.map((file) => (
+                              <li key={`${file.name}-${file.size}`}>
+                                {file.name}
+                              </li>
+                            ))}
+                          </ul>
+                        ) : null}
+                      </div>
+
+                      <div>
+                        <label
+                          htmlFor="job-message"
+                          className="mb-2 block text-sm font-medium text-slate-700"
+                        >
+                          Message (optional)
+                        </label>
+                        <textarea
+                          id="job-message"
+                          value={message}
+                          onChange={(event) => setMessage(event.target.value)}
+                          className="min-h-32 w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                          placeholder="Share why you are a strong fit for this role"
+                        />
+                      </div>
+
+                      <Button
+                        type="submit"
+                        className="h-11 w-full rounded-xl bg-primary text-white hover:bg-primary/90"
+                        disabled={isSubmitting}
+                      >
+                        {isSubmitting ? 'Submitting...' : 'Submit application'}
+                      </Button>
+
+                      <p className="text-xs leading-5 text-slate-500">
+                        Contact preference is managed by each applicant&apos;s
+                        profile privacy settings.
+                      </p>
+                    </form>
+                  </JobsPanel>
+                ) : activeJob.has_applied ? (
+                  <JobsPanel
+                    title="Application status"
+                    description="You have already submitted an application for this role."
+                  >
+                    <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-4 text-sm leading-6 text-emerald-800">
+                      Your application is on file. You can return to the jobs
+                      board to track other openings.
+                    </div>
+                  </JobsPanel>
+                ) : !isLoggedIn ? (
+                  <JobsPanel
+                    title="Application status"
+                    description="Sign in to start an application and upload supporting files."
+                  >
+                    <Link
+                      href="/login"
+                      className={cn(
+                        buttonVariants({ variant: 'outline', size: 'default' }),
+                        'h-10 w-full rounded-xl border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      )}
+                    >
+                      Sign in
+                    </Link>
+                  </JobsPanel>
+                ) : (
+                  <JobsPanel
+                    title="Application status"
+                    description="This job is not currently accepting new applications."
+                  >
+                    <div className="rounded-xl border border-slate-200 bg-slate-100 px-4 py-4 text-sm leading-6 text-slate-600">
+                      {getClosedJobLabel(activeJob)}
+                    </div>
+                  </JobsPanel>
+                )}
               </div>
-
-              <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Message (optional)</label>
-                <textarea
-                  value={message}
-                  onChange={(event) => setMessage(event.target.value)}
-                  className="min-h-32 w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
-                  placeholder="Share why you're a strong fit for this role"
-                />
-              </div>
-
-              <Button
-                type="submit"
-                className="h-10 w-full rounded-full bg-primary-800 text-white hover:bg-primary-900"
-                disabled={isSubmitting}
-              >
-                {isSubmitting ? 'Submitting...' : 'Submit application'}
-              </Button>
-
-              <p className="text-xs text-slate-500">
-                Contact preference is managed by each applicant&apos;s profile privacy settings.
-              </p>
-            </form>
+            </div>
           </aside>
         </>
       ) : null}

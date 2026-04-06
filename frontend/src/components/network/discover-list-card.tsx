@@ -1,8 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AlertTriangle, Sparkles } from 'lucide-react';
-import { ProfileLink } from '@/components/profile/profile-link';
-import { NetworkAvatar } from '@/components/network/network-avatar';
 import { NetworkEmptyState } from '@/components/network/network-empty-state';
+import { NetworkPersonRow } from '@/components/network/network-person-row';
+import {
+  NETWORK_BADGE_CLASS,
+  NETWORK_CONTROL_CLASS,
+  NETWORK_META_PILL_CLASS,
+  NETWORK_PANEL_CLASS,
+  NETWORK_PRIMARY_BUTTON_CLASS,
+  NETWORK_SECONDARY_BUTTON_CLASS,
+} from '@/components/network/network-styles';
 import { type DiscoverListItem } from '@/components/network/types';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
@@ -26,9 +33,9 @@ type DiscoverListCardProps = {
 };
 
 const asFilterOptions = (values: Array<string | number>) =>
-  [...new Set(values.map((value) => String(value).trim()).filter(Boolean))].sort(
-    (left, right) => left.localeCompare(right)
-  );
+  [
+    ...new Set(values.map((value) => String(value).trim()).filter(Boolean)),
+  ].sort((left, right) => left.localeCompare(right));
 
 export function DiscoverListCard({
   title = 'People you may know',
@@ -69,13 +76,22 @@ export function DiscoverListCard({
         const haystack = `${item.name} ${item.subtitle}`.toLowerCase();
         if (!haystack.includes(normalizedSearch)) return false;
       }
-      if (facultyFilter !== 'all' && String(item.faculty || '').trim() !== facultyFilter) {
+      if (
+        facultyFilter !== 'all' &&
+        String(item.faculty || '').trim() !== facultyFilter
+      ) {
         return false;
       }
-      if (batchFilter !== 'all' && String(item.batch || '').trim() !== batchFilter) {
+      if (
+        batchFilter !== 'all' &&
+        String(item.batch || '').trim() !== batchFilter
+      ) {
         return false;
       }
-      if (majorFilter !== 'all' && String(item.major || '').trim() !== majorFilter) {
+      if (
+        majorFilter !== 'all' &&
+        String(item.major || '').trim() !== majorFilter
+      ) {
         return false;
       }
       return true;
@@ -96,70 +112,93 @@ export function DiscoverListCard({
   }, [filteredItems, previewLimit, visibleCount]);
 
   const hasMore =
-    !previewLimit && showPagination && filteredItems.length > visibleItems.length;
+    !previewLimit &&
+    showPagination &&
+    filteredItems.length > visibleItems.length;
 
   const hasFacultyFilters = facultyOptions.length > 1;
   const hasBatchFilters = batchOptions.length > 1;
   const hasMajorFilters = majorOptions.length > 1;
+  const hasInternalFilters =
+    facultyFilter !== 'all' || batchFilter !== 'all' || majorFilter !== 'all';
+  const hasSearchFilter = normalizedSearch.length > 0;
+  const hasActiveFilters = hasInternalFilters || hasSearchFilter;
+
+  const resetFilters = () => {
+    setFacultyFilter('all');
+    setBatchFilter('all');
+    setMajorFilter('all');
+  };
 
   return (
-    <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-      <CardHeader className="pb-3">
+    <Card className={NETWORK_PANEL_CLASS}>
+      <CardHeader className="border-b border-slate-200/70 pb-4">
         <div className="flex items-center justify-between gap-3">
-          <CardTitle className="text-[18px] font-semibold text-slate-900">
-            {title}
-          </CardTitle>
+          <div className="flex min-w-0 items-center gap-3">
+            <CardTitle className="truncate text-[18px] font-semibold text-slate-950">
+              {title}
+            </CardTitle>
+            <span className={NETWORK_BADGE_CLASS}>{filteredItems.length}</span>
+          </div>
           {actions ? <div className="shrink-0">{actions}</div> : null}
         </div>
       </CardHeader>
-      <CardContent className="pt-0">
-        {(hasFacultyFilters || hasBatchFilters || hasMajorFilters) && !isLoading ? (
-          <div className="mb-4 flex flex-wrap items-center gap-2">
-            {hasFacultyFilters ? (
-              <select
-                value={facultyFilter}
-                onChange={(event) => setFacultyFilter(event.target.value)}
-                className="h-9 rounded-full border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                aria-label="Filter by faculty"
-              >
-                <option value="all">All faculties</option>
-                {facultyOptions.map((faculty) => (
-                  <option key={faculty} value={faculty}>
-                    {faculty}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {hasBatchFilters ? (
-              <select
-                value={batchFilter}
-                onChange={(event) => setBatchFilter(event.target.value)}
-                className="h-9 rounded-full border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                aria-label="Filter by batch"
-              >
-                <option value="all">All batches</option>
-                {batchOptions.map((batch) => (
-                  <option key={batch} value={batch}>
-                    {batch}
-                  </option>
-                ))}
-              </select>
-            ) : null}
-            {hasMajorFilters ? (
-              <select
-                value={majorFilter}
-                onChange={(event) => setMajorFilter(event.target.value)}
-                className="h-9 rounded-full border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus:outline-none focus:ring-2 focus:ring-primary-500"
-                aria-label="Filter by major"
-              >
-                <option value="all">All majors</option>
-                {majorOptions.map((major) => (
-                  <option key={major} value={major}>
-                    {major}
-                  </option>
-                ))}
-              </select>
-            ) : null}
+      <CardContent className="pt-5">
+        {(hasFacultyFilters || hasBatchFilters || hasMajorFilters) &&
+        !isLoading ? (
+          <div className="mb-5 rounded-2xl border border-slate-200/70 bg-slate-50/80 p-3.5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+              <p className="text-xs font-semibold uppercase tracking-[0.14em] text-slate-500">
+                Refine results
+              </p>
+              <div className="grid flex-1 gap-2 sm:grid-cols-3">
+                {hasFacultyFilters ? (
+                  <select
+                    value={facultyFilter}
+                    onChange={(event) => setFacultyFilter(event.target.value)}
+                    className={NETWORK_CONTROL_CLASS}
+                    aria-label="Filter by faculty"
+                  >
+                    <option value="all">All faculties</option>
+                    {facultyOptions.map((faculty) => (
+                      <option key={faculty} value={faculty}>
+                        {faculty}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {hasBatchFilters ? (
+                  <select
+                    value={batchFilter}
+                    onChange={(event) => setBatchFilter(event.target.value)}
+                    className={NETWORK_CONTROL_CLASS}
+                    aria-label="Filter by batch"
+                  >
+                    <option value="all">All batches</option>
+                    {batchOptions.map((batch) => (
+                      <option key={batch} value={batch}>
+                        {batch}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+                {hasMajorFilters ? (
+                  <select
+                    value={majorFilter}
+                    onChange={(event) => setMajorFilter(event.target.value)}
+                    className={NETWORK_CONTROL_CLASS}
+                    aria-label="Filter by major"
+                  >
+                    <option value="all">All majors</option>
+                    {majorOptions.map((major) => (
+                      <option key={major} value={major}>
+                        {major}
+                      </option>
+                    ))}
+                  </select>
+                ) : null}
+              </div>
+            </div>
           </div>
         ) : null}
 
@@ -168,7 +207,7 @@ export function DiscoverListCard({
             {Array.from({ length: 4 }).map((_, index) => (
               <div
                 key={`discover-loading-${index}`}
-                className="h-20 animate-pulse rounded-lg border border-[#E5E7EB] bg-slate-100"
+                className="h-24 animate-pulse rounded-2xl border border-slate-200 bg-slate-100"
               />
             ))}
           </div>
@@ -182,11 +221,33 @@ export function DiscoverListCard({
           />
         ) : visibleItems.length === 0 ? (
           <NetworkEmptyState
-            title="No suggestions available"
-            description="Try updating your profile or clearing filters to discover more alumni."
+            title={
+              hasActiveFilters
+                ? 'No suggestions match your current filters'
+                : 'No suggestions available'
+            }
+            description={
+              hasSearchFilter && !hasInternalFilters
+                ? 'Try another alumni name or clear the search field to see more matches.'
+                : hasInternalFilters
+                  ? 'Reset one or more filters to explore a broader alumni network.'
+                  : 'Try updating your profile or clearing filters to discover more alumni.'
+            }
             icon={<Sparkles className="h-4 w-4" />}
-            actionLabel={onEmptyAction ? 'Update profile' : undefined}
-            onAction={onEmptyAction}
+            actionLabel={
+              hasInternalFilters
+                ? 'Reset filters'
+                : !hasSearchFilter && onEmptyAction
+                  ? 'Update profile'
+                  : undefined
+            }
+            onAction={
+              hasInternalFilters
+                ? resetFilters
+                : !hasSearchFilter
+                  ? onEmptyAction
+                  : undefined
+            }
             actionVariant="primary"
           />
         ) : (
@@ -195,61 +256,70 @@ export function DiscoverListCard({
               {visibleItems.map((item) => {
                 const isBusy = Boolean(pendingConnectIds[item.profileId]);
                 const canConnect = item.status === 'available' && !isBusy;
+                const detailTags = [
+                  item.major ? item.major : null,
+                  item.batch ? `Class ${item.batch}` : null,
+                  item.faculty ? item.faculty : null,
+                ].filter(Boolean) as string[];
 
                 return (
-                  <li
-                    key={item.profileId}
-                    className="flex flex-col gap-3 rounded-lg border border-[#E5E7EB] p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex min-w-0 items-start gap-3">
-                      <NetworkAvatar
-                        name={item.name}
-                        avatarUrl={item.avatarUrl}
-                        avatarVersion={item.avatarVersion}
-                      />
-                      <div className="min-w-0">
-                        <ProfileLink
-                          username={item.username}
-                          className="block truncate text-sm font-semibold text-slate-900"
-                          title={item.name}
-                        >
-                          {item.name}
-                        </ProfileLink>
-                        <p className="truncate text-sm text-slate-500">{item.subtitle}</p>
-                        {item.mutualLine ? (
-                          <p className="mt-1 truncate text-xs text-slate-500">
-                            {item.mutualLine}
-                          </p>
-                        ) : null}
-                      </div>
-                    </div>
-                    <div className="sm:shrink-0">
-                      {canConnect ? (
-                        <Button
-                          type="button"
-                          className="h-9 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                          disabled={isBusy}
-                          onClick={() => onConnect(item.profileId)}
-                        >
-                          Connect
-                        </Button>
-                      ) : (
-                        <span
-                          className={cn(
-                            'inline-flex h-9 items-center rounded-full border px-4 text-xs font-medium',
-                            item.status === 'connected'
-                              ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                              : 'border-[#E5E7EB] bg-slate-100 text-slate-500'
-                          )}
-                        >
-                          {isBusy
-                            ? 'Connecting...'
-                            : item.status === 'connected'
-                              ? 'Connected'
-                              : 'Pending'}
-                        </span>
-                      )}
-                    </div>
+                  <li key={item.profileId}>
+                    <NetworkPersonRow
+                      name={item.name}
+                      username={item.username}
+                      subtitle={item.subtitle}
+                      avatarUrl={item.avatarUrl}
+                      avatarVersion={item.avatarVersion}
+                      details={
+                        <div className="space-y-2">
+                          {item.mutualLine ? (
+                            <p className="text-xs leading-5 text-slate-500">
+                              {item.mutualLine}
+                            </p>
+                          ) : null}
+                          {detailTags.length > 0 ? (
+                            <div className="flex flex-wrap gap-2">
+                              {detailTags.map((tag) => (
+                                <span
+                                  key={tag}
+                                  className={NETWORK_META_PILL_CLASS}
+                                >
+                                  {tag}
+                                </span>
+                              ))}
+                            </div>
+                          ) : null}
+                        </div>
+                      }
+                      trailing={
+                        canConnect ? (
+                          <Button
+                            type="button"
+                            className={NETWORK_PRIMARY_BUTTON_CLASS}
+                            disabled={isBusy}
+                            onClick={() => onConnect(item.profileId)}
+                          >
+                            Connect
+                          </Button>
+                        ) : (
+                          <span
+                            className={cn(
+                              NETWORK_META_PILL_CLASS,
+                              'min-h-10 px-4 text-sm',
+                              item.status === 'connected'
+                                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            )}
+                          >
+                            {isBusy
+                              ? 'Connecting...'
+                              : item.status === 'connected'
+                                ? 'Connected'
+                                : 'Pending'}
+                          </span>
+                        )
+                      }
+                    />
                   </li>
                 );
               })}
@@ -260,7 +330,7 @@ export function DiscoverListCard({
                 <Button
                   type="button"
                   variant="outline"
-                  className="h-10 rounded-full border-[#E5E7EB] px-6 text-slate-700"
+                  className={NETWORK_SECONDARY_BUTTON_CLASS}
                   onClick={() => setVisibleCount((prev) => prev + PAGE_SIZE)}
                 >
                   Show more

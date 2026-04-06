@@ -9,7 +9,7 @@ from api.sanitizers import (
 )
 from users.serializers import ProfileSerializer
 
-from .models import Event, EventRegistration, Notification
+from .models import Event, EventCheckIn, EventRegistration, Notification
 
 
 MAX_RICH_TEXT_SIZE = 200_000
@@ -142,13 +142,51 @@ class EventRegistrationSerializer(serializers.ModelSerializer):
             "event_detail",
             "profile",
             "status",
+            "confirmation_code",
+            "qr_token",
+            "checked_in_at",
             "created_at",
             "updated_at",
         )
-        read_only_fields = ("profile", "created_at", "updated_at")
+        read_only_fields = (
+            "profile",
+            "confirmation_code",
+            "qr_token",
+            "checked_in_at",
+            "created_at",
+            "updated_at",
+        )
 
     def get_event_detail(self, obj):
         return EventSerializer(obj.event, context=self.context).data
+
+
+class EventCheckInSerializer(serializers.ModelSerializer):
+    registration_detail = serializers.SerializerMethodField()
+    checked_in_profile_detail = serializers.SerializerMethodField()
+
+    class Meta:
+        model = EventCheckIn
+        fields = (
+            "id",
+            "event",
+            "registration",
+            "registration_detail",
+            "checked_in_profile",
+            "checked_in_profile_detail",
+            "method",
+            "notes",
+            "created_at",
+        )
+        read_only_fields = ("created_at",)
+
+    def get_registration_detail(self, obj):
+        return EventRegistrationSerializer(obj.registration, context=self.context).data
+
+    def get_checked_in_profile_detail(self, obj):
+        if not obj.checked_in_profile:
+            return None
+        return ProfileSerializer(obj.checked_in_profile, context=self.context).data
 
 
 class NotificationSerializer(serializers.ModelSerializer):

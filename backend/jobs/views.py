@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 from django.conf import settings
 from django.db import IntegrityError
 from django.db.models import Q
@@ -32,7 +34,8 @@ APPLICATION_ATTACHMENT_MAX_BYTES = int(
     getattr(settings, "JOB_APPLICATION_ATTACHMENT_MAX_BYTES", 10 * 1024 * 1024)
 )
 APPLICATION_ALLOWED_CONTENT_TYPES = set(
-    getattr(
+    str(mime_type).strip().lower()
+    for mime_type in getattr(
         settings,
         "JOB_APPLICATION_ALLOWED_MIME_TYPES",
         [
@@ -40,9 +43,27 @@ APPLICATION_ALLOWED_CONTENT_TYPES = set(
             "application/msword",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             "image/jpeg",
+            "image/jpg",
             "image/png",
         ],
     )
+    if str(mime_type).strip()
+)
+APPLICATION_ALLOWED_EXTENSIONS = set(
+    (
+        extension
+        if extension.startswith(".")
+        else f".{extension}"
+    )
+    for extension in (
+        str(item).strip().lower()
+        for item in getattr(
+            settings,
+            "JOB_APPLICATION_ALLOWED_EXTENSIONS",
+            [".pdf", ".doc", ".docx", ".jpeg", ".jpg", ".png"],
+        )
+    )
+    if extension
 )
 
 
@@ -541,8 +562,17 @@ class JobPostViewSet(ApprovedModelViewSet):
                         )
                     }
                 )
-            content_type = str(getattr(upload, "content_type", "") or "").lower()
-            if content_type not in APPLICATION_ALLOWED_CONTENT_TYPES:
+            content_type = (
+                str(getattr(upload, "content_type", "") or "")
+                .split(";", 1)[0]
+                .strip()
+                .lower()
+            )
+            file_extension = Path(str(upload.name or "")).suffix.lower()
+            if (
+                content_type not in APPLICATION_ALLOWED_CONTENT_TYPES
+                and file_extension not in APPLICATION_ALLOWED_EXTENSIONS
+            ):
                 raise ValidationError(
                     {
                         "attachments": (

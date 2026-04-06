@@ -18,6 +18,9 @@ export function PageShell({
   contentClassName,
   containerClassName,
 }: PageShellProps) {
+  const hasLeftSidebar = Boolean(leftSidebar);
+  const hasRightSidebar = Boolean(rightSidebar);
+
   return (
     <section
       className={cn(
@@ -28,21 +31,41 @@ export function PageShell({
       <div
         className={cn('mx-auto mt-6 h-full w-full max-w-[1408px]', containerClassName)}
       >
-        <div className="grid h-full gap-6 xl:grid-cols-[300px_minmax(640px,760px)_300px]">
-          <aside className="hidden xl:block">
-            {leftSidebar ? <div className="sticky top-20">{leftSidebar}</div> : null}
-          </aside>
+        <div
+          className={cn(
+            'grid h-full gap-6',
+            hasLeftSidebar &&
+              hasRightSidebar &&
+              'xl:grid-cols-[300px_minmax(640px,760px)_300px]',
+            hasLeftSidebar &&
+              !hasRightSidebar &&
+              'xl:grid-cols-[300px_minmax(640px,760px)] xl:justify-center',
+            !hasLeftSidebar &&
+              hasRightSidebar &&
+              'xl:grid-cols-[minmax(640px,760px)_300px] xl:justify-center',
+            !hasLeftSidebar &&
+              !hasRightSidebar &&
+              'xl:grid-cols-[minmax(640px,760px)] xl:justify-center'
+          )}
+        >
+          {hasLeftSidebar ? (
+            <aside className="hidden xl:block">
+              <div className="sticky top-20">{leftSidebar}</div>
+            </aside>
+          ) : null}
 
           <main className={cn('min-w-0 min-h-0 space-y-4', contentClassName)}>
             {children}
           </main>
 
-          <aside className="hidden xl:block">
-            {rightSidebar ? <div className="sticky top-20">{rightSidebar}</div> : null}
-          </aside>
+          {hasRightSidebar ? (
+            <aside className="hidden xl:block">
+              <div className="sticky top-20">{rightSidebar}</div>
+            </aside>
+          ) : null}
         </div>
 
-        {rightSidebar ? <div className="mt-6 xl:hidden">{rightSidebar}</div> : null}
+        {hasRightSidebar ? <div className="mt-6 xl:hidden">{rightSidebar}</div> : null}
       </div>
     </section>
   );

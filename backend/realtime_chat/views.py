@@ -20,7 +20,8 @@ from rest_framework.views import APIView
 from rest_framework_simplejwt.tokens import RefreshToken
 
 from connections.models import Connection, ConnectionRequest
-from users.models import Profile
+from users.activity import record_activity
+from users.models import Profile, UserActivityLog
 
 from .models import Block, Conversation, ConversationMember, Message, MessageReport
 from .serializers import (
@@ -206,6 +207,13 @@ class LoginView(APIView):
                 {"detail": "Account pending approval."},
                 status=status.HTTP_403_FORBIDDEN,
             )
+        user.last_login = timezone.now()
+        user.save(update_fields=["last_login"])
+        record_activity(
+            user=user,
+            activity_type=UserActivityLog.ActivityType.LOGIN,
+            description="Signed in to account.",
+        )
         return Response(auth_payload_from_profile(user, profile))
 
 
@@ -377,6 +385,13 @@ class GoogleAuthView(APIView):
                 status=status.HTTP_403_FORBIDDEN,
             )
 
+        user.last_login = timezone.now()
+        user.save(update_fields=["last_login"])
+        record_activity(
+            user=user,
+            activity_type=UserActivityLog.ActivityType.LOGIN,
+            description="Signed in to account.",
+        )
         payload = auth_payload_from_profile(user, profile)
         return Response(
             payload,
