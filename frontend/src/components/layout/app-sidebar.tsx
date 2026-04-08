@@ -115,7 +115,7 @@ export function AppSidebar({
       <div
         className={cn(
           'flex items-center gap-3 px-4 py-4',
-          collapsed && 'lg:justify-center lg:px-3'
+          collapsed && 'lg:justify-center lg:px-3 lg: '
         )}
       >
         <Link
