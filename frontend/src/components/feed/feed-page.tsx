@@ -87,13 +87,19 @@ type FeedToast = {
 
 export function FeedPage() {
   // ---- Data hooks ----
-  const { data: feedData, isLoading: isFeedLoading, error: feedError } = useFeed();
+  const {
+    data: feedData,
+    isLoading: isFeedLoading,
+    error: feedError,
+  } = useFeed();
   const invalidateFeed = useInvalidateFeed();
   const { data: profileData } = useProfileMe();
 
   const [posts, setPosts] = useState<SocialPost[]>([]);
   const [events, setEvents] = useState<Event[]>([]);
-  const [suggestedConnections, setSuggestedConnections] = useState<Profile[]>([]);
+  const [suggestedConnections, setSuggestedConnections] = useState<Profile[]>(
+    []
+  );
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [noticeMessage, setNoticeMessage] = useState('');
@@ -101,7 +107,9 @@ export function FeedPage() {
   const [isUpdatingEvent, setIsUpdatingEvent] = useState<number | null>(null);
   const [viewerProfile, setViewerProfile] = useState<Profile | null>(null);
   const [toast, setToast] = useState<FeedToast | null>(null);
-  const [pendingToastActionId, setPendingToastActionId] = useState<number | null>(null);
+  const [pendingToastActionId, setPendingToastActionId] = useState<
+    number | null
+  >(null);
   const postsRef = useRef<SocialPost[]>([]);
 
   // Sync feed data from react-query
@@ -114,7 +122,9 @@ export function FeedPage() {
     }
     if (feedError) {
       const message = isAxiosError(feedError)
-        ? (feedError.response?.data?.detail || feedError.response?.data?.error || 'Unable to load the home feed.')
+        ? feedError.response?.data?.detail ||
+          feedError.response?.data?.error ||
+          'Unable to load the home feed.'
         : 'Unable to load the home feed.';
       setErrorMessage(message);
       setPosts([]);
@@ -130,7 +140,8 @@ export function FeedPage() {
   // Sync viewer profile from react-query
   useEffect(() => {
     if (!profileData) return;
-    const nextRole = (profileData.profile?.role as UserRole | undefined) || null;
+    const nextRole =
+      (profileData.profile?.role as UserRole | undefined) || null;
     setRole(nextRole);
     setViewerProfile(
       profileData.profile?.id
@@ -142,8 +153,10 @@ export function FeedPage() {
               first_name: profileData.user?.first_name || '',
               last_name: profileData.user?.last_name || '',
             },
-            current_occupation: profileData.profile.current_occupation || undefined,
-            profile_picture_url: profileData.profile.profile_picture_url || undefined,
+            current_occupation:
+              profileData.profile.current_occupation || undefined,
+            profile_picture_url:
+              profileData.profile.profile_picture_url || undefined,
           }
         : null
     );
@@ -166,37 +179,40 @@ export function FeedPage() {
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  const loadSuggestedConnections = useCallback(async (profileId: number | null) => {
-    try {
-      const [profiles, requests] = await Promise.all([
-        fetchSuggestedProfiles({ limit: 12 }),
-        fetchConnectionRequests(),
-      ]);
-      const connectedIds = new Set<number>();
-      const pendingIds = new Set<number>();
+  const loadSuggestedConnections = useCallback(
+    async (profileId: number | null) => {
+      try {
+        const [profiles, requests] = await Promise.all([
+          fetchSuggestedProfiles({ limit: 12 }),
+          fetchConnectionRequests(),
+        ]);
+        const connectedIds = new Set<number>();
+        const pendingIds = new Set<number>();
 
-      requests.forEach((request) => {
-        const otherProfileId = request.is_incoming
-          ? request.from_profile
-          : request.to_profile;
-        if (request.status === 'accepted') connectedIds.add(otherProfileId);
-        if (request.status === 'pending') pendingIds.add(otherProfileId);
-      });
+        requests.forEach((request) => {
+          const otherProfileId = request.is_incoming
+            ? request.from_profile
+            : request.to_profile;
+          if (request.status === 'accepted') connectedIds.add(otherProfileId);
+          if (request.status === 'pending') pendingIds.add(otherProfileId);
+        });
 
-      const filtered = profiles.filter((profile) => {
-        if (profileId && profile.id === profileId) return false;
-        if (connectedIds.has(profile.id)) return false;
-        if (pendingIds.has(profile.id)) return false;
-        return true;
-      });
-      setSuggestedConnections(filtered.slice(0, 4));
-    } catch (error) {
-      setSuggestedConnections(mockConnections);
-      setNoticeMessage(
-        'Showing sample connections until the directory endpoint is available.'
-      );
-    }
-  }, []);
+        const filtered = profiles.filter((profile) => {
+          if (profileId && profile.id === profileId) return false;
+          if (connectedIds.has(profile.id)) return false;
+          if (pendingIds.has(profile.id)) return false;
+          return true;
+        });
+        setSuggestedConnections(filtered.slice(0, 4));
+      } catch (error) {
+        setSuggestedConnections(mockConnections);
+        setNoticeMessage(
+          'Showing sample connections until the directory endpoint is available.'
+        );
+      }
+    },
+    []
+  );
 
   // Load suggested connections when viewer profile is known
   useEffect(() => {
@@ -381,7 +397,9 @@ export function FeedPage() {
       let message = 'Unable to create your post.';
       if (isAxiosError(error)) {
         message =
-          error.response?.data?.detail || error.response?.data?.error || message;
+          error.response?.data?.detail ||
+          error.response?.data?.error ||
+          message;
       }
       setErrorMessage(message);
       return { ok: false, error: message };
@@ -500,7 +518,9 @@ export function FeedPage() {
           return event;
         }
         const nextCount = event.registration_count ?? 0;
-        const updatedCount = isRegistered ? nextCount + 1 : Math.max(nextCount - 1, 0);
+        const updatedCount = isRegistered
+          ? nextCount + 1
+          : Math.max(nextCount - 1, 0);
         const nextSpots =
           event.spots_remaining === null
             ? null
@@ -540,7 +560,11 @@ export function FeedPage() {
   };
 
   const handleToastAction = useCallback(async () => {
-    if (!toast?.actionLabel || !toast.onAction || pendingToastActionId === toast.id) {
+    if (
+      !toast?.actionLabel ||
+      !toast.onAction ||
+      pendingToastActionId === toast.id
+    ) {
       return;
     }
     setPendingToastActionId(toast.id);
@@ -557,12 +581,7 @@ export function FeedPage() {
         current === toast.id ? null : current
       );
     }
-  }, [
-    getActionErrorMessage,
-    pendingToastActionId,
-    showToast,
-    toast,
-  ]);
+  }, [getActionErrorMessage, pendingToastActionId, showToast, toast]);
 
   const isAdmin = isAdminRole(role);
 
@@ -583,7 +602,9 @@ export function FeedPage() {
           <CardContent className="p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
-                <h1 className="text-[20px] font-semibold text-slate-900">Feed</h1>
+                <h1 className="text-[20px] font-semibold text-slate-900">
+                  Feed
+                </h1>
                 <p className="mt-1 text-sm text-slate-500">
                   Catch up on alumni updates, events, and community highlights.
                 </p>
@@ -593,7 +614,7 @@ export function FeedPage() {
                   <Link href="/news">
                     <SecondaryButton size="sm">Create post</SecondaryButton>
                   </Link>
-                  <Link href="/events">
+                  <Link href="/news?compose=event">
                     <PrimaryButton size="sm">Create event</PrimaryButton>
                   </Link>
                 </div>
@@ -649,7 +670,8 @@ export function FeedPage() {
               'pointer-events-auto flex items-center gap-3 rounded-xl border px-4 py-3 text-sm shadow-lg',
               toast.tone === 'success' &&
                 'border-emerald-200 bg-emerald-50 text-emerald-800',
-              toast.tone === 'info' && 'border-[#E5E7EB] bg-white text-slate-700',
+              toast.tone === 'info' &&
+                'border-[#E5E7EB] bg-white text-slate-700',
               toast.tone === 'error' && 'border-red-200 bg-red-50 text-red-700'
             )}
           >

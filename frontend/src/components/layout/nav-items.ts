@@ -2,7 +2,6 @@ import {
   Briefcase,
   type LucideIcon,
   GraduationCap,
-  Handshake,
   HeartHandshake,
   Home,
   LayoutDashboard,
@@ -27,17 +26,17 @@ export type NavItem = {
 
 export const navItems: NavItem[] = [
   {
-    id: 'dashboard',
-    label: 'Dashboard',
-    href: '/dashboard',
-    icon: LayoutDashboard,
-    group: 'quick-links',
-  },
-  {
     id: 'home',
     label: 'Home',
     href: '/home',
     icon: Home,
+    group: 'quick-links',
+  },
+  {
+    id: 'dashboard',
+    label: 'Dashboard',
+    href: '/dashboard',
+    icon: LayoutDashboard,
     group: 'quick-links',
   },
   {
@@ -82,15 +81,12 @@ export const navItems: NavItem[] = [
     label: 'Events & discounts',
     href: '/events-discounts',
     icon: Tag,
-    match: ['/events-discounts', '/discounts', '/events/registrations', '/admin/events-discounts'],
-    group: 'quick-links',
-  },
-  {
-    id: 'networking-hub',
-    label: 'Networking hub',
-    href: '/network',
-    icon: Handshake,
-    match: ['/network', '/messaging', '/messages', '/connections'],
+    match: [
+      '/events-discounts',
+      '/discounts',
+      '/events/registrations',
+      '/admin/events-discounts',
+    ],
     group: 'quick-links',
   },
   {
@@ -154,7 +150,9 @@ export const getNavItemsByGroup = (
 };
 
 export const isNavItemActive = (item: NavItem, pathname: string | null) => {
-  const matchPaths = (item.match?.length ? item.match : [item.href]).map(normalizePath);
+  const matchPaths = (item.match?.length ? item.match : [item.href]).map(
+    normalizePath
+  );
   return matchPaths.some(
     (path) => pathname === path || pathname?.startsWith(`${path}/`)
   );

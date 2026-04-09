@@ -50,7 +50,9 @@ export default function EventConfirmationPage() {
     const load = async () => {
       setIsLoading(true);
       try {
-        const response = await api.get(`/event-registrations/${registrationId}/confirmation/`);
+        const response = await api.get(
+          `/event-registrations/${registrationId}/confirmation/`
+        );
         if (!active) return;
         setPayload(response.data || null);
         setErrorMessage('');
@@ -71,7 +73,8 @@ export default function EventConfirmationPage() {
   }, [registrationId]);
 
   const role = profileMe?.profile?.role || null;
-  const confirmationCode = payload?.confirmation_code || payload?.registration?.confirmation_code;
+  const confirmationCode =
+    payload?.confirmation_code || payload?.registration?.confirmation_code;
   const qrToken = payload?.qr_token || payload?.registration?.qr_token;
 
   return (
@@ -81,11 +84,15 @@ export default function EventConfirmationPage() {
           <main className="space-y-4">
             <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
               <CardHeader className="pb-2">
-                <CardTitle className="text-xl font-semibold text-slate-900">Event check-in confirmation</CardTitle>
+                <CardTitle className="text-xl font-semibold text-slate-900">
+                  Event check-in confirmation
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-4 pt-0">
                 {isLoading ? (
-                  <p className="text-sm text-slate-500">Loading confirmation...</p>
+                  <p className="text-sm text-slate-500">
+                    Loading confirmation...
+                  </p>
                 ) : errorMessage ? (
                   <div className="rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">
                     {errorMessage}
@@ -93,14 +100,20 @@ export default function EventConfirmationPage() {
                 ) : payload ? (
                   <>
                     <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                      <p className="text-xs uppercase tracking-wide text-slate-500">Confirmation code</p>
+                      <p className="text-xs uppercase tracking-wide text-slate-500">
+                        Confirmation code
+                      </p>
                       <p className="mt-1 text-2xl font-semibold tracking-wide text-slate-900">
                         {confirmationCode || 'Pending'}
                       </p>
                     </div>
                     <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                      <p className="text-xs uppercase tracking-wide text-slate-500">QR token</p>
-                      <p className="mt-1 break-all font-mono text-xs text-slate-700">{qrToken || 'Pending'}</p>
+                      <p className="text-xs uppercase tracking-wide text-slate-500">
+                        QR token
+                      </p>
+                      <p className="mt-1 break-all font-mono text-xs text-slate-700">
+                        {qrToken || 'Pending'}
+                      </p>
                     </div>
                     <div className="space-y-1 text-sm text-slate-600">
                       <p className="inline-flex items-center gap-2">
@@ -119,18 +132,22 @@ export default function EventConfirmationPage() {
                       </p>
                     </div>
                     <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
-                      Bring this screen or your confirmation code to the event check-in desk.
+                      Bring this screen or your confirmation code to the event
+                      check-in desk.
                     </p>
                   </>
                 ) : null}
 
                 <div className="flex flex-wrap gap-2">
                   <Link href="/events/registrations">
-                    <Button variant="outline" className="h-10 rounded-full border-[#D1D5DB] px-5">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-full border-[#D1D5DB] px-5"
+                    >
                       Back to confirmations
                     </Button>
                   </Link>
-                  <Link href="/events">
+                  <Link href="/news?style=event">
                     <Button className="h-10 rounded-full bg-primary-800 px-5 text-white hover:bg-primary-900">
                       Browse events
                     </Button>
