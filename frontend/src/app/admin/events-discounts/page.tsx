@@ -59,7 +59,8 @@ export default function AdminEventsDiscountsPage() {
   const { data: profileMe } = useProfileMe();
   const role = profileMe?.profile?.role || '';
   const canManageDiscounts = role === 'admin' || role === 'moderator';
-  const canCheckIn = role === 'admin' || role === 'moderator' || role === 'staff';
+  const canCheckIn =
+    role === 'admin' || role === 'moderator' || role === 'staff';
 
   const { data: events = [] } = useEvents({}, canCheckIn);
 
@@ -101,7 +102,9 @@ export default function AdminEventsDiscountsPage() {
     qr_token: '',
     notes: '',
   });
-  const [checkInResult, setCheckInResult] = useState<CheckInResponse | null>(null);
+  const [checkInResult, setCheckInResult] = useState<CheckInResponse | null>(
+    null
+  );
 
   const loadData = async () => {
     setIsLoading(true);
@@ -112,10 +115,14 @@ export default function AdminEventsDiscountsPage() {
         api.get('/partners/'),
         api.get('/discounts/offers/'),
       ]);
-      setPartners(Array.isArray(partnersResponse.data) ? partnersResponse.data : []);
+      setPartners(
+        Array.isArray(partnersResponse.data) ? partnersResponse.data : []
+      );
       setOffers(Array.isArray(offersResponse.data) ? offersResponse.data : []);
     } catch (error) {
-      setErrorMessage(parseError(error, 'Unable to load admin Events & Discounts data.'));
+      setErrorMessage(
+        parseError(error, 'Unable to load admin Events & Discounts data.')
+      );
     } finally {
       setIsLoading(false);
     }
@@ -149,7 +156,12 @@ export default function AdminEventsDiscountsPage() {
         website_url: partnerForm.website_url.trim(),
         is_active: partnerForm.is_active,
       });
-      setPartnerForm({ name: '', description: '', website_url: '', is_active: true });
+      setPartnerForm({
+        name: '',
+        description: '',
+        website_url: '',
+        is_active: true,
+      });
       setSuccessMessage('Partner company added.');
       await loadData();
     } catch (error) {
@@ -176,14 +188,16 @@ export default function AdminEventsDiscountsPage() {
         code: offerForm.code.trim(),
         discount_type: offerForm.discount_type,
         discount_percentage:
-          offerForm.discount_type === 'percentage' && offerForm.discount_percentage
+          offerForm.discount_type === 'percentage' &&
+          offerForm.discount_percentage
             ? Number(offerForm.discount_percentage)
             : null,
         discount_value:
           offerForm.discount_type === 'fixed_value' && offerForm.discount_value
             ? Number(offerForm.discount_value)
             : null,
-        discount_currency: offerForm.discount_currency.trim().toUpperCase() || 'USD',
+        discount_currency:
+          offerForm.discount_currency.trim().toUpperCase() || 'USD',
         valid_from: offerForm.valid_from || null,
         valid_to: offerForm.valid_to || null,
         is_active: offerForm.is_active,
@@ -223,15 +237,22 @@ export default function AdminEventsDiscountsPage() {
         notes: checkInForm.notes.trim() || undefined,
       };
       if (checkInForm.confirmation_code.trim()) {
-        payload.confirmation_code = checkInForm.confirmation_code.trim().toUpperCase();
+        payload.confirmation_code = checkInForm.confirmation_code
+          .trim()
+          .toUpperCase();
       }
       if (checkInForm.qr_token.trim()) {
         payload.qr_token = checkInForm.qr_token.trim();
       }
 
-      const response = await api.post('/event-registrations/check-in/', payload);
+      const response = await api.post(
+        '/event-registrations/check-in/',
+        payload
+      );
       setCheckInResult(response.data || null);
-      setSuccessMessage(response.data?.message || 'Attendee checked in successfully.');
+      setSuccessMessage(
+        response.data?.message || 'Attendee checked in successfully.'
+      );
     } catch (error) {
       setErrorMessage(parseError(error, 'Unable to process check-in.'));
     } finally {
@@ -265,18 +286,27 @@ export default function AdminEventsDiscountsPage() {
           <main className="space-y-4">
             <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
               <CardContent className="space-y-3 p-6">
-                <h1 className="text-2xl font-semibold text-slate-900">Events & Discounts Admin</h1>
+                <h1 className="text-2xl font-semibold text-slate-900">
+                  Events & Discounts Admin
+                </h1>
                 <p className="text-sm text-slate-600">
-                  Add partner companies, publish alumni discounts, and process event check-ins.
+                  Add partner companies, publish alumni discounts, and process
+                  event check-ins.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Link href="/discounts">
-                    <Button variant="outline" className="h-9 rounded-full border-[#D1D5DB]">
+                    <Button
+                      variant="outline"
+                      className="h-9 rounded-full border-[#D1D5DB]"
+                    >
                       Open discounts
                     </Button>
                   </Link>
-                  <Link href="/events">
-                    <Button variant="outline" className="h-9 rounded-full border-[#D1D5DB]">
+                  <Link href="/news?style=event">
+                    <Button
+                      variant="outline"
+                      className="h-9 rounded-full border-[#D1D5DB]"
+                    >
                       Open events
                     </Button>
                   </Link>
@@ -299,38 +329,55 @@ export default function AdminEventsDiscountsPage() {
               <div className="grid gap-4 xl:grid-cols-2">
                 <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-semibold text-slate-900">Add partner company</CardTitle>
+                    <CardTitle className="text-base font-semibold text-slate-900">
+                      Add partner company
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="pt-0">
                     <form className="space-y-3" onSubmit={handleCreatePartner}>
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Company name</label>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Company name
+                        </label>
                         <Input
                           value={partnerForm.name}
                           onChange={(event) =>
-                            setPartnerForm((previous) => ({ ...previous, name: event.target.value }))
+                            setPartnerForm((previous) => ({
+                              ...previous,
+                              name: event.target.value,
+                            }))
                           }
                           placeholder="Partner company name"
                           required
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Description</label>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Description
+                        </label>
                         <textarea
                           value={partnerForm.description}
                           onChange={(event) =>
-                            setPartnerForm((previous) => ({ ...previous, description: event.target.value }))
+                            setPartnerForm((previous) => ({
+                              ...previous,
+                              description: event.target.value,
+                            }))
                           }
                           className="min-h-24 w-full rounded-md border border-[#D1D5DB] bg-white px-3 py-2 text-sm"
                           placeholder="What alumni members can expect from this partner"
                         />
                       </div>
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Website</label>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Website
+                        </label>
                         <Input
                           value={partnerForm.website_url}
                           onChange={(event) =>
-                            setPartnerForm((previous) => ({ ...previous, website_url: event.target.value }))
+                            setPartnerForm((previous) => ({
+                              ...previous,
+                              website_url: event.target.value,
+                            }))
                           }
                           placeholder="https://partner.example"
                         />
@@ -340,7 +387,10 @@ export default function AdminEventsDiscountsPage() {
                           type="checkbox"
                           checked={partnerForm.is_active}
                           onChange={(event) =>
-                            setPartnerForm((previous) => ({ ...previous, is_active: event.target.checked }))
+                            setPartnerForm((previous) => ({
+                              ...previous,
+                              is_active: event.target.checked,
+                            }))
                           }
                         />
                         Active partner
@@ -358,7 +408,9 @@ export default function AdminEventsDiscountsPage() {
 
                 <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                   <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-semibold text-slate-900">Current partners</CardTitle>
+                    <CardTitle className="text-base font-semibold text-slate-900">
+                      Current partners
+                    </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2 pt-0 text-sm">
                     {isLoading ? (
@@ -371,8 +423,12 @@ export default function AdminEventsDiscountsPage() {
                           key={partner.id}
                           className="rounded-lg border border-[#E5E7EB] px-3 py-2"
                         >
-                          <p className="font-medium text-slate-900">{partner.name}</p>
-                          <p className="text-xs text-slate-500">{partner.website_url || 'No website'}</p>
+                          <p className="font-medium text-slate-900">
+                            {partner.name}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            {partner.website_url || 'No website'}
+                          </p>
                           <p className="mt-1 text-xs text-slate-500">
                             {partner.is_active ? 'Active' : 'Inactive'}
                           </p>
@@ -387,16 +443,26 @@ export default function AdminEventsDiscountsPage() {
             {canManageDiscounts ? (
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base font-semibold text-slate-900">Create discount offer</CardTitle>
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Create discount offer
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
-                  <form className="grid gap-3 md:grid-cols-2" onSubmit={handleCreateOffer}>
+                  <form
+                    className="grid gap-3 md:grid-cols-2"
+                    onSubmit={handleCreateOffer}
+                  >
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Partner company</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Partner company
+                      </label>
                       <select
                         value={offerForm.partner}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, partner: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            partner: event.target.value,
+                          }))
                         }
                         className="h-10 w-full rounded-md border border-[#D1D5DB] bg-white px-3 text-sm"
                         required
@@ -410,24 +476,32 @@ export default function AdminEventsDiscountsPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Offer title</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Offer title
+                      </label>
                       <Input
                         value={offerForm.title}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, title: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            title: event.target.value,
+                          }))
                         }
                         placeholder="15% off annual membership"
                         required
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Discount type</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Discount type
+                      </label>
                       <select
                         value={offerForm.discount_type}
                         onChange={(event) =>
                           setOfferForm((previous) => ({
                             ...previous,
-                            discount_type: event.target.value as DiscountOffer['discount_type'],
+                            discount_type: event.target
+                              .value as DiscountOffer['discount_type'],
                           }))
                         }
                         className="h-10 w-full rounded-md border border-[#D1D5DB] bg-white px-3 text-sm"
@@ -439,7 +513,9 @@ export default function AdminEventsDiscountsPage() {
                     </div>
                     {offerForm.discount_type === 'percentage' ? (
                       <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">Discount %</label>
+                        <label className="mb-1 block text-xs font-medium text-slate-600">
+                          Discount %
+                        </label>
                         <Input
                           type="number"
                           min="0.01"
@@ -477,7 +553,9 @@ export default function AdminEventsDiscountsPage() {
                           />
                         </div>
                         <div>
-                          <label className="mb-1 block text-xs font-medium text-slate-600">Currency</label>
+                          <label className="mb-1 block text-xs font-medium text-slate-600">
+                            Currency
+                          </label>
                           <Input
                             value={offerForm.discount_currency}
                             onChange={(event) =>
@@ -493,11 +571,16 @@ export default function AdminEventsDiscountsPage() {
                       </>
                     ) : null}
                     <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Offer description</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Offer description
+                      </label>
                       <textarea
                         value={offerForm.description}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, description: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            description: event.target.value,
+                          }))
                         }
                         className="min-h-24 w-full rounded-md border border-[#D1D5DB] bg-white px-3 py-2 text-sm"
                         placeholder="Explain what alumni get from this discount"
@@ -505,43 +588,63 @@ export default function AdminEventsDiscountsPage() {
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Terms</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Terms
+                      </label>
                       <textarea
                         value={offerForm.terms}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, terms: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            terms: event.target.value,
+                          }))
                         }
                         className="min-h-20 w-full rounded-md border border-[#D1D5DB] bg-white px-3 py-2 text-sm"
                         placeholder="Eligibility, exclusions, and redemption conditions"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Promo code</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Promo code
+                      </label>
                       <Input
                         value={offerForm.code}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, code: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            code: event.target.value,
+                          }))
                         }
                         placeholder="ALUMNI25"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Valid from</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Valid from
+                      </label>
                       <Input
                         type="date"
                         value={offerForm.valid_from}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, valid_from: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            valid_from: event.target.value,
+                          }))
                         }
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Expiration date</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Expiration date
+                      </label>
                       <Input
                         type="date"
                         value={offerForm.valid_to}
                         onChange={(event) =>
-                          setOfferForm((previous) => ({ ...previous, valid_to: event.target.value }))
+                          setOfferForm((previous) => ({
+                            ...previous,
+                            valid_to: event.target.value,
+                          }))
                         }
                       />
                     </div>
@@ -551,7 +654,10 @@ export default function AdminEventsDiscountsPage() {
                           type="checkbox"
                           checked={offerForm.is_active}
                           onChange={(event) =>
-                            setOfferForm((previous) => ({ ...previous, is_active: event.target.checked }))
+                            setOfferForm((previous) => ({
+                              ...previous,
+                              is_active: event.target.checked,
+                            }))
                           }
                         />
                         Active offer
@@ -578,19 +684,31 @@ export default function AdminEventsDiscountsPage() {
 
             <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold text-slate-900">Event check-in</CardTitle>
+                <CardTitle className="text-base font-semibold text-slate-900">
+                  Event check-in
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-3 pt-0">
                 {!canCheckIn ? (
-                  <p className="text-sm text-slate-500">Staff, admins, and moderators can process check-in.</p>
+                  <p className="text-sm text-slate-500">
+                    Staff, admins, and moderators can process check-in.
+                  </p>
                 ) : (
-                  <form className="grid gap-3 md:grid-cols-2" onSubmit={handleCheckIn}>
+                  <form
+                    className="grid gap-3 md:grid-cols-2"
+                    onSubmit={handleCheckIn}
+                  >
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Event</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Event
+                      </label>
                       <select
                         value={checkInForm.event}
                         onChange={(event) =>
-                          setCheckInForm((previous) => ({ ...previous, event: event.target.value }))
+                          setCheckInForm((previous) => ({
+                            ...previous,
+                            event: event.target.value,
+                          }))
                         }
                         className="h-10 w-full rounded-md border border-[#D1D5DB] bg-white px-3 text-sm"
                       >
@@ -603,7 +721,9 @@ export default function AdminEventsDiscountsPage() {
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Confirmation code</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Confirmation code
+                      </label>
                       <Input
                         value={checkInForm.confirmation_code}
                         onChange={(event) =>
@@ -616,21 +736,31 @@ export default function AdminEventsDiscountsPage() {
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">QR token (optional)</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        QR token (optional)
+                      </label>
                       <Input
                         value={checkInForm.qr_token}
                         onChange={(event) =>
-                          setCheckInForm((previous) => ({ ...previous, qr_token: event.target.value }))
+                          setCheckInForm((previous) => ({
+                            ...previous,
+                            qr_token: event.target.value,
+                          }))
                         }
                         placeholder="UUID token from attendee confirmation"
                       />
                     </div>
                     <div className="md:col-span-2">
-                      <label className="mb-1 block text-xs font-medium text-slate-600">Notes</label>
+                      <label className="mb-1 block text-xs font-medium text-slate-600">
+                        Notes
+                      </label>
                       <textarea
                         value={checkInForm.notes}
                         onChange={(event) =>
-                          setCheckInForm((previous) => ({ ...previous, notes: event.target.value }))
+                          setCheckInForm((previous) => ({
+                            ...previous,
+                            notes: event.target.value,
+                          }))
                         }
                         className="min-h-20 w-full rounded-md border border-[#D1D5DB] bg-white px-3 py-2 text-sm"
                         placeholder="Optional notes"
@@ -641,7 +771,8 @@ export default function AdminEventsDiscountsPage() {
                         type="submit"
                         disabled={
                           isCheckingIn ||
-                          (!checkInForm.confirmation_code.trim() && !checkInForm.qr_token.trim())
+                          (!checkInForm.confirmation_code.trim() &&
+                            !checkInForm.qr_token.trim())
                         }
                         className="h-10 rounded-full bg-primary-800 px-5 text-white hover:bg-primary-900"
                       >
@@ -655,11 +786,14 @@ export default function AdminEventsDiscountsPage() {
                   <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
                     <p>{checkInResult.message || 'Check-in completed.'}</p>
                     {checkInResult.confirmation_code ? (
-                      <p className="mt-1 text-xs">Code: {checkInResult.confirmation_code}</p>
+                      <p className="mt-1 text-xs">
+                        Code: {checkInResult.confirmation_code}
+                      </p>
                     ) : null}
                     {checkInResult.checked_in_at ? (
                       <p className="mt-1 text-xs">
-                        Time: {new Date(checkInResult.checked_in_at).toLocaleString()}
+                        Time:{' '}
+                        {new Date(checkInResult.checked_in_at).toLocaleString()}
                       </p>
                     ) : null}
                   </div>
@@ -669,22 +803,35 @@ export default function AdminEventsDiscountsPage() {
 
             <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
               <CardHeader className="pb-2">
-                <CardTitle className="text-base font-semibold text-slate-900">Recent offers</CardTitle>
+                <CardTitle className="text-base font-semibold text-slate-900">
+                  Recent offers
+                </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 pt-0 text-sm">
                 {isLoading ? (
                   <p className="text-slate-500">Loading offers...</p>
                 ) : offers.length === 0 ? (
-                  <p className="text-slate-500">No discount offers available.</p>
+                  <p className="text-slate-500">
+                    No discount offers available.
+                  </p>
                 ) : (
                   offers.slice(0, 8).map((offer) => (
-                    <div key={offer.id} className="rounded-lg border border-[#E5E7EB] px-3 py-2">
-                      <p className="font-medium text-slate-900">{offer.title}</p>
+                    <div
+                      key={offer.id}
+                      className="rounded-lg border border-[#E5E7EB] px-3 py-2"
+                    >
+                      <p className="font-medium text-slate-900">
+                        {offer.title}
+                      </p>
                       <p className="text-xs text-slate-500">
-                        {offer.partner_detail?.name || 'Partner'} • {offer.discount_label || 'Special offer'}
+                        {offer.partner_detail?.name || 'Partner'} •{' '}
+                        {offer.discount_label || 'Special offer'}
                       </p>
                       <p className="mt-1 text-xs text-slate-500">
-                        Expires {offer.valid_to ? new Date(offer.valid_to).toLocaleDateString() : 'No expiry'}
+                        Expires{' '}
+                        {offer.valid_to
+                          ? new Date(offer.valid_to).toLocaleDateString()
+                          : 'No expiry'}
                       </p>
                     </div>
                   ))

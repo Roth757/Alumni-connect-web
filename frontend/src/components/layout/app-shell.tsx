@@ -1,10 +1,14 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { type CSSProperties, useEffect, useState } from 'react';
 import { usePathname, useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth';
 import { TopNav } from '@/components/layout/top-nav';
-import { AppSidebar } from '@/components/layout/app-sidebar';
+import {
+  AppSidebar,
+  SIDEBAR_COLLAPSED_WIDTH,
+  SIDEBAR_EXPANDED_WIDTH,
+} from '@/components/layout/app-sidebar';
 import { SiteHeader } from '@/components/layout/site-header';
 import { cn } from '@/lib/utils';
 
@@ -27,6 +31,14 @@ export function AppShell({
   const shouldCollapseSidebar = pathname !== '/home';
   const [isCollapsed, setIsCollapsed] = useState(shouldCollapseSidebar);
   const [isMobileOpen, setIsMobileOpen] = useState(false);
+  const sidebarDesktopWidth = hideSidebar
+    ? 0
+    : isCollapsed
+    ? SIDEBAR_COLLAPSED_WIDTH
+    : SIDEBAR_EXPANDED_WIDTH;
+  const shellStyle = {
+    '--sidebar-offset': `${sidebarDesktopWidth}px`,
+  } as CSSProperties;
 
   useEffect(() => {
     setIsCollapsed(shouldCollapseSidebar);
@@ -38,12 +50,6 @@ export function AppShell({
     router.replace('/login');
   };
 
-  const desktopOffsetClass = hideSidebar
-    ? ''
-    : isCollapsed
-    ? 'lg:pl-[84px]'
-    : 'lg:pl-[280px]';
-
   if (!isAuthenticated) {
     return (
       <main className="min-h-screen bg-background">
@@ -54,7 +60,7 @@ export function AppShell({
   }
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen bg-background" style={shellStyle}>
       {!hideSidebar ? (
         <>
           <AppSidebar
@@ -74,8 +80,7 @@ export function AppShell({
       ) : null}
       <div
         className={cn(
-          'flex min-h-screen flex-col transition-[padding] duration-300',
-          desktopOffsetClass
+          'flex min-h-screen flex-col transition-[padding-left] duration-300 lg:pl-[var(--sidebar-offset)]'
         )}
       >
         <TopNav

@@ -46,9 +46,13 @@ export default function EventsDiscountsOverviewPage() {
 
     const loadOffers = async () => {
       try {
-        const response = await api.get('/discounts/offers/', { params: { limit: 6 } });
+        const response = await api.get('/discounts/offers/', {
+          params: { limit: 6 },
+        });
         if (!active) return;
-        setOffers(Array.isArray(response.data) ? response.data.slice(0, 6) : []);
+        setOffers(
+          Array.isArray(response.data) ? response.data.slice(0, 6) : []
+        );
         setOffersError('');
       } catch {
         if (!active) return;
@@ -63,7 +67,10 @@ export default function EventsDiscountsOverviewPage() {
     };
   }, []);
 
-  const featuredEvents = useMemo(() => upcomingEvents.slice(0, 4), [upcomingEvents]);
+  const featuredEvents = useMemo(
+    () => upcomingEvents.slice(0, 4),
+    [upcomingEvents]
+  );
   const role = profileMe?.profile?.role || null;
 
   return (
@@ -74,9 +81,12 @@ export default function EventsDiscountsOverviewPage() {
             <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
               <CardContent className="space-y-4 p-6">
                 <div>
-                  <h1 className="text-2xl font-semibold text-slate-900">Events & Discounts</h1>
+                  <h1 className="text-2xl font-semibold text-slate-900">
+                    Events & Discounts
+                  </h1>
                   <p className="mt-1 text-sm text-slate-600">
-                    Access alumni-only event invitations and exclusive partner perks in one place.
+                    Access alumni-only event invitations and exclusive partner
+                    perks in one place.
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -85,13 +95,19 @@ export default function EventsDiscountsOverviewPage() {
                       Explore discounts
                     </Button>
                   </Link>
-                  <Link href="/events">
-                    <Button variant="outline" className="h-10 rounded-full border-[#D1D5DB] px-5">
+                  <Link href="/news?style=event">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-full border-[#D1D5DB] px-5"
+                    >
                       Browse events
                     </Button>
                   </Link>
                   <Link href="/events/registrations">
-                    <Button variant="outline" className="h-10 rounded-full border-[#D1D5DB] px-5">
+                    <Button
+                      variant="outline"
+                      className="h-10 rounded-full border-[#D1D5DB] px-5"
+                    >
                       My confirmations
                     </Button>
                   </Link>
@@ -102,7 +118,9 @@ export default function EventsDiscountsOverviewPage() {
             <div className="grid gap-4 md:grid-cols-2">
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base font-semibold text-slate-900">Featured discounts</CardTitle>
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Featured discounts
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                   {offersError ? (
@@ -120,11 +138,16 @@ export default function EventsDiscountsOverviewPage() {
                         href="/discounts"
                         className="block rounded-lg border border-[#E5E7EB] px-3 py-2 transition-colors hover:bg-slate-50"
                       >
-                        <p className="text-sm font-medium text-slate-900">{offer.title}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">
-                          {offer.partner_detail?.name || 'Partner'} • {offer.discount_label || 'Special offer'}
+                        <p className="text-sm font-medium text-slate-900">
+                          {offer.title}
                         </p>
-                        <p className="mt-1 text-xs text-slate-500">Expires {formatDate(offer.valid_to)}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {offer.partner_detail?.name || 'Partner'} •{' '}
+                          {offer.discount_label || 'Special offer'}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          Expires {formatDate(offer.valid_to)}
+                        </p>
                       </Link>
                     ))
                   )}
@@ -133,7 +156,9 @@ export default function EventsDiscountsOverviewPage() {
 
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                 <CardHeader className="pb-2">
-                  <CardTitle className="text-base font-semibold text-slate-900">Upcoming events</CardTitle>
+                  <CardTitle className="text-base font-semibold text-slate-900">
+                    Upcoming events
+                  </CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-3 pt-0">
                   {featuredEvents.length === 0 ? (
@@ -144,12 +169,18 @@ export default function EventsDiscountsOverviewPage() {
                     featuredEvents.map((event: EventItem) => (
                       <Link
                         key={event.id}
-                        href="/events"
+                        href="/news?style=event"
                         className="block rounded-lg border border-[#E5E7EB] px-3 py-2 transition-colors hover:bg-slate-50"
                       >
-                        <p className="text-sm font-medium text-slate-900">{event.title}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">{new Date(event.start_at).toLocaleString()}</p>
-                        <p className="mt-1 text-xs text-slate-500">{event.location || 'Location announced soon'}</p>
+                        <p className="text-sm font-medium text-slate-900">
+                          {event.title}
+                        </p>
+                        <p className="mt-0.5 text-xs text-slate-500">
+                          {new Date(event.start_at).toLocaleString()}
+                        </p>
+                        <p className="mt-1 text-xs text-slate-500">
+                          {event.location || 'Location announced soon'}
+                        </p>
                       </Link>
                     ))
                   )}
@@ -162,9 +193,12 @@ export default function EventsDiscountsOverviewPage() {
                 <CardContent className="flex items-start gap-3 p-5">
                   <Tag className="mt-0.5 h-5 w-5 text-primary-700" />
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Discount favorites</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      Discount favorites
+                    </p>
                     <p className="mt-1 text-sm text-slate-600">
-                      Save offers to your favorites and redeem them before expiry.
+                      Save offers to your favorites and redeem them before
+                      expiry.
                     </p>
                   </div>
                 </CardContent>
@@ -173,9 +207,12 @@ export default function EventsDiscountsOverviewPage() {
                 <CardContent className="flex items-start gap-3 p-5">
                   <CalendarDays className="mt-0.5 h-5 w-5 text-primary-700" />
                   <div>
-                    <p className="text-sm font-semibold text-slate-900">Event check-in confirmation</p>
+                    <p className="text-sm font-semibold text-slate-900">
+                      Event check-in confirmation
+                    </p>
                     <p className="mt-1 text-sm text-slate-600">
-                      Every event registration includes a QR token and confirmation code for check-in.
+                      Every event registration includes a QR token and
+                      confirmation code for check-in.
                     </p>
                   </div>
                 </CardContent>

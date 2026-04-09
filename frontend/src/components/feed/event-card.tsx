@@ -18,7 +18,10 @@ export function EventCard({
 }: EventCardProps) {
   const start = new Date(event.start_at);
   const startDate = start.toLocaleDateString();
-  const startTime = start.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const startTime = start.toLocaleTimeString([], {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   const endTime = event.end_at
     ? new Date(event.end_at).toLocaleTimeString([], {
         hour: '2-digit',
@@ -44,10 +47,12 @@ export function EventCard({
       <CardContent className="space-y-4 pt-0">
         <div className="grid gap-2 text-sm text-slate-500">
           <p>
-            <span className="font-medium text-slate-900">Date:</span> {startDate}
+            <span className="font-medium text-slate-900">Date:</span>{' '}
+            {startDate}
           </p>
           <p>
-            <span className="font-medium text-slate-900">Time:</span> {startTime}
+            <span className="font-medium text-slate-900">Time:</span>{' '}
+            {startTime}
             {endTime ? ` - ${endTime}` : ''}
           </p>
           <p>
@@ -81,7 +86,7 @@ export function EventCard({
               {isUpdating === event.id ? 'Registering...' : 'Register'}
             </PrimaryButton>
           )}
-          <Link href="/events">
+          <Link href="/news?style=event">
             <SecondaryButton size="sm">View details</SecondaryButton>
           </Link>
         </div>

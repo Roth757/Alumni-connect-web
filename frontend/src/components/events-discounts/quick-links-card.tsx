@@ -3,7 +3,13 @@ import React, { type ComponentType } from 'react';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarDays, LayoutGrid, ReceiptText, Shield, Tag } from 'lucide-react';
+import {
+  CalendarDays,
+  LayoutGrid,
+  ReceiptText,
+  Shield,
+  Tag,
+} from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -29,7 +35,7 @@ const links: QuickLink[] = [
     icon: Tag,
   },
   {
-    href: '/events',
+    href: '/news?style=event',
     label: 'Events',
     description: 'Alumni events',
     icon: CalendarDays,
@@ -49,7 +55,8 @@ const links: QuickLink[] = [
   },
 ];
 
-const isAdminRole = (role?: string | null) => role === 'admin' || role === 'moderator';
+const isAdminRole = (role?: string | null) =>
+  role === 'admin' || role === 'moderator';
 
 export function EventsDiscountsQuickLinksCard({
   role,
@@ -60,17 +67,28 @@ export function EventsDiscountsQuickLinksCard({
 }) {
   const pathname = usePathname();
 
-  const visibleLinks = links.filter((item) => !item.adminOnly || isAdminRole(role));
+  const visibleLinks = links.filter(
+    (item) => !item.adminOnly || isAdminRole(role)
+  );
 
   return (
-    <Card className={cn('rounded-xl border border-[#E5E7EB] shadow-none', className)}>
+    <Card
+      className={cn(
+        'rounded-xl border border-[#E5E7EB] shadow-none',
+        className
+      )}
+    >
       <CardHeader className="pb-2">
-        <CardTitle className="text-base font-semibold text-slate-900">Quick links</CardTitle>
+        <CardTitle className="text-base font-semibold text-slate-900">
+          Quick links
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-2 pt-0">
         {visibleLinks.map((item) => {
           const Icon = item.icon;
-          const isActive = pathname === item.href || pathname?.startsWith(`${item.href}/`);
+          const targetPath = item.href.split('?')[0];
+          const isActive =
+            pathname === targetPath || pathname?.startsWith(`${targetPath}/`);
           return (
             <Link
               key={item.href}
@@ -84,9 +102,13 @@ export function EventsDiscountsQuickLinksCard({
             >
               <span className="inline-flex min-w-0 items-center gap-2">
                 <Icon className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 truncate font-medium">{item.label}</span>
+                <span className="min-w-0 truncate font-medium">
+                  {item.label}
+                </span>
               </span>
-              <span className="truncate pl-2 text-xs text-slate-500">{item.description}</span>
+              <span className="truncate pl-2 text-xs text-slate-500">
+                {item.description}
+              </span>
             </Link>
           );
         })}

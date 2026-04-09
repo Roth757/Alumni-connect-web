@@ -60,7 +60,7 @@ export default function Home() {
               <Button
                 variant="outline"
                 size="lg"
-                className="w-full bg-primary-800 border-none text-white hover:bg-white sm:w-auto"
+                className="w-full border-none bg-primary-800 text-white hover:bg-white sm:w-auto"
               >
                 Browse Directory
               </Button>
@@ -264,7 +264,7 @@ export default function Home() {
                   </Link>
                 </li>
                 <li>
-                  <Link href="/events" className="hover:text-white">
+                  <Link href="/news?style=event" className="hover:text-white">
                     Events
                   </Link>
                 </li>

@@ -2,7 +2,13 @@ import Link from 'next/link';
 import { CalendarClock, UserPlus } from 'lucide-react';
 import { PrimaryButton, SecondaryButton } from '@/components/ui/action-button';
 import { EmptyState } from '@/components/ui/empty-state';
-import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { ListItemRow } from '@/components/ui/list-item-row';
 import { NetworkAvatar } from '@/components/network/network-avatar';
 import { Event, Profile, formatName } from '@/lib/feed';
@@ -30,7 +36,7 @@ export function RightPanel({
             </CardTitle>
             {!showEventsEmpty ? (
               <CardAction>
-                <Link href="/events">
+                <Link href="/news?style=event">
                   <SecondaryButton size="sm">View all</SecondaryButton>
                 </Link>
               </CardAction>
@@ -45,7 +51,7 @@ export function RightPanel({
               description="Check back for reunions, mixers, and alumni updates."
               icon={<CalendarClock className="h-4 w-4" />}
               action={
-                <Link href="/events">
+                <Link href="/news?style=event">
                   <SecondaryButton size="sm">View all events</SecondaryButton>
                 </Link>
               }
