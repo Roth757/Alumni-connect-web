@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from django.apps import apps
 from django.conf import settings
 from django.db import IntegrityError
 from django.db.models import Q
@@ -16,7 +17,11 @@ from api.viewsets_base import ApprovedModelViewSet
 from events.models import Notification
 
 from .models import Company, JobApplication, JobApplicationAttachment, JobPost
-from .permissions import can_post_jobs, is_authorized_personnel
+from .permissions import (
+    can_delete_any_job,
+    can_post_jobs,
+    is_authorized_personnel,
+)
 from .serializers import (
     CompanySerializer,
     JobApplicationSerializer,
@@ -67,6 +72,24 @@ APPLICATION_ALLOWED_EXTENSIONS = set(
 )
 
 
+def sync_company_partner_record(company: Company, previous_name: str | None = None):
+    Partner = apps.get_model("partners", "Partner")
+    company_names = [company.name]
+    if previous_name and previous_name.lower() != company.name.lower():
+        company_names.append(previous_name)
+
+    lookup = Q()
+    for name in company_names:
+        lookup |= Q(name__iexact=name)
+
+    partner = Partner.objects.filter(lookup).order_by("-created_at").first()
+    if not partner:
+        return
+
+    partner.sync_from_company(company)
+    partner.save()
+
+
 class CompanyViewSet(ApprovedModelViewSet):
     serializer_class = CompanySerializer
     http_method_names = ["get", "post", "patch", "put", "delete"]
@@ -99,7 +122,7 @@ class CompanyViewSet(ApprovedModelViewSet):
             raise PermissionDenied("You do not have permission to create a company.")
         is_reviewer = is_authorized_personnel(profile)
         status_value = Company.Status.APPROVED if is_reviewer else Company.Status.PENDING
-        serializer.save(
+        company = serializer.save(
             created_by=profile,
             status=status_value,
             is_partner=is_reviewer,
@@ -107,17 +130,21 @@ class CompanyViewSet(ApprovedModelViewSet):
             reviewed_at=timezone.now() if is_reviewer else None,
             review_feedback="",
         )
+        if company.is_partner:
+            sync_company_partner_record(company)
 
     def perform_update(self, serializer):
         profile = self.get_profile()
         company = serializer.instance
+        previous_name = company.name
         if not is_authorized_personnel(profile) and company.created_by_id != profile.id:
             raise PermissionDenied("Cannot update this company.")
 
         if not is_authorized_personnel(profile):
             if company.status not in {Company.Status.PENDING, Company.Status.REJECTED}:
                 raise PermissionDenied("Approved companies can only be edited by moderators.")
-        serializer.save()
+        updated_company = serializer.save()
+        sync_company_partner_record(updated_company, previous_name=previous_name)
 
     def perform_destroy(self, instance):
         profile = self.get_profile()
@@ -159,6 +186,7 @@ class CompanyViewSet(ApprovedModelViewSet):
                 "updated_at",
             ]
         )
+        sync_company_partner_record(company)
         return Response(self.get_serializer(company).data)
 
     @action(detail=True, methods=["post"])
@@ -187,6 +215,7 @@ class CompanyViewSet(ApprovedModelViewSet):
                 "updated_at",
             ]
         )
+        sync_company_partner_record(company)
         return Response(self.get_serializer(company).data)
 
 
@@ -352,7 +381,7 @@ class JobPostViewSet(ApprovedModelViewSet):
 
     def perform_destroy(self, instance):
         profile = self.get_profile()
-        if not is_authorized_personnel(profile) and not instance.is_owned_by(profile):
+        if not can_delete_any_job(profile) and not instance.is_owned_by(profile):
             raise PermissionDenied("Cannot delete this job.")
         instance.delete()
 

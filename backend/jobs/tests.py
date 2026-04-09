@@ -248,6 +248,49 @@ class JobBoardFeatureTests(APITestCase):
         job.refresh_from_db()
         self.assertEqual(job.status, JobPost.Status.PENDING)
 
+    def test_owner_can_delete_own_job(self):
+        owner = create_user("delete_owner")
+        job = create_job(owner, status_value=JobPost.Status.DRAFT)
+
+        self.client.force_authenticate(user=owner)
+        response = self.client.delete(f"/api/v1/jobs/{job.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(JobPost.objects.filter(id=job.id).exists())
+
+    def test_admin_can_delete_any_job(self):
+        admin = create_user("delete_admin", role=Profile.Role.ADMIN)
+        owner = create_user("delete_owner_target")
+        job = create_job(owner, status_value=JobPost.Status.APPROVED)
+
+        self.client.force_authenticate(user=admin)
+        response = self.client.delete(f"/api/v1/jobs/{job.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_204_NO_CONTENT)
+        self.assertFalse(JobPost.objects.filter(id=job.id).exists())
+
+    def test_moderator_cannot_delete_other_users_job(self):
+        moderator = create_user("delete_moderator", role=Profile.Role.MODERATOR)
+        owner = create_user("delete_owner_other")
+        job = create_job(owner, status_value=JobPost.Status.PENDING)
+
+        self.client.force_authenticate(user=moderator)
+        response = self.client.delete(f"/api/v1/jobs/{job.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(JobPost.objects.filter(id=job.id).exists())
+
+    def test_non_owner_cannot_delete_other_users_job(self):
+        non_owner = create_user("delete_non_owner")
+        owner = create_user("delete_owner_target_user")
+        job = create_job(owner, status_value=JobPost.Status.APPROVED)
+
+        self.client.force_authenticate(user=non_owner)
+        response = self.client.delete(f"/api/v1/jobs/{job.id}/")
+
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+        self.assertTrue(JobPost.objects.filter(id=job.id).exists())
+
     def test_partner_company_job_post_shows_company_name(self):
         owner = create_user("partner_owner")
         moderator = create_user("partner_moderator", role=Profile.Role.MODERATOR)

@@ -9,7 +9,6 @@ import {
   ChevronDown,
   LogOut,
   Menu,
-  MessagesSquare,
   Moon,
   Search,
   Settings,
@@ -36,7 +35,6 @@ type TopNavProps = {
 };
 
 const actionItems = [
-  { label: 'Messages', href: '/messaging', icon: MessagesSquare },
   { label: 'Notifications', href: '/notifications', icon: Bell },
 ];
 

@@ -12,7 +12,12 @@ import api from '@/lib/api';
 // Events
 // ---------------------------------------------------------------------------
 export const EVENTS_QUERY_KEY = ['events'] as const;
-export type EventCategory = 'general' | 'reunion' | 'networking' | 'workshop' | 'social';
+export type EventCategory =
+  | 'general'
+  | 'reunion'
+  | 'networking'
+  | 'workshop'
+  | 'social';
 export type EventTimeframe = 'upcoming' | 'past';
 export type EventStatus = 'draft' | 'live' | 'completed' | 'canceled';
 export type EventFilters = {
@@ -121,7 +126,10 @@ export async function deleteEvent(eventId: number) {
 // ---------------------------------------------------------------------------
 export const JOBS_QUERY_KEY = ['jobs'] as const;
 export const COMPANIES_QUERY_KEY = ['companies'] as const;
-export const COMPANY_MODERATION_QUERY_KEY = ['companies', 'moderation'] as const;
+export const COMPANY_MODERATION_QUERY_KEY = [
+  'companies',
+  'moderation',
+] as const;
 export const JOB_APPLICATIONS_QUERY_KEY = ['job-applications'] as const;
 
 export type JobType = 'full_time' | 'part_time' | 'internship';
@@ -252,7 +260,9 @@ export type JobFilters = {
 
 const compactParams = <T extends Record<string, unknown>>(params: T) =>
   Object.fromEntries(
-    Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
+    Object.entries(params).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ''
+    )
   );
 
 export function useJobs(filters: JobFilters = {}, enabled = true) {
@@ -325,6 +335,10 @@ export async function updateJob(
   return res.data as JobPost;
 }
 
+export async function deleteJob(jobId: number) {
+  await api.delete(`/jobs/${jobId}/`);
+}
+
 export async function submitJob(jobId: number) {
   const res = await api.post(`/jobs/${jobId}/submit/`);
   return res.data as JobPost;
@@ -336,7 +350,9 @@ export async function approveJob(jobId: number) {
 }
 
 export async function requestRevision(jobId: number, review_feedback: string) {
-  const res = await api.post(`/jobs/${jobId}/request-revision/`, { review_feedback });
+  const res = await api.post(`/jobs/${jobId}/request-revision/`, {
+    review_feedback,
+  });
   return res.data as JobPost;
 }
 
@@ -384,7 +400,10 @@ export async function updateApplication(
 }
 
 export async function contactApplication(applicationId: number, note?: string) {
-  const res = await api.post(`/applications/${applicationId}/contact/`, note ? { note } : {});
+  const res = await api.post(
+    `/applications/${applicationId}/contact/`,
+    note ? { note } : {}
+  );
   return res.data as JobApplication;
 }
 
@@ -399,20 +418,42 @@ export async function createCompany(payload: {
   return res.data as Company;
 }
 
+export async function updateCompany(
+  companyId: number,
+  payload: Partial<{
+    name: string;
+    contact_email: string;
+    website: string;
+    logo: string;
+    is_partner: boolean;
+  }>
+) {
+  const res = await api.patch(`/companies/${companyId}/`, payload);
+  return res.data as Company;
+}
+
 export async function getCompanyModerationQueue() {
   const res = await api.get('/companies/moderation/queue/');
   return Array.isArray(res.data) ? (res.data as Company[]) : [];
 }
 
-export async function approveCompany(companyId: number, review_feedback?: string) {
+export async function approveCompany(
+  companyId: number,
+  review_feedback?: string
+) {
   const res = await api.post(`/companies/${companyId}/approve/`, {
     review_feedback: review_feedback || '',
   });
   return res.data as Company;
 }
 
-export async function rejectCompany(companyId: number, review_feedback: string) {
-  const res = await api.post(`/companies/${companyId}/reject/`, { review_feedback });
+export async function rejectCompany(
+  companyId: number,
+  review_feedback: string
+) {
+  const res = await api.post(`/companies/${companyId}/reject/`, {
+    review_feedback,
+  });
   return res.data as Company;
 }
 
@@ -434,7 +475,9 @@ export async function getHiringJobs() {
   return Array.isArray(res.data) ? (res.data as JobPost[]) : [];
 }
 
-export async function getModerationQueue(statusFilter?: 'pending' | 'needs_revision') {
+export async function getModerationQueue(
+  statusFilter?: 'pending' | 'needs_revision'
+) {
   const res = await api.get('/jobs/moderation/queue/', {
     params: statusFilter ? { status: statusFilter } : undefined,
   });
@@ -820,15 +863,23 @@ export async function cancelCsrInitiative(initiativeId: number) {
   return res.data as CsrInitiative;
 }
 
-export async function registerVolunteerForCsr(initiativeId: number, notes = '') {
-  const res = await api.post(`/csr/initiatives/${initiativeId}/register-volunteer/`, {
-    notes,
-  });
+export async function registerVolunteerForCsr(
+  initiativeId: number,
+  notes = ''
+) {
+  const res = await api.post(
+    `/csr/initiatives/${initiativeId}/register-volunteer/`,
+    {
+      notes,
+    }
+  );
   return res.data as CsrParticipation;
 }
 
 export async function withdrawVolunteerFromCsr(initiativeId: number) {
-  const res = await api.post(`/csr/initiatives/${initiativeId}/withdraw-volunteer/`);
+  const res = await api.post(
+    `/csr/initiatives/${initiativeId}/withdraw-volunteer/`
+  );
   return res.data as CsrParticipation;
 }
 
@@ -836,7 +887,10 @@ export async function createCsrPaymentSession(
   initiativeId: number,
   payload: { amount: string | number; notes?: string }
 ) {
-  const res = await api.post(`/csr/initiatives/${initiativeId}/payment-session/`, payload);
+  const res = await api.post(
+    `/csr/initiatives/${initiativeId}/payment-session/`,
+    payload
+  );
   return res.data as {
     session_id: string;
     checkout_url: string;
@@ -880,7 +934,10 @@ export async function updateCsrParticipation(
     payment_status: CsrPaymentStatus;
   }>
 ) {
-  const res = await api.patch(`/csr/participations/${participationId}/`, payload);
+  const res = await api.patch(
+    `/csr/participations/${participationId}/`,
+    payload
+  );
   return res.data as CsrParticipation;
 }
 

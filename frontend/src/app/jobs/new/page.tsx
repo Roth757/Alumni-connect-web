@@ -22,9 +22,11 @@ import {
   submitJob,
   type Company,
   type JobPost,
+  updateCompany as updateCompanyRecord,
   updateJob,
   useCompanies,
 } from '@/lib/hooks/use-api';
+import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { hasRichTextContent, richTextFromPlainText } from '@/lib/rich-text';
 
 type CompanySource = 'alumni' | 'partner';
@@ -60,11 +62,14 @@ export default function NewJobPage() {
   const searchParams = useSearchParams();
   const jobId = Number(searchParams.get('jobId') || 0);
   const isEditing = Number.isFinite(jobId) && jobId > 0;
+  const { data: profileMe } = useProfileMe();
+  const canCreatePartnerCompanies = ['admin', 'moderator'].includes(profileMe?.profile?.role || '');
 
   const [form, setForm] = useState<JobFormState>(initialForm);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [isSaving, setIsSaving] = useState(false);
+  const [companyActionId, setCompanyActionId] = useState<number | null>(null);
 
   const [showCompanyCreate, setShowCompanyCreate] = useState(false);
   const [newCompanyName, setNewCompanyName] = useState('');
@@ -105,9 +110,16 @@ export default function NewJobPage() {
   }, [companies, form.partnerCompanyId]);
 
   const approvedPartnerCompanies = useMemo(
-    () => companies.filter((company) => company.status === 'approved'),
+    () => companies.filter((company) => company.status === 'approved' && company.is_partner),
     [companies]
   );
+
+  const partnerCompanyOptions = useMemo(() => {
+    if (!selectedCompany || approvedPartnerCompanies.some((company) => company.id === selectedCompany.id)) {
+      return approvedPartnerCompanies;
+    }
+    return [selectedCompany, ...approvedPartnerCompanies];
+  }, [approvedPartnerCompanies, selectedCompany]);
 
   const validate = () => {
     if (!form.title.trim()) return 'Title is required.';
@@ -169,6 +181,33 @@ export default function NewJobPage() {
         ? error.response?.data?.detail || error.response?.data?.error || fallback
         : fallback;
       setErrorMessage(String(nextMessage));
+    }
+  };
+
+  const handleRemovePartnerCompany = async () => {
+    if (!selectedCompany || !selectedCompany.is_partner) return;
+    const shouldRemove = window.confirm(
+      `Remove ${selectedCompany.name} from the partner company dropdown?`
+    );
+    if (!shouldRemove) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setCompanyActionId(selectedCompany.id);
+
+    try {
+      await updateCompanyRecord(selectedCompany.id, { is_partner: false });
+      setForm((previous) => ({ ...previous, partnerCompanyId: '' }));
+      setSuccessMessage('Partner company removed from the dropdown.');
+      queryClient.invalidateQueries({ queryKey: COMPANIES_QUERY_KEY });
+    } catch (error) {
+      const fallback = 'Unable to remove this partner company.';
+      const nextMessage = isAxiosError(error)
+        ? error.response?.data?.detail || error.response?.data?.error || fallback
+        : fallback;
+      setErrorMessage(String(nextMessage));
+    } finally {
+      setCompanyActionId(null);
     }
   };
 
@@ -298,7 +337,7 @@ export default function NewJobPage() {
                     className="h-9 rounded-full"
                     onClick={() => setForm((previous) => ({ ...previous, companySource: 'alumni' }))}
                   >
-                    My alumni post
+                    My company post
                   </Button>
                   <Button
                     type="button"
@@ -329,7 +368,7 @@ export default function NewJobPage() {
                       className="h-10 w-full rounded-xl border border-[#E5E7EB] px-3 text-sm"
                     >
                       <option value="">Select partner company</option>
-                      {approvedPartnerCompanies.map((company) => (
+                      {partnerCompanyOptions.map((company) => (
                         <option key={company.id} value={String(company.id)}>
                           {company.name}
                         </option>
@@ -337,20 +376,39 @@ export default function NewJobPage() {
                     </select>
                     {approvedPartnerCompanies.length === 0 ? (
                       <p className="text-xs text-slate-500">
-                        No approved partner companies yet. Create one below to start the approval process.
+                        {canCreatePartnerCompanies
+                          ? 'No approved partner companies yet. Create one below to start the approval process.'
+                          : 'No approved partner companies are available yet.'}
                       </p>
                     ) : null}
 
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-9 rounded-full"
-                      onClick={() => setShowCompanyCreate((previous) => !previous)}
-                    >
-                      {showCompanyCreate ? 'Cancel new company' : 'Create partner company'}
-                    </Button>
+                    {canCreatePartnerCompanies ? (
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-9 rounded-full"
+                          onClick={() => setShowCompanyCreate((previous) => !previous)}
+                        >
+                          {showCompanyCreate ? 'Cancel new company' : 'Create partner company'}
+                        </Button>
+                        {selectedCompany?.is_partner ? (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            className="h-9 rounded-full border-rose-300 text-rose-700 hover:bg-rose-50"
+                            disabled={companyActionId === selectedCompany.id}
+                            onClick={() => {
+                              void handleRemovePartnerCompany();
+                            }}
+                          >
+                            Remove from partner companies
+                          </Button>
+                        ) : null}
+                      </div>
+                    ) : null}
 
-                    {showCompanyCreate ? (
+                    {canCreatePartnerCompanies && showCompanyCreate ? (
                       <div className="space-y-2 rounded-xl border border-[#E5E7EB] p-3">
                         <Input
                           value={newCompanyName}

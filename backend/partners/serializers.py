@@ -3,6 +3,7 @@ from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
+from jobs.models import Company
 from .models import DiscountOffer, OfferFavorite, OfferRedemption, Partner
 
 
@@ -22,6 +23,19 @@ class PartnerSerializer(serializers.ModelSerializer):
 
 
 class DiscountOfferSerializer(serializers.ModelSerializer):
+    partner = serializers.PrimaryKeyRelatedField(
+        queryset=Partner.objects.all(),
+        required=False,
+    )
+    company = serializers.PrimaryKeyRelatedField(
+        queryset=Company.objects.filter(
+            status=Company.Status.APPROVED,
+            is_partner=True,
+        ),
+        required=False,
+        allow_null=True,
+        write_only=True,
+    )
     partner_detail = serializers.SerializerMethodField()
     is_favorite = serializers.SerializerMethodField()
     is_redeemed = serializers.SerializerMethodField()
@@ -33,6 +47,7 @@ class DiscountOfferSerializer(serializers.ModelSerializer):
         fields = (
             "id",
             "partner",
+            "company",
             "partner_detail",
             "title",
             "description",
@@ -54,8 +69,30 @@ class DiscountOfferSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("created_at", "updated_at", "discount_label", "is_available")
 
+    def _resolve_partner_company(self, company: Company) -> Partner:
+        partner = Partner.objects.filter(name__iexact=company.name).order_by(
+            "-created_at"
+        ).first()
+        if not partner:
+            partner = Partner()
+
+        partner.sync_from_company(company)
+        partner.save()
+        return partner
+
     def validate(self, attrs):
         instance = getattr(self, "instance", None)
+        company = attrs.pop("company", None)
+        partner = attrs.get("partner", getattr(instance, "partner", None))
+
+        if company is not None:
+            partner = self._resolve_partner_company(company)
+            attrs["partner"] = partner
+        elif partner is None:
+            raise serializers.ValidationError(
+                {"company": "An approved partner company is required."}
+            )
+
         discount_type = attrs.get(
             "discount_type", getattr(instance, "discount_type", DiscountOffer.DiscountType.OFFER)
         )

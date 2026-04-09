@@ -90,7 +90,9 @@ class MentorProfileViewSet(ApprovedModelViewSet):
         if not profile:
             raise PermissionDenied("Profile is required.")
         if not is_admin_or_moderator(profile) and profile.role != Profile.Role.ALUMNI:
-            raise PermissionDenied("Only alumni can create mentor profiles.")
+            raise PermissionDenied(
+                "Only alumni, admins, and moderators can create mentor profiles."
+            )
         if MentorProfile.objects.filter(profile=profile).exists():
             raise ValidationError("Mentor profile already exists.")
         serializer.save(profile=profile)

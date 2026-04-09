@@ -191,6 +191,17 @@ afterEach(() => {
 });
 
 describe('Mentorship page key flows', () => {
+  it('does not show mentor profile creation controls to students', async () => {
+    render(<MentorshipPage />);
+
+    expect(
+      await screen.findByText(
+        'Mentor profiles are available only to alumni, admins, and moderators.'
+      )
+    ).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Save mentor profile' })).toBeNull();
+  });
+
   it('submits a mentorship request with a custom message', async () => {
     render(<MentorshipPage />);
 

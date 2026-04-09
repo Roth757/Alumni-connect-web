@@ -1,4 +1,4 @@
-import { CalendarDays, Eye, MapPin } from 'lucide-react';
+import { CalendarDays, Eye, MapPin, Trash2 } from 'lucide-react';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -19,15 +19,21 @@ import { cn } from '@/lib/utils';
 type JobListingCardProps = {
   job: JobPost;
   isModerator: boolean;
+  canDelete?: boolean;
+  isDeleting?: boolean;
   onViewDetails: (_job: JobPost) => void;
   onApply: (_job: JobPost) => void;
+  onDelete?: (_job: JobPost) => void;
 };
 
 export function JobListingCard({
   job,
   isModerator,
+  canDelete = false,
+  isDeleting = false,
   onViewDetails,
   onApply,
+  onDelete,
 }: JobListingCardProps) {
   const showStatus = job.is_owner || isModerator;
   const canApplyNow = canApplyToJob(job) && !job.has_applied;
@@ -98,6 +104,18 @@ export function JobListingCard({
                 <Eye className="mr-2 h-4 w-4" />
                 View details
               </Button>
+              {canDelete && onDelete ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-10 flex-1 rounded-xl border-rose-300 bg-white px-4 text-rose-700 hover:bg-rose-50 lg:w-full"
+                  disabled={isDeleting}
+                  onClick={() => onDelete(job)}
+                >
+                  <Trash2 className="mr-2 h-4 w-4" />
+                  {isDeleting ? 'Deleting...' : 'Delete'}
+                </Button>
+              ) : null}
               {canApplyNow ? (
                 <Button
                   type="button"

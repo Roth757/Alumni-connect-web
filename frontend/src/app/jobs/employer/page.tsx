@@ -11,6 +11,7 @@ import {
   ClipboardCheck,
   MapPin,
   Sparkles,
+  Trash2,
   UserRound,
 } from 'lucide-react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -20,6 +21,7 @@ import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import {
+  deleteJob,
   getHiringJobs,
   JOBS_QUERY_KEY,
   markJobFilled,
@@ -70,7 +72,10 @@ export default function EmployerJobsPage() {
     [jobs]
   );
 
-  const performAction = async (jobId: number, action: 'resubmit' | 'filled') => {
+  const performAction = async (
+    jobId: number,
+    action: 'resubmit' | 'filled'
+  ) => {
     setErrorMessage('');
     setSuccessMessage('');
     setActionJobId(jobId);
@@ -89,7 +94,37 @@ export default function EmployerJobsPage() {
     } catch (error) {
       const fallback = 'Unable to update this job.';
       const message = isAxiosError(error)
-        ? error.response?.data?.detail || error.response?.data?.error || fallback
+        ? error.response?.data?.detail ||
+          error.response?.data?.error ||
+          fallback
+        : fallback;
+      setErrorMessage(String(message));
+    } finally {
+      setActionJobId(null);
+    }
+  };
+
+  const performDelete = async (jobId: number) => {
+    const shouldDelete = window.confirm(
+      'Delete this job posting? This action cannot be undone.'
+    );
+    if (!shouldDelete) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setActionJobId(jobId);
+
+    try {
+      await deleteJob(jobId);
+      setSuccessMessage('Job deleted successfully.');
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'hiring'] });
+      queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
+    } catch (error) {
+      const fallback = 'Unable to delete this job.';
+      const message = isAxiosError(error)
+        ? error.response?.data?.detail ||
+          error.response?.data?.error ||
+          fallback
         : fallback;
       setErrorMessage(String(message));
     } finally {
@@ -106,7 +141,9 @@ export default function EmployerJobsPage() {
               <UserRound className="h-5 w-5 text-slate-500" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">Hiring account</p>
+              <p className="truncate text-sm font-semibold text-slate-900">
+                Hiring account
+              </p>
               <p className="truncate text-xs text-slate-500">
                 {jobs[0]?.company_display || 'Manage your hiring activity'}
               </p>
@@ -118,7 +155,9 @@ export default function EmployerJobsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Hiring menu</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Hiring menu
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0">
           <div className="relative flex w-full items-center justify-between rounded-lg bg-primary-50 px-3 py-2 text-sm font-medium text-primary-900">
@@ -127,7 +166,9 @@ export default function EmployerJobsPage() {
               <ClipboardCheck className="h-4 w-4 text-primary-700" />
               Dashboard
             </span>
-            <span className="rounded-full bg-white px-2 py-0.5 text-xs text-slate-600">Active</span>
+            <span className="rounded-full bg-white px-2 py-0.5 text-xs text-slate-600">
+              Active
+            </span>
           </div>
 
           <Link
@@ -143,7 +184,12 @@ export default function EmployerJobsPage() {
 
           <button
             type="button"
-            onClick={() => myPostsRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}
+            onClick={() =>
+              myPostsRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              })
+            }
             className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-100"
           >
             <span className="inline-flex items-center gap-2">
@@ -180,7 +226,9 @@ export default function EmployerJobsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Hiring tips</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Hiring tips
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <p>Keep job descriptions concise and outcome-focused.</p>
@@ -195,7 +243,9 @@ export default function EmployerJobsPage() {
     <>
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Dashboard stats</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Dashboard stats
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
@@ -208,19 +258,25 @@ export default function EmployerJobsPage() {
           </div>
           <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
             <span>Pending review</span>
-            <span className="font-semibold text-slate-900">{pendingReview}</span>
+            <span className="font-semibold text-slate-900">
+              {pendingReview}
+            </span>
           </div>
         </CardContent>
       </Card>
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Your activity</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Your activity
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
             <span>Needs revision</span>
-            <span className="font-semibold text-slate-900">{needsRevision}</span>
+            <span className="font-semibold text-slate-900">
+              {needsRevision}
+            </span>
           </div>
           <div className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
             <span>Filled</span>
@@ -231,7 +287,9 @@ export default function EmployerJobsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Guidance</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Guidance
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <p>Use Post a Job for new roles and Edit for updates.</p>
@@ -258,7 +316,9 @@ export default function EmployerJobsPage() {
                 <CardContent className="p-5">
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h1 className="text-[20px] font-semibold text-slate-900">Hiring Dashboard</h1>
+                      <h1 className="text-[20px] font-semibold text-slate-900">
+                        Hiring Dashboard
+                      </h1>
                       <p className="mt-1 text-sm text-slate-500">
                         Manage your job posts and review incoming applications.
                       </p>
@@ -284,7 +344,10 @@ export default function EmployerJobsPage() {
                 </AlertBanner>
               ) : null}
 
-              <Card ref={myPostsRef} className="rounded-xl border border-[#E5E7EB] shadow-none">
+              <Card
+                ref={myPostsRef}
+                className="rounded-xl border border-[#E5E7EB] shadow-none"
+              >
                 <CardHeader className="pb-3">
                   <div className="flex items-center justify-between gap-3">
                     <CardTitle className="text-[18px] font-semibold text-slate-900">
@@ -310,7 +373,9 @@ export default function EmployerJobsPage() {
                       <CardContent className="space-y-3 p-6 text-center">
                         <Sparkles className="mx-auto h-5 w-5 text-slate-400" />
                         <div>
-                          <p className="text-base font-semibold text-slate-900">No job posts yet</p>
+                          <p className="text-base font-semibold text-slate-900">
+                            No job posts yet
+                          </p>
                           <p className="mt-1 text-sm text-slate-500">
                             Create a new post to start collecting applications.
                           </p>
@@ -331,8 +396,12 @@ export default function EmployerJobsPage() {
                         <CardContent className="p-5">
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="min-w-0">
-                              <h2 className="truncate text-base font-semibold text-slate-900">{job.title}</h2>
-                              <p className="mt-1 text-sm font-medium text-slate-700">{job.company_display}</p>
+                              <h2 className="truncate text-base font-semibold text-slate-900">
+                                {job.title}
+                              </h2>
+                              <p className="mt-1 text-sm font-medium text-slate-700">
+                                {job.company_display}
+                              </p>
                               <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                                 <span className="rounded-full border border-[#D1D5DB] px-2 py-1 text-slate-700">
                                   {job.job_type.replace('_', ' ')}
@@ -343,18 +412,24 @@ export default function EmployerJobsPage() {
                                 </span>
                                 <span className="inline-flex items-center gap-1 text-slate-500">
                                   <CalendarDays className="h-3.5 w-3.5" />
-                                  Deadline: {formatDate(job.application_deadline)}
+                                  Deadline:{' '}
+                                  {formatDate(job.application_deadline)}
                                 </span>
                               </div>
                             </div>
                             <span
                               className={cn(
                                 'rounded-full border px-2 py-1 text-xs font-medium',
-                                job.status === 'pending' && 'border-amber-200 bg-amber-50 text-amber-700',
-                                job.status === 'needs_revision' && 'border-orange-200 bg-orange-50 text-orange-700',
-                                job.status === 'approved' && 'border-emerald-200 bg-emerald-50 text-emerald-700',
-                                job.status === 'rejected' && 'border-rose-200 bg-rose-50 text-rose-700',
-                                (job.status === 'filled' || job.status === 'expired') &&
+                                job.status === 'pending' &&
+                                  'border-amber-200 bg-amber-50 text-amber-700',
+                                job.status === 'needs_revision' &&
+                                  'border-orange-200 bg-orange-50 text-orange-700',
+                                job.status === 'approved' &&
+                                  'border-emerald-200 bg-emerald-50 text-emerald-700',
+                                job.status === 'rejected' &&
+                                  'border-rose-200 bg-rose-50 text-rose-700',
+                                (job.status === 'filled' ||
+                                  job.status === 'expired') &&
                                   'border-slate-200 bg-slate-100 text-slate-700'
                               )}
                             >
@@ -370,33 +445,59 @@ export default function EmployerJobsPage() {
                               />
                             </div>
                           ) : (
-                            <p className="mt-3 text-sm text-slate-600">{job.description}</p>
+                            <p className="mt-3 text-sm text-slate-600">
+                              {job.description}
+                            </p>
                           )}
 
-                          {job.status === 'needs_revision' && job.review_feedback ? (
-                            <AlertBanner variant="warning" className="mt-3" title="Review feedback">
+                          {job.status === 'needs_revision' &&
+                          job.review_feedback ? (
+                            <AlertBanner
+                              variant="warning"
+                              className="mt-3"
+                              title="Review feedback"
+                            >
                               {job.review_feedback}
                             </AlertBanner>
                           ) : null}
 
                           <div className="mt-4 flex flex-wrap gap-2">
                             <Link href={`/jobs/${job.id}/applications`}>
-                              <Button variant="outline" className="h-9 rounded-full border-[#E5E7EB]">
+                              <Button
+                                variant="outline"
+                                className="h-9 rounded-full border-[#E5E7EB]"
+                              >
                                 View applications ({job.application_count})
                               </Button>
                             </Link>
 
                             <Link href={`/jobs/new?jobId=${job.id}`}>
-                              <Button variant="outline" className="h-9 rounded-full border-[#E5E7EB]">
+                              <Button
+                                variant="outline"
+                                className="h-9 rounded-full border-[#E5E7EB]"
+                              >
                                 Edit
                               </Button>
                             </Link>
 
-                            {(job.status === 'draft' || job.status === 'needs_revision') && (
+                            <Button
+                              variant="outline"
+                              className="h-9 rounded-full border-rose-300 text-rose-700 hover:bg-rose-50"
+                              disabled={actionJobId === job.id}
+                              onClick={() => void performDelete(job.id)}
+                            >
+                              <Trash2 className="mr-2 h-4 w-4" />
+                              Delete
+                            </Button>
+
+                            {(job.status === 'draft' ||
+                              job.status === 'needs_revision') && (
                               <Button
                                 className="h-9 rounded-full bg-primary-800 text-white hover:bg-primary-900"
                                 disabled={actionJobId === job.id}
-                                onClick={() => performAction(job.id, 'resubmit')}
+                                onClick={() =>
+                                  performAction(job.id, 'resubmit')
+                                }
                               >
                                 Resubmit
                               </Button>

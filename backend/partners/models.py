@@ -1,6 +1,13 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
 from django.db import models
 
 from users.models import Profile
+
+if TYPE_CHECKING:
+    from jobs.models import Company
 
 
 class Partner(models.Model):
@@ -13,6 +20,13 @@ class Partner(models.Model):
 
     class Meta:
         db_table = "api_partner"
+
+    def sync_from_company(self, company: Company):
+        self.name = company.name
+        self.website_url = company.website or ""
+        self.is_active = (
+            company.status == company.Status.APPROVED and company.is_partner
+        )
 
 
 class DiscountOffer(models.Model):
