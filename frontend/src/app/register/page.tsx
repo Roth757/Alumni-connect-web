@@ -1,7 +1,7 @@
 'use client';
 
-import { useState, type FormEvent } from 'react';
-import { useRouter } from 'next/navigation';
+import { useEffect, useState, type FormEvent } from 'react';
+import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
 import axios from 'axios';
@@ -26,6 +26,12 @@ import {
   MIN_GRADUATION_YEAR,
   validateGraduationYear,
 } from '@/lib/graduation-year';
+import {
+  clearPendingGoogleRegistration,
+  readPendingGoogleRegistration,
+  storePendingGoogleRegistration,
+  type PendingGoogleRegistration,
+} from '@/lib/google-registration';
 
 const roleOptions = [
   { value: 'student', label: 'Current Student' },
@@ -49,20 +55,45 @@ const initialFormState = {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const { login } = useAuth();
   const [formState, setFormState] = useState(initialFormState);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [showVerificationSteps, setShowVerificationSteps] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingGoogleRegistration, setPendingGoogleRegistration] =
+    useState<PendingGoogleRegistration | null>(null);
   const googleClientId = process.env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
   const maxGraduationYear = getMaxGraduationYear();
+  const isGoogleCompletionRequested = searchParams.get('google') === 'complete';
+  const isGoogleCompletionMode = Boolean(pendingGoogleRegistration);
 
   type FormState = typeof initialFormState;
 
   const handleChange = <T extends keyof FormState>(field: T, value: FormState[T]) => {
     setFormState((prev) => ({ ...prev, [field]: value }));
   };
+
+  useEffect(() => {
+    const pending = readPendingGoogleRegistration();
+    if (!pending) {
+      setPendingGoogleRegistration(null);
+      if (isGoogleCompletionRequested) {
+        setErrorMessage('Your Google sign-in session expired. Please continue with Google again.');
+      }
+      return;
+    }
+
+    setPendingGoogleRegistration(pending);
+    setFormState((prev) => ({
+      ...prev,
+      first_name: prev.first_name || pending.firstName,
+      last_name: prev.last_name || pending.lastName,
+      email: prev.email || pending.email,
+      username: prev.username || pending.suggestedUsername,
+    }));
+  }, [isGoogleCompletionRequested]);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -83,6 +114,39 @@ export default function RegisterPage() {
     setIsSubmitting(true);
 
     try {
+      if (pendingGoogleRegistration) {
+        const payload = {
+          id_token: pendingGoogleRegistration.idToken,
+          first_name: formState.first_name,
+          last_name: formState.last_name,
+          username: formState.username || undefined,
+          role: formState.role,
+          program: formState.program,
+          graduation_year: formState.graduation_year
+            ? Number(formState.graduation_year)
+            : undefined,
+          current_occupation: formState.current_occupation,
+          contact_phone: formState.contact_phone,
+          terms_accepted: formState.terms_accepted,
+          privacy_accepted: formState.privacy_accepted,
+        };
+
+        const response = await chatApi.post('/auth/google', payload);
+        const token = response.data?.access;
+        const refreshToken = response.data?.refresh;
+
+        clearPendingGoogleRegistration();
+        setPendingGoogleRegistration(null);
+
+        if (!token) {
+          throw new Error('Missing token');
+        }
+
+        login(token, refreshToken);
+        router.push('/home');
+        return;
+      }
+
       const payload = {
         ...formState,
         graduation_year: formState.graduation_year
@@ -103,10 +167,26 @@ export default function RegisterPage() {
       }
       setFormState((prev) => ({ ...prev, password: '' }));
     } catch (error) {
-      let message = 'Unable to create your account. Please try again.';
+      let message = pendingGoogleRegistration
+        ? 'Unable to complete Google sign-in. Please try again.'
+        : 'Unable to create your account. Please try again.';
       if (axios.isAxiosError(error)) {
-        message =
-          error.response?.data?.detail || error.response?.data?.error || message;
+        const detail = error.response?.data?.detail;
+        if (
+          pendingGoogleRegistration &&
+          error.response?.status === 403 &&
+          typeof detail === 'string' &&
+          detail.toLowerCase().includes('pending')
+        ) {
+          clearPendingGoogleRegistration();
+          setPendingGoogleRegistration(null);
+          setSuccessMessage(
+            'Thanks for registering! Your account is pending approval by the alumni office.'
+          );
+          setShowVerificationSteps(true);
+          return;
+        }
+        message = detail || error.response?.data?.error || message;
       }
       setErrorMessage(message);
     } finally {
@@ -124,35 +204,11 @@ export default function RegisterPage() {
       return;
     }
 
-    if (!formState.terms_accepted || !formState.privacy_accepted) {
-      setErrorMessage('Please accept the Terms and Privacy Policy to continue.');
-      return;
-    }
-    if (!formState.program) {
-      setErrorMessage('Please select your program.');
-      return;
-    }
-    const graduationYearError = validateGraduationYear(formState.graduation_year);
-    if (graduationYearError) {
-      setErrorMessage(graduationYearError);
-      return;
-    }
-
     setIsSubmitting(true);
 
     try {
       const payload = {
         id_token: credentialResponse.credential,
-        username: formState.username || undefined,
-        role: formState.role,
-        program: formState.program,
-        graduation_year: formState.graduation_year
-          ? Number(formState.graduation_year)
-          : undefined,
-        current_occupation: formState.current_occupation,
-        contact_phone: formState.contact_phone,
-        terms_accepted: formState.terms_accepted,
-        privacy_accepted: formState.privacy_accepted,
       };
 
       const response = await chatApi.post('/auth/google', payload);
@@ -167,6 +223,27 @@ export default function RegisterPage() {
       router.push('/home');
     } catch (error) {
       if (axios.isAxiosError(error)) {
+        if (error.response?.data?.registration_required) {
+          const googleProfile = error.response.data.google_profile;
+          const pendingRegistration = {
+            idToken: credentialResponse.credential,
+            email: googleProfile?.email || '',
+            firstName: googleProfile?.first_name || '',
+            lastName: googleProfile?.last_name || '',
+            suggestedUsername: googleProfile?.suggested_username || '',
+          };
+          storePendingGoogleRegistration(pendingRegistration);
+          setPendingGoogleRegistration(pendingRegistration);
+          setFormState((prev) => ({
+            ...prev,
+            first_name: googleProfile?.first_name || prev.first_name,
+            last_name: googleProfile?.last_name || prev.last_name,
+            email: googleProfile?.email || prev.email,
+            username: googleProfile?.suggested_username || prev.username,
+          }));
+          router.replace('/register?google=complete');
+          return;
+        }
         const detail = error.response?.data?.detail;
         if (error.response?.status === 403 && detail?.toLowerCase().includes('pending')) {
           setSuccessMessage(
@@ -211,14 +288,18 @@ export default function RegisterPage() {
 
           <Card className="mt-6 border-white/30 bg-white/95 shadow-xl">
             <CardHeader>
-              <CardTitle className="text-primary-800">Create your profile</CardTitle>
+              <CardTitle className="text-primary-800">
+                {isGoogleCompletionMode ? 'Complete your Google profile' : 'Create your profile'}
+              </CardTitle>
               <CardDescription>
-                Join the AUPP alumni network and start connecting.
+                {isGoogleCompletionMode
+                  ? 'Add your academic details so we can finish your Google sign-in.'
+                  : 'Join the AUPP alumni network and start connecting.'}
               </CardDescription>
             </CardHeader>
             <CardContent>
               <form className="space-y-4" onSubmit={handleSubmit}>
-                {googleClientId ? (
+                {googleClientId && !isGoogleCompletionMode ? (
                   <div className="space-y-3">
                     <GoogleLogin
                       onSuccess={handleGoogleSuccess}
@@ -230,6 +311,15 @@ export default function RegisterPage() {
                       <span>or</span>
                       <span className="h-px flex-1 bg-gray-200" />
                     </div>
+                  </div>
+                ) : null}
+                {isGoogleCompletionMode ? (
+                  <div className="rounded-lg border border-blue-100 bg-blue-50 px-4 py-3 text-sm text-gray-700">
+                    Continuing with Google account{' '}
+                    <span className="font-medium text-primary-800">
+                      {pendingGoogleRegistration?.email}
+                    </span>
+                    .
                   </div>
                 ) : null}
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -278,7 +368,9 @@ export default function RegisterPage() {
                       type="email"
                       value={formState.email}
                       onChange={(event) => handleChange('email', event.target.value)}
-                      required
+                      className={isGoogleCompletionMode ? 'bg-gray-50' : undefined}
+                      readOnly={isGoogleCompletionMode}
+                      required={!isGoogleCompletionMode}
                     />
                   </div>
                 </div>
@@ -383,14 +475,20 @@ export default function RegisterPage() {
                     <label className="text-sm font-medium text-gray-700" htmlFor="password">
                       Password
                     </label>
-                    <Input
-                      id="password"
-                      type="password"
-                      autoComplete="new-password"
-                      value={formState.password}
-                      onChange={(event) => handleChange('password', event.target.value)}
-                      required
-                    />
+                    {isGoogleCompletionMode ? (
+                      <div className="flex h-10 items-center rounded-md border border-input bg-gray-50 px-3 text-sm text-gray-500">
+                        Secured by your Google account
+                      </div>
+                    ) : (
+                      <Input
+                        id="password"
+                        type="password"
+                        autoComplete="new-password"
+                        value={formState.password}
+                        onChange={(event) => handleChange('password', event.target.value)}
+                        required
+                      />
+                    )}
                   </div>
                 </div>
 
@@ -456,7 +554,13 @@ export default function RegisterPage() {
                   className="w-full bg-primary-800 hover:bg-primary-900"
                   disabled={isSubmitting}
                 >
-                  {isSubmitting ? 'Creating account...' : 'Create account'}
+                  {isSubmitting
+                    ? isGoogleCompletionMode
+                      ? 'Completing Google sign-in...'
+                      : 'Creating account...'
+                    : isGoogleCompletionMode
+                      ? 'Complete Google sign-in'
+                      : 'Create account'}
                 </Button>
                 <p className="text-center text-xs text-gray-500">
                   Already have access?{' '}

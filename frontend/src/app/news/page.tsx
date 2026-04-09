@@ -1,19 +1,11 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import type { JSONContent } from '@tiptap/react';
 import { useQueryClient } from '@tanstack/react-query';
-import {
-  CalendarDays,
-  Clock3,
-  MapPin,
-  PencilLine,
-  Search,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { Clock3, MapPin, PencilLine, Search, Trash2, X } from 'lucide-react';
 import { AppShell } from '@/components/layout/app-shell';
 import { ProfileLink } from '@/components/profile/profile-link';
 import { RichTextContent } from '@/components/rich-text/rich-text-content';
@@ -95,7 +87,6 @@ const PAGE_SIZE = 7;
 const STYLE_OPTIONS: Array<{ value: StyleFilter; label: string }> = [
   { value: 'all', label: 'All' },
   { value: 'news', label: 'News' },
-  { value: 'feed', label: 'Feed' },
   { value: 'event', label: 'Event' },
 ];
 
@@ -140,7 +131,7 @@ const roleCanManageNews = (role?: string | null) =>
 
 const parseStyle = (value: string | null): StyleFilter => {
   if (!value) return 'all';
-  if (['news', 'feed', 'event'].includes(value)) {
+  if (['news', 'event'].includes(value)) {
     return value as NewsPostingStyle;
   }
   return 'all';
@@ -514,21 +505,24 @@ export default function NewsPage() {
     setSuccessMessage('');
   };
 
-  const activateCreateEvent = (resetDraft = false) => {
-    setCreateMode('event');
-    setEventComposerMode('create');
-    const shouldResetDraft =
-      resetDraft || eventComposerMode === 'edit' || editingEventId !== null;
-    setEditingEventId(null);
-    setIsEventComposerOpen(false);
-    if (shouldResetDraft) {
-      setEventDraft(initialEventDraft);
-    }
-    setEventComposerError('');
-    setEventComposerSuccess('');
-    setErrorMessage('');
-    setSuccessMessage('');
-  };
+  const activateCreateEvent = useCallback(
+    (resetDraft = false) => {
+      setCreateMode('event');
+      setEventComposerMode('create');
+      const shouldResetDraft =
+        resetDraft || eventComposerMode === 'edit' || editingEventId !== null;
+      setEditingEventId(null);
+      setIsEventComposerOpen(false);
+      if (shouldResetDraft) {
+        setEventDraft(initialEventDraft);
+      }
+      setEventComposerError('');
+      setEventComposerSuccess('');
+      setErrorMessage('');
+      setSuccessMessage('');
+    },
+    [editingEventId, eventComposerMode]
+  );
 
   const openEditEvent = (event: EventItem) => {
     setEventComposerMode('edit');
@@ -943,7 +937,7 @@ export default function NewsPage() {
     if (!canManageContent) return;
     if (searchParams.get('compose') !== 'event') return;
     activateCreateEvent(true);
-  }, [canManageContent, searchParams]);
+  }, [activateCreateEvent, canManageContent, searchParams]);
 
   return (
     <AppShell title="News & events">

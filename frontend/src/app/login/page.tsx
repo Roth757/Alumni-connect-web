@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/card';
 import { chatApi } from '@/lib/chat-api';
 import { useAuth } from '@/lib/auth';
+import { storePendingGoogleRegistration } from '@/lib/google-registration';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -95,6 +96,18 @@ export default function LoginPage() {
     } catch (error) {
       let message = 'Unable to sign in with Google. Please try again.';
       if (axios.isAxiosError(error)) {
+        if (error.response?.data?.registration_required) {
+          const googleProfile = error.response.data.google_profile;
+          storePendingGoogleRegistration({
+            idToken: credentialResponse.credential,
+            email: googleProfile?.email || '',
+            firstName: googleProfile?.first_name || '',
+            lastName: googleProfile?.last_name || '',
+            suggestedUsername: googleProfile?.suggested_username || '',
+          });
+          router.push('/register?google=complete');
+          return;
+        }
         const detail = error.response?.data?.detail;
         if (
           typeof detail === 'string' &&

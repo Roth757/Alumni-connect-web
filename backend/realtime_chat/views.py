@@ -113,6 +113,20 @@ def get_boolean(value, default=False):
 
 
 def approval_status_for_role(_role):
+    workflow = "manual"
+    try:
+        from admin_panel.models import SystemSetting
+
+        setting = SystemSetting.objects.filter(
+            key="profile_approval_workflow"
+        ).values_list("value", flat=True).first()
+        if isinstance(setting, str):
+            workflow = setting.strip().lower()
+    except Exception:
+        workflow = "manual"
+
+    if workflow == "auto":
+        return Profile.ApprovalStatus.APPROVED
     return Profile.ApprovalStatus.PENDING
 
 
@@ -127,6 +141,34 @@ def build_unique_username(base_value):
         candidate = f"{trimmed}{suffix_str}"
         suffix += 1
     return candidate
+
+
+def build_google_registration_required_payload(request, token_info, user=None):
+    email = token_info.get("email", "")
+    requested_username = (
+        request.data.get("username")
+        or (user.get_username() if user else None)
+        or email.split("@")[0]
+    )
+    return {
+        "detail": "Additional profile information is required to complete Google sign-in.",
+        "registration_required": True,
+        "google_profile": {
+            "email": email,
+            "first_name": token_info.get("given_name", "") or (user.first_name if user else ""),
+            "last_name": token_info.get("family_name", "") or (user.last_name if user else ""),
+            "suggested_username": user.get_username()
+            if user
+            else build_unique_username(requested_username),
+        },
+    }
+
+
+def get_requested_name(request, field_name, fallback=""):
+    value = request.data.get(field_name)
+    if value is None:
+        return fallback
+    return str(value).strip()
 
 
 def auth_payload_from_profile(user, profile):
@@ -282,22 +324,12 @@ class GoogleAuthView(APIView):
                 )
             if email_matches:
                 user = email_matches[0]
-            else:
-                requested_username = request.data.get("username") or email.split("@")[0]
-                username = build_unique_username(requested_username)
-                user = User.objects.create_user(
-                    username=username,
-                    email=email,
-                    password=None,
-                    first_name=token_info.get("given_name", ""),
-                    last_name=token_info.get("family_name", ""),
-                )
-                created = True
+                profile = getattr(user, "profile", None)
 
-        if not created:
-            updates = []
+        if profile:
             given_name = token_info.get("given_name")
             family_name = token_info.get("family_name")
+            updates = []
             if given_name and not user.first_name:
                 user.first_name = given_name
                 updates.append("first_name")
@@ -307,8 +339,6 @@ class GoogleAuthView(APIView):
             if updates:
                 user.save(update_fields=updates)
 
-        if not profile:
-            profile = getattr(user, "profile", None)
         if profile and profile.google_subject and profile.google_subject != google_subject:
             return Response(
                 {"detail": "Google account is already linked to another profile."},
@@ -325,16 +355,33 @@ class GoogleAuthView(APIView):
 
             terms_accepted = get_boolean(request.data.get("terms_accepted"))
             privacy_accepted = get_boolean(request.data.get("privacy_accepted"))
+            program = str(request.data.get("program") or "").strip()
+            missing_required_fields = []
             if not terms_accepted:
-                return Response(
-                    {"detail": "You must accept the Terms of Service."},
-                    status=status.HTTP_400_BAD_REQUEST,
-                )
+                missing_required_fields.append("terms_accepted")
             if not privacy_accepted:
-                return Response(
-                    {"detail": "You must accept the Privacy Policy."},
-                    status=status.HTTP_400_BAD_REQUEST,
+                missing_required_fields.append("privacy_accepted")
+            if not program:
+                missing_required_fields.append("program")
+            if missing_required_fields:
+                payload = build_google_registration_required_payload(
+                    request,
+                    token_info,
+                    user=user,
                 )
+                payload["missing_fields"] = missing_required_fields
+                return Response(payload, status=status.HTTP_400_BAD_REQUEST)
+
+            requested_first_name = get_requested_name(
+                request,
+                "first_name",
+                token_info.get("given_name", "") or (user.first_name if user else ""),
+            )
+            requested_last_name = get_requested_name(
+                request,
+                "last_name",
+                token_info.get("family_name", "") or (user.last_name if user else ""),
+            )
 
             directory_visibility = request.data.get(
                 "directory_visibility", Profile.DirectoryVisibility.ALUMNI
@@ -355,26 +402,49 @@ class GoogleAuthView(APIView):
                         status=status.HTTP_400_BAD_REQUEST,
                     )
 
-            profile = Profile.objects.create(
-                user=user,
-                role=role,
-                approval_status=approval_status_for_role(role),
-                program=request.data.get("program", ""),
-                graduation_year=graduation_year,
-                current_occupation=request.data.get("current_occupation", ""),
-                contact_email=request.data.get("contact_email") or email,
-                contact_phone=request.data.get("contact_phone", ""),
-                directory_visibility=directory_visibility,
-                share_email=get_boolean(request.data.get("share_email")),
-                share_phone=get_boolean(request.data.get("share_phone")),
-                allow_messages=get_boolean(request.data.get("allow_messages"), default=True),
-                notify_email=get_boolean(request.data.get("notify_email"), default=True),
-                notify_sms=get_boolean(request.data.get("notify_sms")),
-                notify_in_app=get_boolean(request.data.get("notify_in_app"), default=True),
-                google_subject=google_subject,
-                terms_accepted_at=timezone.now() if terms_accepted else None,
-                privacy_policy_accepted_at=timezone.now() if privacy_accepted else None,
-            )
+            with transaction.atomic():
+                if not user:
+                    requested_username = request.data.get("username") or email.split("@")[0]
+                    username = build_unique_username(requested_username)
+                    user = User.objects.create_user(
+                        username=username,
+                        email=email,
+                        password=None,
+                        first_name=requested_first_name,
+                        last_name=requested_last_name,
+                    )
+                    created = True
+                else:
+                    updates = []
+                    if requested_first_name and user.first_name != requested_first_name:
+                        user.first_name = requested_first_name
+                        updates.append("first_name")
+                    if requested_last_name and user.last_name != requested_last_name:
+                        user.last_name = requested_last_name
+                        updates.append("last_name")
+                    if updates:
+                        user.save(update_fields=updates)
+
+                profile = Profile.objects.create(
+                    user=user,
+                    role=role,
+                    approval_status=approval_status_for_role(role),
+                    program=program,
+                    graduation_year=graduation_year,
+                    current_occupation=request.data.get("current_occupation", ""),
+                    contact_email=request.data.get("contact_email") or email,
+                    contact_phone=request.data.get("contact_phone", ""),
+                    directory_visibility=directory_visibility,
+                    share_email=get_boolean(request.data.get("share_email")),
+                    share_phone=get_boolean(request.data.get("share_phone")),
+                    allow_messages=get_boolean(request.data.get("allow_messages"), default=True),
+                    notify_email=get_boolean(request.data.get("notify_email"), default=True),
+                    notify_sms=get_boolean(request.data.get("notify_sms")),
+                    notify_in_app=get_boolean(request.data.get("notify_in_app"), default=True),
+                    google_subject=google_subject,
+                    terms_accepted_at=timezone.now() if terms_accepted else None,
+                    privacy_policy_accepted_at=timezone.now() if privacy_accepted else None,
+                )
         elif not profile.google_subject:
             profile.google_subject = google_subject
             profile.save(update_fields=["google_subject"])

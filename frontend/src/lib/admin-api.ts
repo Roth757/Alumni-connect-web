@@ -250,7 +250,7 @@ export const unsuspendAdminUser = async (profileId: number) => {
   return response.data;
 };
 
-export const softDeleteAdminUser = async (profileId: number) => {
+export const deleteAdminUser = async (profileId: number) => {
   await api.delete(`/admin/users/${profileId}/`);
 };
 
