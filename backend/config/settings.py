@@ -141,7 +141,7 @@ BENEFITS_TIME_ZONE = os.getenv("DJANGO_BENEFITS_TIME_ZONE", "Asia/Phnom_Penh")
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = Path(os.getenv("DJANGO_STATIC_ROOT", str(BASE_DIR / "static")))
 MEDIA_URL = os.getenv("DJANGO_MEDIA_URL", "/media/")
 
