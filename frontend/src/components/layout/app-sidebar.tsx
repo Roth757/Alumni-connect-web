@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo } from 'react';
+import { type CSSProperties, useMemo } from 'react';
 import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
@@ -16,7 +16,11 @@ import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import { ProfileLink } from '@/components/profile/profile-link';
 import { getAvatarSrc } from '@/lib/identity';
 import { cn } from '@/lib/utils';
+import { SidebarBrand } from '@/components/layout/sidebar-brand';
 import auppLogo from '../../../public/images/aupp-logo.png';
+
+export const SIDEBAR_COLLAPSED_WIDTH = 140;
+export const SIDEBAR_EXPANDED_WIDTH = 304;
 
 type AppSidebarProps = {
   collapsed: boolean;
@@ -34,6 +38,9 @@ export function AppSidebar({
   const pathname = usePathname();
   const { data: profileData } = useProfileMe();
   const role = profileData?.profile?.role || null;
+  const sidebarStyle = {
+    '--sidebar-width': `${collapsed ? SIDEBAR_COLLAPSED_WIDTH : SIDEBAR_EXPANDED_WIDTH}px`,
+  } as CSSProperties;
 
   const quickLinks = useMemo(
     () => getNavItemsByGroup('quick-links', role),
@@ -62,12 +69,36 @@ export function AppSidebar({
   }, [profileData]);
 
   const showAdminSection = isAdminRole(role) && adminLinks.length > 0;
+  const roleLabel = role
+    ? role
+        .split(/[_-]/)
+        .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+        .join(' ')
+    : null;
 
   const handleNavigate = () => {
     if (isMobileOpen) {
       onCloseMobile();
     }
   };
+
+  const toggleButton = (
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      onClick={onToggleCollapse}
+      aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      className="hidden h-10 w-10 shrink-0 rounded-2xl border border-border/70 bg-background/80 text-muted-foreground shadow-sm backdrop-blur transition-[background-color,color,border-color,transform] duration-200 hover:-translate-y-0.5 hover:bg-accent/80 hover:text-foreground focus-visible:ring-primary-500 lg:inline-flex"
+    >
+      {collapsed ? (
+        <ChevronRight className="h-4 w-4" />
+      ) : (
+        <ChevronLeft className="h-4 w-4" />
+      )}
+    </Button>
+  );
 
   const renderNavLink = (item: NavItem) => {
     const Icon = item.icon;
@@ -79,156 +110,183 @@ export function AppSidebar({
         onClick={handleNavigate}
         aria-label={item.label}
         aria-current={isActive ? 'page' : undefined}
+        title={item.label}
         className={cn(
-          'group relative flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
-          isActive ? 'bg-primary-50 text-primary-900' : 'hover:bg-accent',
-          collapsed && 'lg:justify-center lg:px-2'
+          'group relative flex min-h-11 items-center overflow-hidden rounded-2xl text-sm font-medium transition-[background-color,color,box-shadow] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
+          collapsed
+            ? 'mx-auto w-[3.75rem] justify-center px-0'
+            : 'gap-3 px-3 py-2.5',
+          isActive
+            ? 'bg-primary-50 text-primary-900 shadow-sm ring-1 ring-primary-100'
+            : 'text-foreground hover:bg-accent/80'
         )}
       >
         <span
           className={cn(
-            'absolute left-0 top-0 h-full w-1 rounded-r-xl bg-primary-700 transition-opacity',
+            'absolute left-0 top-1/2 h-6 w-1 -translate-y-1/2 rounded-r-full bg-primary-700 transition-opacity',
             isActive ? 'opacity-100' : 'opacity-0 group-hover:opacity-40'
           )}
         />
         <Icon
           className={cn(
-            'h-5 w-5',
+            'h-5 w-5 shrink-0',
             isActive ? 'text-primary-700' : 'text-muted-foreground'
           )}
         />
-        <span className={cn('truncate', collapsed && 'lg:hidden')}>{item.label}</span>
+        <span className={cn('min-w-0 truncate', collapsed && 'hidden')}>
+          {item.label}
+        </span>
       </Link>
+    );
+  };
+
+  const renderNavSection = (title: string, items: NavItem[]) => {
+    if (!items.length) {
+      return null;
+    }
+
+    return (
+      <section key={title} className="space-y-2">
+        <p
+          className={cn(
+            'px-2 text-[11px] font-semibold uppercase tracking-[0.18em] text-muted-foreground',
+            collapsed && 'hidden'
+          )}
+        >
+          {title}
+        </p>
+        <div className="space-y-1.5">{items.map(renderNavLink)}</div>
+      </section>
     );
   };
 
   return (
     <aside
+      style={sidebarStyle}
       className={cn(
         'fixed inset-y-0 left-0 z-40 flex flex-col border-r border-border bg-background/95 shadow-sm backdrop-blur transition-[width,transform] duration-300',
-        collapsed ? 'w-[84px]' : 'w-[280px]',
+        'w-[304px] lg:w-[var(--sidebar-width)]',
         isMobileOpen ? 'translate-x-0' : '-translate-x-full',
         'lg:translate-x-0'
       )}
       aria-label="Primary navigation"
     >
-      <div
-        className={cn(
-          'flex items-center gap-3 px-4 py-4',
-          collapsed && 'lg:justify-center lg:px-3'
-        )}
-      >
-        <Link
-          href="/home"
-          className="flex items-center gap-3"
-          onClick={handleNavigate}
-          aria-label="Alumni Connect dashboard"
-        >
-          <Image
-            src={auppLogo}
-            alt="AUPP Logo"
-            width={40}
-            height={40}
-            className="h-10 w-10"
-          />
-          <div className={cn('flex flex-col', collapsed && 'lg:hidden')}>
-            <span className="text-sm font-semibold text-primary-800">
-              Alumni Connect
-            </span>
-            <span className="text-xs text-slate-500">AUPP</span>
-          </div>
-        </Link>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+      <div className={cn('pb-4 pt-4', collapsed ? 'px-2' : 'px-3')}>
+        <div
           className={cn(
-            'ml-auto hidden text-muted-foreground hover:bg-accent lg:inline-flex',
-            collapsed && 'lg:ml-0'
+            'rounded-[28px] border border-border/70 bg-gradient-to-b from-primary-50/70 via-background to-background shadow-sm',
+            collapsed ? 'px-2 py-3' : 'px-3.5 py-3.5'
           )}
         >
           {collapsed ? (
-            <ChevronRight className="h-4 w-4" />
+            <div className="mx-auto flex w-full items-center justify-center gap-2">
+              <SidebarBrand
+                collapsed
+                title="Alumni Connect"
+                subtitle="AUPP alumni network"
+                logoSrc={auppLogo}
+                logoAlt="AUPP logo"
+                onClick={handleNavigate}
+              />
+              <div className="flex size-10 shrink-0 items-center justify-center">
+                {toggleButton}
+              </div>
+            </div>
           ) : (
-            <ChevronLeft className="h-4 w-4" />
+            <div className="space-y-3">
+              <div className="flex items-start gap-3">
+                <SidebarBrand
+                  collapsed={false}
+                  title="Alumni Connect"
+                  subtitle="AUPP alumni network"
+                  logoSrc={auppLogo}
+                  logoAlt="AUPP logo"
+                  onClick={handleNavigate}
+                  className="flex-1"
+                />
+                <div className="flex shrink-0 items-start justify-end pt-0.5">
+                  {toggleButton}
+                </div>
+              </div>
+
+              <p className="text-xs leading-5 text-muted-foreground">
+                Stay close to alumni updates, opportunities, and community
+                activity.
+              </p>
+            </div>
           )}
-        </Button>
+        </div>
       </div>
 
-      <div className="px-3 pb-3">
+      <div className={cn('pb-4', collapsed ? 'px-3.5' : 'px-3')}>
         <ProfileLink
           username={viewer.username}
           onClick={handleNavigate}
           className={cn(
-            'flex items-center gap-3 rounded-xl border border-border bg-muted/40 px-3 py-2 text-left transition-colors hover:bg-muted/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
-            collapsed && 'lg:justify-center lg:px-2'
+            'block rounded-2xl border border-border/70 bg-muted/30 transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2',
+            collapsed ? 'px-3.5 py-3' : 'px-3 py-3'
           )}
           title={viewer.displayName}
         >
-          <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-full bg-muted">
-            <Image
-              src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
-              alt={viewer.displayName}
-              fill
-              sizes="40px"
-              className="object-cover"
-            />
-          </span>
-          <span className={cn('min-w-0', collapsed && 'lg:hidden')}>
-            <span className="block truncate text-sm font-medium text-foreground">
-              {viewer.displayName}
+          <span
+            className={cn(
+              'flex',
+              collapsed
+                ? 'flex-col items-center gap-2 text-center'
+                : 'items-center gap-3'
+            )}
+          >
+            <span
+              className={cn(
+                'relative block aspect-square shrink-0 overflow-hidden rounded-2xl bg-muted ring-1 ring-black/5',
+                collapsed ? 'size-12' : 'size-11'
+              )}
+            >
+              <Image
+                src={getAvatarSrc(viewer.avatarUrl, viewer.avatarVersion)}
+                alt={viewer.displayName}
+                fill
+                sizes={collapsed ? '48px' : '44px'}
+                className="block object-cover object-center"
+              />
             </span>
-            <span className="block truncate text-xs text-muted-foreground">
-              {viewer.subtitle}
+            <span className={cn('min-w-0 flex-1', collapsed && 'hidden')}>
+              <span className="block truncate text-sm font-medium text-foreground">
+                {viewer.displayName}
+              </span>
+              <span className="mt-0.5 block truncate text-xs text-muted-foreground">
+                {viewer.subtitle}
+              </span>
             </span>
+            {!collapsed && roleLabel ? (
+              <span className="shrink-0 rounded-full bg-primary-50 px-2 py-1 text-[11px] font-semibold uppercase tracking-wide text-primary-700">
+                {roleLabel}
+              </span>
+            ) : null}
           </span>
         </ProfileLink>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-6">
-        <div className="space-y-4">
-          <div>
-            <p
-              className={cn(
-                'px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground',
-                collapsed && 'lg:hidden'
-              )}
-            >
-              Quick links
-            </p>
-            <div className="mt-2 space-y-1">{quickLinks.map(renderNavLink)}</div>
-          </div>
-
-          {networkingLinks.length ? (
-            <div>
-              <p
-                className={cn(
-                  'px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground',
-                  collapsed && 'lg:hidden'
-                )}
-              >
-                Networking shortcuts
-              </p>
-              <div className="mt-2 space-y-1">{networkingLinks.map(renderNavLink)}</div>
-            </div>
-          ) : null}
-
-          {showAdminSection ? (
-            <div>
-              <p
-                className={cn(
-                  'px-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground',
-                  collapsed && 'lg:hidden'
-                )}
-              >
-                Admin
-              </p>
-              <div className="mt-2 space-y-1">{adminLinks.map(renderNavLink)}</div>
-            </div>
-          ) : null}
+      <nav
+        className={cn(
+          'flex min-h-0 flex-1 flex-col pb-4',
+          collapsed ? 'px-3.5' : 'px-3'
+        )}
+      >
+        <div
+          className={cn(
+            'min-h-0 flex-1 space-y-5 overflow-y-auto',
+            collapsed ? 'px-0' : 'pr-1'
+          )}
+        >
+          {renderNavSection('Quick links', quickLinks)}
+          {renderNavSection('Networking shortcuts', networkingLinks)}
         </div>
+        {showAdminSection ? (
+          <div className="mt-4 border-t border-border/70 pt-4">
+            {renderNavSection('Admin', adminLinks)}
+          </div>
+        ) : null}
       </nav>
     </aside>
   );
