@@ -171,43 +171,8 @@ export function AppSidebar({
       )}
       aria-label="Primary navigation"
     >
-<<<<<<< HEAD
-      <div
-        className={cn(
-          'flex items-center gap-3 px-4 py-4',
-          collapsed && 'lg:justify-center lg:px-3 lg: '
-        )}
-      >
-        <Link
-          href="/home"
-          className="flex items-center gap-3"
-          onClick={handleNavigate}
-          aria-label="Alumni Connect dashboard"
-        >
-          <Image
-            src={auppLogo}
-            alt="AUPP Logo"
-            width={40}
-            height={40}
-            className="h-10 w-10"
-          />
-          <div className={cn('flex flex-col', collapsed && 'lg:hidden')}>
-            <span className="text-sm font-semibold text-primary-800">
-              Alumni Connect
-            </span>
-            <span className="text-xs text-slate-500">AUPP</span>
-          </div>
-        </Link>
-        <Button
-          type="button"
-          variant="ghost"
-          size="icon"
-          onClick={onToggleCollapse}
-          aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-=======
       <div className={cn('pb-4 pt-4', collapsed ? 'px-2' : 'px-3')}>
         <div
->>>>>>> a582b4827bdb9ccb795f24823532a74148c566b8
           className={cn(
             'rounded-[28px] border border-border/70 bg-gradient-to-b from-primary-50/70 via-background to-background shadow-sm',
             collapsed ? 'px-2 py-3' : 'px-3.5 py-3.5'
