@@ -23,6 +23,12 @@ import { Input } from '@/components/ui/input';
 import { fetchProfileMe, type ProfileMeResponse } from '@/lib/feed';
 import { useEvents } from '@/lib/hooks/use-api';
 import { getAvatarSrc } from '@/lib/identity';
+import {
+  formatApiDate,
+  isApiDateExpired,
+  isApiDateWithinDays,
+  parseApiDateTimestamp,
+} from '@/lib/offer-validity';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
 
@@ -142,12 +148,6 @@ const normalize = (value?: string | null) =>
     .trim()
     .toLowerCase();
 
-const toTimestamp = (value?: string | null) => {
-  if (!value) return Number.NaN;
-  const timestamp = new Date(value).getTime();
-  return Number.isNaN(timestamp) ? Number.NaN : timestamp;
-};
-
 const includesAny = (text: string, terms: string[]) =>
   terms.some((term) => text.includes(term));
 
@@ -180,33 +180,19 @@ const isOnlineOffer = (offer: DiscountOffer) => {
 };
 
 const isNewOffer = (offer: DiscountOffer, windowDays = 14) => {
-  const createdAt = toTimestamp(offer.created_at);
+  const createdAt = parseApiDateTimestamp(offer.created_at);
   if (Number.isNaN(createdAt)) return false;
   return Date.now() - createdAt <= windowDays * 24 * 60 * 60 * 1000;
 };
 
-const isExpiredOffer = (offer: DiscountOffer) => {
-  const expiry = toTimestamp(offer.valid_to);
-  if (Number.isNaN(expiry)) return false;
-  return expiry < Date.now();
-};
+const isExpiredOffer = (offer: DiscountOffer) =>
+  isApiDateExpired(offer.valid_to);
 
 const isExpiringSoonOffer = (offer: DiscountOffer, windowDays = 10) => {
-  const expiry = toTimestamp(offer.valid_to);
-  if (Number.isNaN(expiry)) return false;
-  if (expiry < Date.now()) return false;
-  return expiry - Date.now() <= windowDays * 24 * 60 * 60 * 1000;
+  return isApiDateWithinDays(offer.valid_to, windowDays);
 };
 
-const formatShortDate = (value?: string | null) => {
-  const timestamp = toTimestamp(value);
-  if (Number.isNaN(timestamp)) return 'Date TBD';
-  return new Date(timestamp).toLocaleDateString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
-};
+const formatShortDate = (value?: string | null) => formatApiDate(value);
 
 const formatValidity = (offer: DiscountOffer) => {
   if (offer.valid_to) {
@@ -544,16 +530,20 @@ export default function DiscountsPage() {
     if (sortBy === 'newest') {
       return [...next].sort(
         (left, right) =>
-          toTimestamp(right.created_at) - toTimestamp(left.created_at)
+          parseApiDateTimestamp(right.created_at) -
+          parseApiDateTimestamp(left.created_at)
       );
     }
 
     if (sortBy === 'ending-soon') {
       return [...next].sort((left, right) => {
-        const leftExpiry = toTimestamp(left.valid_to);
-        const rightExpiry = toTimestamp(right.valid_to);
+        const leftExpiry = parseApiDateTimestamp(left.valid_to);
+        const rightExpiry = parseApiDateTimestamp(right.valid_to);
         if (Number.isNaN(leftExpiry) && Number.isNaN(rightExpiry)) {
-          return toTimestamp(right.created_at) - toTimestamp(left.created_at);
+          return (
+            parseApiDateTimestamp(right.created_at) -
+            parseApiDateTimestamp(left.created_at)
+          );
         }
         if (Number.isNaN(leftExpiry)) return 1;
         if (Number.isNaN(rightExpiry)) return -1;
@@ -573,7 +563,10 @@ export default function DiscountsPage() {
       };
       const scoreDiff = score(right) - score(left);
       if (scoreDiff !== 0) return scoreDiff;
-      return toTimestamp(right.created_at) - toTimestamp(left.created_at);
+      return (
+        parseApiDateTimestamp(right.created_at) -
+        parseApiDateTimestamp(left.created_at)
+      );
     });
   }, [
     activeCategory,

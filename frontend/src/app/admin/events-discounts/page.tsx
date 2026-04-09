@@ -13,7 +13,15 @@ import api from '@/lib/api';
 import { useEvents, type EventItem } from '@/lib/hooks/use-api';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 
-type Partner = {
+type PartnerCompany = {
+  id: number;
+  name: string;
+  website: string;
+  is_partner: boolean;
+  status: 'pending' | 'approved' | 'rejected';
+};
+
+type OfferPartnerDetail = {
   id: number;
   name: string;
   description: string;
@@ -36,7 +44,7 @@ type DiscountOffer = {
   valid_to: string | null;
   is_active: boolean;
   discount_label?: string;
-  partner_detail?: Partner;
+  partner_detail?: OfferPartnerDetail;
 };
 
 type CheckInResponse = {
@@ -64,25 +72,19 @@ export default function AdminEventsDiscountsPage() {
 
   const { data: events = [] } = useEvents({}, canCheckIn);
 
-  const [partners, setPartners] = useState<Partner[]>([]);
+  const [partners, setPartners] = useState<PartnerCompany[]>([]);
   const [offers, setOffers] = useState<DiscountOffer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
+  const [partnersLoadError, setPartnersLoadError] = useState('');
+  const [offersLoadError, setOffersLoadError] = useState('');
 
-  const [isSavingPartner, setIsSavingPartner] = useState(false);
   const [isSavingOffer, setIsSavingOffer] = useState(false);
   const [isCheckingIn, setIsCheckingIn] = useState(false);
 
-  const [partnerForm, setPartnerForm] = useState({
-    name: '',
-    description: '',
-    website_url: '',
-    is_active: true,
-  });
-
   const [offerForm, setOfferForm] = useState({
-    partner: '',
+    company: '',
     title: '',
     description: '',
     terms: '',
@@ -108,24 +110,49 @@ export default function AdminEventsDiscountsPage() {
 
   const loadData = async () => {
     setIsLoading(true);
-    setErrorMessage('');
+    setPartnersLoadError('');
+    setOffersLoadError('');
 
-    try {
-      const [partnersResponse, offersResponse] = await Promise.all([
-        api.get('/partners/'),
-        api.get('/discounts/offers/'),
-      ]);
+    const [partnersResult, offersResult] = await Promise.allSettled([
+      api.get('/companies/'),
+      api.get('/discounts/offers/'),
+    ]);
+
+    if (partnersResult.status === 'fulfilled') {
       setPartners(
-        Array.isArray(partnersResponse.data) ? partnersResponse.data : []
+        Array.isArray(partnersResult.value.data)
+          ? partnersResult.value.data.filter(
+              (partner): partner is PartnerCompany =>
+                Boolean(partner) &&
+                partner.status === 'approved' &&
+                partner.is_partner
+            )
+          : []
       );
-      setOffers(Array.isArray(offersResponse.data) ? offersResponse.data : []);
-    } catch (error) {
-      setErrorMessage(
-        parseError(error, 'Unable to load admin Events & Discounts data.')
+    } else {
+      setPartners([]);
+      setPartnersLoadError(
+        parseError(
+          partnersResult.reason,
+          'Unable to load partner companies from Jobs.'
+        )
       );
-    } finally {
-      setIsLoading(false);
     }
+
+    if (offersResult.status === 'fulfilled') {
+      setOffers(
+        Array.isArray(offersResult.value.data) ? offersResult.value.data : []
+      );
+    } else {
+      setOffers([]);
+      setOffersLoadError(
+        parseError(
+          offersResult.reason,
+          'Unable to load recent discount offers.'
+        )
+      );
+    }
+    setIsLoading(false);
   };
 
   useEffect(() => {
@@ -136,40 +163,7 @@ export default function AdminEventsDiscountsPage() {
     void loadData();
   }, [canManageDiscounts, canCheckIn]);
 
-  const partnerOptions = useMemo(
-    () => partners.filter((partner) => partner.is_active),
-    [partners]
-  );
-
-  const handleCreatePartner = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    if (!canManageDiscounts) return;
-
-    setIsSavingPartner(true);
-    setErrorMessage('');
-    setSuccessMessage('');
-
-    try {
-      await api.post('/partners/', {
-        name: partnerForm.name.trim(),
-        description: partnerForm.description.trim(),
-        website_url: partnerForm.website_url.trim(),
-        is_active: partnerForm.is_active,
-      });
-      setPartnerForm({
-        name: '',
-        description: '',
-        website_url: '',
-        is_active: true,
-      });
-      setSuccessMessage('Partner company added.');
-      await loadData();
-    } catch (error) {
-      setErrorMessage(parseError(error, 'Unable to create partner company.'));
-    } finally {
-      setIsSavingPartner(false);
-    }
-  };
+  const partnerOptions = useMemo(() => partners, [partners]);
 
   const handleCreateOffer = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -181,7 +175,7 @@ export default function AdminEventsDiscountsPage() {
 
     try {
       await api.post('/discounts/offers/', {
-        partner: Number(offerForm.partner),
+        company: Number(offerForm.company),
         title: offerForm.title.trim(),
         description: offerForm.description.trim(),
         terms: offerForm.terms.trim(),
@@ -290,8 +284,8 @@ export default function AdminEventsDiscountsPage() {
                   Events & Discounts Admin
                 </h1>
                 <p className="text-sm text-slate-600">
-                  Add partner companies, publish alumni discounts, and process
-                  event check-ins.
+                  Use approved partner companies from Jobs, publish alumni
+                  discounts, and process event check-ins.
                 </p>
                 <div className="flex flex-wrap gap-2">
                   <Link href="/events-discounts">
@@ -326,97 +320,27 @@ export default function AdminEventsDiscountsPage() {
             ) : null}
 
             {canManageDiscounts ? (
-              <div className="grid gap-4 xl:grid-cols-2">
+              <div className="grid gap-4">
                 <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
                   <CardHeader className="pb-2">
                     <CardTitle className="text-base font-semibold text-slate-900">
-                      Add partner company
-                    </CardTitle>
-                  </CardHeader>
-                  <CardContent className="pt-0">
-                    <form className="space-y-3" onSubmit={handleCreatePartner}>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Company name
-                        </label>
-                        <Input
-                          value={partnerForm.name}
-                          onChange={(event) =>
-                            setPartnerForm((previous) => ({
-                              ...previous,
-                              name: event.target.value,
-                            }))
-                          }
-                          placeholder="Partner company name"
-                          required
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Description
-                        </label>
-                        <textarea
-                          value={partnerForm.description}
-                          onChange={(event) =>
-                            setPartnerForm((previous) => ({
-                              ...previous,
-                              description: event.target.value,
-                            }))
-                          }
-                          className="min-h-24 w-full rounded-md border border-[#D1D5DB] bg-white px-3 py-2 text-sm"
-                          placeholder="What alumni members can expect from this partner"
-                        />
-                      </div>
-                      <div>
-                        <label className="mb-1 block text-xs font-medium text-slate-600">
-                          Website
-                        </label>
-                        <Input
-                          value={partnerForm.website_url}
-                          onChange={(event) =>
-                            setPartnerForm((previous) => ({
-                              ...previous,
-                              website_url: event.target.value,
-                            }))
-                          }
-                          placeholder="https://partner.example"
-                        />
-                      </div>
-                      <label className="inline-flex items-center gap-2 text-sm text-slate-700">
-                        <input
-                          type="checkbox"
-                          checked={partnerForm.is_active}
-                          onChange={(event) =>
-                            setPartnerForm((previous) => ({
-                              ...previous,
-                              is_active: event.target.checked,
-                            }))
-                          }
-                        />
-                        Active partner
-                      </label>
-                      <Button
-                        type="submit"
-                        disabled={isSavingPartner || !partnerForm.name.trim()}
-                        className="h-10 rounded-full bg-primary-800 px-5 text-white hover:bg-primary-900"
-                      >
-                        {isSavingPartner ? 'Saving...' : 'Add partner'}
-                      </Button>
-                    </form>
-                  </CardContent>
-                </Card>
-
-                <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base font-semibold text-slate-900">
-                      Current partners
+                      Partner companies
                     </CardTitle>
                   </CardHeader>
                   <CardContent className="space-y-2 pt-0 text-sm">
+                    {partnersLoadError ? (
+                      <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                        {partnersLoadError}
+                      </p>
+                    ) : null}
                     {isLoading ? (
-                      <p className="text-slate-500">Loading partners...</p>
+                      <p className="text-slate-500">
+                        Loading partner companies...
+                      </p>
                     ) : partners.length === 0 ? (
-                      <p className="text-slate-500">No partners yet.</p>
+                      <p className="text-slate-500">
+                        No approved partner companies yet.
+                      </p>
                     ) : (
                       partners.map((partner) => (
                         <div
@@ -427,10 +351,7 @@ export default function AdminEventsDiscountsPage() {
                             {partner.name}
                           </p>
                           <p className="text-xs text-slate-500">
-                            {partner.website_url || 'No website'}
-                          </p>
-                          <p className="mt-1 text-xs text-slate-500">
-                            {partner.is_active ? 'Active' : 'Inactive'}
+                            {partner.website || 'No website'}
                           </p>
                         </div>
                       ))
@@ -457,23 +378,26 @@ export default function AdminEventsDiscountsPage() {
                         Partner company
                       </label>
                       <select
-                        value={offerForm.partner}
+                        value={offerForm.company}
                         onChange={(event) =>
                           setOfferForm((previous) => ({
                             ...previous,
-                            partner: event.target.value,
+                            company: event.target.value,
                           }))
                         }
                         className="h-10 w-full rounded-md border border-[#D1D5DB] bg-white px-3 text-sm"
                         required
                       >
-                        <option value="">Select partner</option>
+                        <option value="">Select partner company</option>
                         {partnerOptions.map((partner) => (
                           <option key={partner.id} value={partner.id}>
                             {partner.name}
                           </option>
                         ))}
                       </select>
+                      <p className="mt-1 text-xs text-slate-500">
+                        Partner companies are managed in Jobs.
+                      </p>
                     </div>
                     <div>
                       <label className="mb-1 block text-xs font-medium text-slate-600">
@@ -668,7 +592,7 @@ export default function AdminEventsDiscountsPage() {
                         type="submit"
                         disabled={
                           isSavingOffer ||
-                          !offerForm.partner ||
+                          !offerForm.company ||
                           !offerForm.title.trim() ||
                           !offerForm.description.trim()
                         }
@@ -808,7 +732,11 @@ export default function AdminEventsDiscountsPage() {
                 </CardTitle>
               </CardHeader>
               <CardContent className="space-y-2 pt-0 text-sm">
-                {isLoading ? (
+                {offersLoadError ? (
+                  <p className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-700">
+                    {offersLoadError}
+                  </p>
+                ) : isLoading ? (
                   <p className="text-slate-500">Loading offers...</p>
                 ) : offers.length === 0 ? (
                   <p className="text-slate-500">

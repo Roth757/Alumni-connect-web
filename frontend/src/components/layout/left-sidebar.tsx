@@ -67,10 +67,6 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
     () => getNavItemsByGroup('quick-links', role),
     [role]
   );
-  const networkingLinks = useMemo(
-    () => getNavItemsByGroup('networking', role),
-    [role]
-  );
   const adminLinks = useMemo(() => getNavItemsByGroup('admin', role), [role]);
 
   const renderLink = (item: NavItem) => {
@@ -128,31 +124,6 @@ export function LeftSidebar({ viewer: viewerProp, role: roleProp }: LeftSidebarP
         </CardHeader>
         <CardContent className="space-y-3">
           <div className="space-y-1">{quickLinks.map(renderLink)}</div>
-
-          <div className="rounded-lg border border-border p-3">
-            <div className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Networking hub
-            </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              {networkingLinks.map((item) => {
-                const isActive = isNavItemActive(item, pathname);
-                return (
-                  <Link
-                    key={item.id}
-                    href={item.href}
-                    className={cn(
-                      'rounded-full border px-3 py-1 text-xs font-medium transition-colors',
-                      isActive
-                        ? 'border-primary-200 bg-primary-50 text-primary-700'
-                        : 'border-border text-muted-foreground hover:border-primary-200 hover:text-primary-700'
-                    )}
-                  >
-                    {item.label.replace(' hub', '')}
-                  </Link>
-                );
-              })}
-            </div>
-          </div>
 
           {isAdmin ? (
             <div className="space-y-1">{adminLinks.map(renderLink)}</div>
