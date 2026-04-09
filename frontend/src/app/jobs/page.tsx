@@ -81,6 +81,9 @@ export default function JobsPage() {
 
   const [draftFilters, setDraftFilters] = useState<JobFilters>({});
   const [filters, setFilters] = useState<JobFilters>({});
+  const [resultsView, setResultsView] = useState<'current' | 'closed'>(
+    'current'
+  );
 
   const { data: jobs = [], isLoading, error } = useJobs(filters);
 
@@ -99,6 +102,15 @@ export default function JobsPage() {
   );
 
   const jobsCount = visibleJobs.length;
+  const currentJobs = useMemo(
+    () => visibleJobs.filter((job) => job.can_apply),
+    [visibleJobs]
+  );
+  const closedJobs = useMemo(
+    () => visibleJobs.filter((job) => !job.can_apply),
+    [visibleJobs]
+  );
+  const displayedJobs = resultsView === 'current' ? currentJobs : closedJobs;
   const internshipsCount = useMemo(
     () => visibleJobs.filter((job) => job.job_type === 'internship').length,
     [visibleJobs]
@@ -394,10 +406,55 @@ export default function JobsPage() {
                         : 'Approved opportunities currently visible to the alumni community.'
                     }
                     action={
-                      <JobsBadge tone="neutral">{jobsCount} results</JobsBadge>
+                      <JobsBadge tone="neutral">
+                        {displayedJobs.length} shown
+                      </JobsBadge>
                     }
                     contentClassName="space-y-4"
                   >
+                    <div className="flex flex-col gap-3 border-b border-slate-200 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                      <div className="inline-flex w-full rounded-2xl border border-slate-200 bg-slate-50 p-1 sm:w-auto">
+                        <button
+                          type="button"
+                          onClick={() => setResultsView('current')}
+                          aria-pressed={resultsView === 'current'}
+                          className={cn(
+                            'inline-flex flex-1 items-center justify-center rounded-[14px] px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:flex-none',
+                            resultsView === 'current'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
+                          )}
+                        >
+                          Current jobs
+                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                            {currentJobs.length}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setResultsView('closed')}
+                          aria-pressed={resultsView === 'closed'}
+                          className={cn(
+                            'inline-flex flex-1 items-center justify-center rounded-[14px] px-3.5 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 sm:flex-none',
+                            resultsView === 'closed'
+                              ? 'bg-white text-slate-900 shadow-sm'
+                              : 'text-slate-600 hover:text-slate-900'
+                          )}
+                        >
+                          Passed deadline
+                          <span className="ml-2 rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600">
+                            {closedJobs.length}
+                          </span>
+                        </button>
+                      </div>
+
+                      <p className="text-sm leading-6 text-slate-500">
+                        {resultsView === 'current'
+                          ? 'Showing roles that are still accepting applications.'
+                          : 'Showing roles that are no longer accepting applications.'}
+                      </p>
+                    </div>
+
                     {isLoading ? (
                       <>
                         {Array.from({ length: 3 }).map((_, index) => (
@@ -415,13 +472,19 @@ export default function JobsPage() {
                           </div>
                         ))}
                       </>
-                    ) : visibleJobs.length === 0 ? (
+                    ) : displayedJobs.length === 0 ? (
                       <EmptyState
-                        title="No jobs available right now"
+                        title={
+                          resultsView === 'current'
+                            ? 'No current jobs available right now'
+                            : 'No past-deadline jobs found'
+                        }
                         description={
                           hasActiveFilters
                             ? 'Try adjusting the filters to widen the search.'
-                            : 'Check back soon for new opportunities.'
+                            : resultsView === 'current'
+                              ? 'Check back soon for new opportunities.'
+                              : 'Older roles that pass the deadline will appear here.'
                         }
                         icon={<Sparkles className="h-5 w-5" />}
                         action={
@@ -448,7 +511,7 @@ export default function JobsPage() {
                         }
                       />
                     ) : (
-                      visibleJobs.map((job) => (
+                      displayedJobs.map((job) => (
                         <JobListingCard
                           key={job.id}
                           job={job}
