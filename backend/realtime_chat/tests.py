@@ -164,3 +164,67 @@ class GoogleAuthViewTests(APITestCase):
             response.data["detail"],
             "Multiple accounts exist with this email. Contact support.",
         )
+
+    @patch("realtime_chat.views.id_token.verify_oauth2_token")
+    def test_requests_profile_completion_for_new_google_signup(self, verify_token):
+        verify_token.return_value = {
+            "email": "new-google@example.com",
+            "email_verified": True,
+            "sub": "google-sub-4",
+            "given_name": "New",
+            "family_name": "Google",
+        }
+
+        response = self.client.post(
+            "/api/auth/google",
+            {"id_token": "mock-id-token"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertTrue(response.data["registration_required"])
+        self.assertEqual(
+            response.data["detail"],
+            "Additional profile information is required to complete Google sign-in.",
+        )
+        self.assertEqual(response.data["google_profile"]["email"], "new-google@example.com")
+        self.assertEqual(response.data["missing_fields"], ["terms_accepted", "privacy_accepted", "program"])
+        self.assertFalse(User.objects.filter(email="new-google@example.com").exists())
+
+    @patch("realtime_chat.views.id_token.verify_oauth2_token")
+    def test_creates_pending_profile_after_google_profile_completion(self, verify_token):
+        verify_token.return_value = {
+            "email": "complete-google@example.com",
+            "email_verified": True,
+            "sub": "google-sub-5",
+            "given_name": "Complete",
+            "family_name": "Google",
+        }
+
+        response = self.client.post(
+            "/api/auth/google",
+            {
+                "id_token": "mock-id-token",
+                "first_name": "Completed",
+                "last_name": "Profile",
+                "username": "complete_google",
+                "role": Profile.Role.STUDENT,
+                "program": "Computer Science",
+                "graduation_year": 2026,
+                "current_occupation": "Student",
+                "contact_phone": "012345678",
+                "terms_accepted": True,
+                "privacy_accepted": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(response.data["detail"], "Account pending approval.")
+        user = User.objects.get(email="complete-google@example.com")
+        self.assertEqual(user.first_name, "Completed")
+        self.assertEqual(user.last_name, "Profile")
+        user.profile.refresh_from_db()
+        self.assertEqual(user.profile.program, "Computer Science")
+        self.assertEqual(user.profile.graduation_year, 2026)
+        self.assertEqual(user.profile.google_subject, "google-sub-5")

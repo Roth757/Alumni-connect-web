@@ -1,17 +1,18 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useParams, useRouter } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminPageShell } from '@/components/admin/admin-page-shell';
 import { AlertBanner } from '@/components/ui/alert-banner';
 import { Button } from '@/components/ui/button';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SectionCard } from '@/components/ui/section-card';
 import {
+  deleteAdminUser,
   getAdminUser,
-  softDeleteAdminUser,
   suspendAdminUser,
   unsuspendAdminUser,
   updateAdminUser,
@@ -19,12 +20,14 @@ import {
 
 export default function AdminUserDetailPage() {
   const params = useParams<{ id: string }>();
+  const router = useRouter();
   const profileId = Number(params?.id || 0);
   const queryClient = useQueryClient();
 
   const [role, setRole] = useState('');
   const [approvalStatus, setApprovalStatus] = useState('');
   const [reason, setReason] = useState('');
+  const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false);
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(
     null
   );
@@ -75,15 +78,22 @@ export default function AdminUserDetailPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: () => softDeleteAdminUser(profileId),
+    mutationFn: () => deleteAdminUser(profileId),
     onSuccess: () => {
-      setMessage({ type: 'success', text: 'User soft-deleted.' });
       queryClient.invalidateQueries({ queryKey: ['admin', 'users'] });
+      router.push('/admin/users');
     },
     onError: (error) => {
-      setMessage({ type: 'error', text: extractError(error, 'Unable to delete user.') });
+      setMessage({
+        type: 'error',
+        text: extractError(error, 'Unable to permanently delete user.'),
+      });
     },
   });
+
+  const handleConfirmDelete = () => {
+    deleteMutation.mutate();
+  };
 
   return (
     <AdminPageShell
@@ -155,7 +165,8 @@ export default function AdminUserDetailPage() {
               <div className="rounded-xl border border-rose-200 bg-rose-50 p-4">
                 <p className="text-sm font-semibold text-rose-700">Danger Zone</p>
                 <p className="mt-1 text-xs text-rose-600">
-                  Use these actions carefully. All changes are audited.
+                  Use these actions carefully. Permanent deletion removes the user account and
+                  related records from the database.
                 </p>
                 <Input
                   value={reason}
@@ -183,10 +194,10 @@ export default function AdminUserDetailPage() {
                   )}
                   <Button
                     variant="destructive"
-                    onClick={() => deleteMutation.mutate()}
+                    onClick={() => setIsDeleteDialogOpen(true)}
                     disabled={deleteMutation.isPending}
                   >
-                    Soft Delete Account
+                    Delete Account Permanently
                   </Button>
                 </div>
               </div>
@@ -194,6 +205,26 @@ export default function AdminUserDetailPage() {
           )}
         </SectionCard>
       </div>
+
+      <ConfirmDialog
+        open={isDeleteDialogOpen}
+        title="Permanently delete account"
+        description={
+          user
+            ? `Permanently delete ${
+                `${user.first_name} ${user.last_name}`.trim() || user.username
+              }. This removes the user account and related records from the database.`
+            : 'Permanently delete this account.'
+        }
+        confirmLabel={deleteMutation.isPending ? 'Deleting...' : 'Delete permanently'}
+        cancelLabel="Cancel"
+        onCancel={() => {
+          if (!deleteMutation.isPending) {
+            setIsDeleteDialogOpen(false);
+          }
+        }}
+        onConfirm={handleConfirmDelete}
+      />
     </AdminPageShell>
   );
 }

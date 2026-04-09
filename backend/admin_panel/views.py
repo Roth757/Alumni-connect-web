@@ -328,19 +328,28 @@ def admin_user_detail(request, profile_id):
             status=status.HTTP_400_BAD_REQUEST,
         )
 
-    profile.user.is_active = False
-    profile.user.save(update_fields=["is_active"])
-    if profile.approval_status != Profile.ApprovalStatus.REJECTED:
-        profile.approval_status = Profile.ApprovalStatus.REJECTED
-        profile.save(update_fields=["approval_status", "updated_at"])
+    target_profile_id = profile.id
+    target_user = profile.user
+    target_user_id = target_user.id
+    target_username = target_user.username
+    target_email = target_user.email
 
-    _audit(
-        request,
-        module="users",
-        action="soft_delete_user",
-        target_type="profile",
-        target_id=str(profile.id),
-    )
+    with transaction.atomic():
+        target_user.delete()
+        _audit(
+            request,
+            module="users",
+            action="delete_user",
+            target_type="profile",
+            target_id=str(target_profile_id),
+            metadata={
+                "deleted_profile_id": target_profile_id,
+                "deleted_user_id": target_user_id,
+                "deleted_username": target_username,
+                "deleted_email": target_email,
+            },
+        )
+
     return Response(status=status.HTTP_204_NO_CONTENT)
 
 

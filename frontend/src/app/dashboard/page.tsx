@@ -1,6 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type FormEvent,
+} from 'react';
 import axios from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
@@ -84,7 +90,9 @@ type MetricCardProps = {
 function MetricCard({ label, value }: MetricCardProps) {
   return (
     <div className={metricCardClass}>
-      <p className="text-xs uppercase tracking-wide text-muted-foreground">{label}</p>
+      <p className="text-xs uppercase tracking-wide text-muted-foreground">
+        {label}
+      </p>
       <p className="mt-2 text-2xl font-semibold text-foreground">{value}</p>
     </div>
   );
@@ -95,8 +103,11 @@ export default function DashboardPage() {
   const [loadError, setLoadError] = useState('');
   const [summary, setSummary] = useState<DashboardSummaryResponse | null>(null);
   const [settings, setSettings] = useState<AccountSettings | null>(null);
-  const [profileForm, setProfileForm] = useState<ProfileFormState>(emptyProfileForm);
-  const [activityItems, setActivityItems] = useState<DashboardActivityItem[]>([]);
+  const [profileForm, setProfileForm] =
+    useState<ProfileFormState>(emptyProfileForm);
+  const [activityItems, setActivityItems] = useState<DashboardActivityItem[]>(
+    []
+  );
   const [activityPage, setActivityPage] = useState(1);
   const [activityTotal, setActivityTotal] = useState(0);
   const [hasMoreActivity, setHasMoreActivity] = useState(false);
@@ -128,11 +139,12 @@ export default function DashboardPage() {
     setActionError('');
 
     try {
-      const [summaryResponse, settingsResponse, profileResponse] = await Promise.all([
-        fetchDashboardSummary(),
-        fetchAccountSettings(),
-        fetchCurrentProfile(),
-      ]);
+      const [summaryResponse, settingsResponse, profileResponse] =
+        await Promise.all([
+          fetchDashboardSummary(),
+          fetchAccountSettings(),
+          fetchCurrentProfile(),
+        ]);
 
       setSummary(summaryResponse);
       setSettings(settingsResponse);
@@ -152,7 +164,10 @@ export default function DashboardPage() {
       await loadActivity(1);
     } catch (error) {
       setLoadError(
-        getErrorMessage(error, 'Unable to load dashboard data. Please try again.')
+        getErrorMessage(
+          error,
+          'Unable to load dashboard data. Please try again.'
+        )
       );
     } finally {
       setIsLoading(false);
@@ -165,14 +180,17 @@ export default function DashboardPage() {
 
   const jobApplicationRows = useMemo(() => {
     if (!summary) return [];
-    return Object.entries(summary.metrics.job_applications_by_status).sort(([a], [b]) =>
-      a.localeCompare(b)
+    return Object.entries(summary.metrics.job_applications_by_status).sort(
+      ([a], [b]) => a.localeCompare(b)
     );
   }, [summary]);
 
   const totalJobApplications = useMemo(
     () =>
-      jobApplicationRows.reduce((total, [, count]) => total + Number(count || 0), 0),
+      jobApplicationRows.reduce(
+        (total, [, count]) => total + Number(count || 0),
+        0
+      ),
     [jobApplicationRows]
   );
 
@@ -189,7 +207,9 @@ export default function DashboardPage() {
     setProfileMessage('');
     setSettingsMessage('');
 
-    const graduationYearError = validateGraduationYear(profileForm.graduation_year);
+    const graduationYearError = validateGraduationYear(
+      profileForm.graduation_year
+    );
     if (graduationYearError) {
       setActionError(graduationYearError);
       return;
@@ -213,7 +233,10 @@ export default function DashboardPage() {
       clearProfileMeCache();
       setProfileMessage('Profile updated successfully.');
       setIsEditingProfile(false);
-      const [nextSummary] = await Promise.all([fetchDashboardSummary(), loadActivity(1)]);
+      const [nextSummary] = await Promise.all([
+        fetchDashboardSummary(),
+        loadActivity(1),
+      ]);
       setSummary(nextSummary);
     } catch (error) {
       setActionError(
@@ -248,7 +271,8 @@ export default function DashboardPage() {
         email_notifications_enabled: settings.email_notifications_enabled,
         push_notifications_enabled: settings.push_notifications_enabled,
         event_notifications_enabled: settings.event_notifications_enabled,
-        mentorship_notifications_enabled: settings.mentorship_notifications_enabled,
+        mentorship_notifications_enabled:
+          settings.mentorship_notifications_enabled,
         job_notifications_enabled: settings.job_notifications_enabled,
         csr_notifications_enabled: settings.csr_notifications_enabled,
         profile_visibility: settings.profile_visibility,
@@ -292,8 +316,13 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-3">
             {summary.recent.events.map((eventItem) => (
-              <div key={eventItem.id} className="rounded-lg border border-border p-3">
-                <p className="text-sm font-medium text-foreground">{eventItem.title}</p>
+              <div
+                key={eventItem.id}
+                className="rounded-lg border border-border p-3"
+              >
+                <p className="text-sm font-medium text-foreground">
+                  {eventItem.title}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatStatusLabel(eventItem.status)} ·{' '}
                   {new Date(eventItem.registered_at).toLocaleString()}
@@ -310,8 +339,13 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-3">
             {summary.recent.csr_history.map((csrItem) => (
-              <div key={csrItem.id} className="rounded-lg border border-border p-3">
-                <p className="text-sm font-medium text-foreground">{csrItem.title}</p>
+              <div
+                key={csrItem.id}
+                className="rounded-lg border border-border p-3"
+              >
+                <p className="text-sm font-medium text-foreground">
+                  {csrItem.title}
+                </p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {formatStatusLabel(csrItem.status)} ·{' '}
                   {new Date(csrItem.joined_at).toLocaleString()}
@@ -344,7 +378,9 @@ export default function DashboardPage() {
           </AlertBanner>
         ) : null}
 
-        {profileMessage ? <AlertBanner variant="success">{profileMessage}</AlertBanner> : null}
+        {profileMessage ? (
+          <AlertBanner variant="success">{profileMessage}</AlertBanner>
+        ) : null}
         {settingsMessage ? (
           <AlertBanner variant="success">{settingsMessage}</AlertBanner>
         ) : null}
@@ -366,7 +402,10 @@ export default function DashboardPage() {
                     Cancel
                   </SecondaryButton>
                 ) : (
-                  <SecondaryButton type="button" onClick={() => setIsEditingProfile(true)}>
+                  <SecondaryButton
+                    type="button"
+                    onClick={() => setIsEditingProfile(true)}
+                  >
                     Edit profile
                   </SecondaryButton>
                 )
@@ -376,7 +415,10 @@ export default function DashboardPage() {
                 <form className="space-y-4" onSubmit={handleProfileSubmit}>
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground" htmlFor="first_name">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="first_name"
+                      >
                         First name
                       </label>
                       <Input
@@ -389,7 +431,10 @@ export default function DashboardPage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground" htmlFor="last_name">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="last_name"
+                      >
                         Last name
                       </label>
                       <Input
@@ -405,7 +450,10 @@ export default function DashboardPage() {
 
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground" htmlFor="email">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="email"
+                      >
                         Email
                       </label>
                       <Input
@@ -419,7 +467,10 @@ export default function DashboardPage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <label className="text-sm font-medium text-foreground" htmlFor="program">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="program"
+                      >
                         Program
                       </label>
                       <Input
@@ -462,13 +513,16 @@ export default function DashboardPage() {
                         className="text-sm font-medium text-foreground"
                         htmlFor="current_occupation"
                       >
-                        Headline
+                        Occupation
                       </label>
                       <Input
                         id="current_occupation"
                         value={profileForm.current_occupation}
                         onChange={(event) =>
-                          handleProfileChange('current_occupation', event.target.value)
+                          handleProfileChange(
+                            'current_occupation',
+                            event.target.value
+                          )
                         }
                         disabled={isSavingProfile}
                       />
@@ -488,7 +542,10 @@ export default function DashboardPage() {
                         type="email"
                         value={profileForm.contact_email}
                         onChange={(event) =>
-                          handleProfileChange('contact_email', event.target.value)
+                          handleProfileChange(
+                            'contact_email',
+                            event.target.value
+                          )
                         }
                         disabled={isSavingProfile}
                       />
@@ -504,7 +561,10 @@ export default function DashboardPage() {
                         id="contact_phone"
                         value={profileForm.contact_phone}
                         onChange={(event) =>
-                          handleProfileChange('contact_phone', event.target.value)
+                          handleProfileChange(
+                            'contact_phone',
+                            event.target.value
+                          )
                         }
                         disabled={isSavingProfile}
                       />
@@ -512,14 +572,19 @@ export default function DashboardPage() {
                   </div>
 
                   <div className="space-y-2">
-                    <label className="text-sm font-medium text-foreground" htmlFor="bio">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="bio"
+                    >
                       Bio
                     </label>
                     <textarea
                       id="bio"
                       className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                       value={profileForm.bio}
-                      onChange={(event) => handleProfileChange('bio', event.target.value)}
+                      onChange={(event) =>
+                        handleProfileChange('bio', event.target.value)
+                      }
                       disabled={isSavingProfile}
                     />
                   </div>
@@ -533,26 +598,32 @@ export default function DashboardPage() {
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2">
                   <div className={metricCardClass}>
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Name</p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Name
+                    </p>
                     <p className="mt-2 text-base font-semibold text-foreground">
                       {summary.profile_summary.full_name}
                     </p>
                   </div>
                   <div className={metricCardClass}>
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Email</p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Email
+                    </p>
                     <p className="mt-2 text-base font-semibold text-foreground">
                       {summary.profile_summary.email || 'Not set'}
                     </p>
                   </div>
                   <div className={metricCardClass}>
-                    <p className="text-xs uppercase tracking-wide text-muted-foreground">Program</p>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Program
+                    </p>
                     <p className="mt-2 text-base font-semibold text-foreground">
                       {summary.profile_summary.program || 'Not set'}
                     </p>
                   </div>
                   <div className={metricCardClass}>
                     <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                      Headline
+                      Occupation
                     </p>
                     <p className="mt-2 text-base font-semibold text-foreground">
                       {summary.profile_summary.headline || 'Not set'}
@@ -562,7 +633,10 @@ export default function DashboardPage() {
               )}
             </SectionCard>
 
-            <SectionCard title="Engagement summary" description="Live metrics from your account activity.">
+            <SectionCard
+              title="Engagement summary"
+              description="Live metrics from your account activity."
+            >
               <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
                 <MetricCard
                   label="Connected networks"
@@ -608,7 +682,9 @@ export default function DashboardPage() {
                         <span className="text-muted-foreground">
                           {formatStatusLabel(status)}
                         </span>
-                        <span className="font-semibold text-foreground">{count}</span>
+                        <span className="font-semibold text-foreground">
+                          {count}
+                        </span>
                       </div>
                     ))}
                   </div>
@@ -616,9 +692,14 @@ export default function DashboardPage() {
               </div>
             </SectionCard>
 
-            <SectionCard title="Activity log" description="Recent sign-in and engagement activity for your account.">
+            <SectionCard
+              title="Activity log"
+              description="Recent sign-in and engagement activity for your account."
+            >
               {activityItems.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No activity recorded yet.</p>
+                <p className="text-sm text-muted-foreground">
+                  No activity recorded yet.
+                </p>
               ) : (
                 <div className="space-y-3">
                   {activityItems.map((item, index) => (
@@ -626,7 +707,9 @@ export default function DashboardPage() {
                       key={`${item.activity_type}-${item.created_at}-${index}`}
                       className="rounded-lg border border-border p-3"
                     >
-                      <p className="text-sm font-medium text-foreground">{item.description}</p>
+                      <p className="text-sm font-medium text-foreground">
+                        {item.description}
+                      </p>
                       <p className="mt-1 text-xs text-muted-foreground">
                         {formatStatusLabel(item.activity_type)} ·{' '}
                         {new Date(item.created_at).toLocaleString()}
@@ -638,7 +721,8 @@ export default function DashboardPage() {
 
               <div className="mt-4 flex items-center justify-between">
                 <p className="text-xs text-muted-foreground">
-                  Showing {activityItems.length} of {activityTotal} activity items
+                  Showing {activityItems.length} of {activityTotal} activity
+                  items
                 </p>
                 {hasMoreActivity ? (
                   <SecondaryButton
@@ -724,7 +808,10 @@ export default function DashboardPage() {
                       className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                       checked={settings.job_notifications_enabled}
                       onChange={(event) =>
-                        handleSettingsChange('job_notifications_enabled', event.target.checked)
+                        handleSettingsChange(
+                          'job_notifications_enabled',
+                          event.target.checked
+                        )
                       }
                       disabled={isSavingSettings}
                     />
@@ -736,7 +823,10 @@ export default function DashboardPage() {
                       className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                       checked={settings.csr_notifications_enabled}
                       onChange={(event) =>
-                        handleSettingsChange('csr_notifications_enabled', event.target.checked)
+                        handleSettingsChange(
+                          'csr_notifications_enabled',
+                          event.target.checked
+                        )
                       }
                       disabled={isSavingSettings}
                     />
@@ -765,7 +855,8 @@ export default function DashboardPage() {
                         onChange={(event) =>
                           handleSettingsChange(
                             'profile_visibility',
-                            event.target.value as AccountSettings['profile_visibility']
+                            event.target
+                              .value as AccountSettings['profile_visibility']
                           )
                         }
                         disabled={isSavingSettings}
@@ -790,7 +881,8 @@ export default function DashboardPage() {
                         onChange={(event) =>
                           handleSettingsChange(
                             'network_visibility',
-                            event.target.value as AccountSettings['network_visibility']
+                            event.target
+                              .value as AccountSettings['network_visibility']
                           )
                         }
                         disabled={isSavingSettings}
@@ -815,7 +907,8 @@ export default function DashboardPage() {
                         onChange={(event) =>
                           handleSettingsChange(
                             'activity_visibility',
-                            event.target.value as AccountSettings['activity_visibility']
+                            event.target
+                              .value as AccountSettings['activity_visibility']
                           )
                         }
                         disabled={isSavingSettings}
@@ -833,11 +926,16 @@ export default function DashboardPage() {
                       className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
                       checked={settings.allow_connection_requests}
                       onChange={(event) =>
-                        handleSettingsChange('allow_connection_requests', event.target.checked)
+                        handleSettingsChange(
+                          'allow_connection_requests',
+                          event.target.checked
+                        )
                       }
                       disabled={isSavingSettings}
                     />
-                    <span>Allow other users to send me connection requests.</span>
+                    <span>
+                      Allow other users to send me connection requests.
+                    </span>
                   </label>
                 </div>
               </SectionCard>

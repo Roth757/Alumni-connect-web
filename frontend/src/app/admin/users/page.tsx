@@ -11,8 +11,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Input } from '@/components/ui/input';
 import { SectionCard } from '@/components/ui/section-card';
 import {
+  deleteAdminUser,
   getAdminUsers,
-  softDeleteAdminUser,
   suspendAdminUser,
   unsuspendAdminUser,
   updateAdminUser,
@@ -93,13 +93,16 @@ export default function AdminUsersPage() {
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (userId: number) => softDeleteAdminUser(userId),
+    mutationFn: (userId: number) => deleteAdminUser(userId),
     onSuccess: () => {
-      setMessage({ type: 'success', text: 'User soft-deleted.' });
+      setMessage({ type: 'success', text: 'User permanently deleted.' });
       refreshUsers();
     },
     onError: (error) => {
-      setMessage({ type: 'error', text: extractError(error, 'Unable to delete user.') });
+      setMessage({
+        type: 'error',
+        text: extractError(error, 'Unable to permanently delete user.'),
+      });
     },
   });
 
@@ -125,7 +128,7 @@ export default function AdminUsersPage() {
   return (
     <AdminPageShell
       title="User Management"
-      subtitle="View all users, assign roles, suspend accounts, and perform soft deletion safely."
+      subtitle="View all users, assign roles, suspend accounts, and permanently remove accounts when necessary."
       requireAdmin
       sideContent={
         <SectionCard title="User Totals">
@@ -288,16 +291,13 @@ export default function AdminUsersPage() {
 
       <ConfirmDialog
         open={Boolean(dialogState)}
-        title={dialogState ? `${capitalize(dialogState.action)} account` : ''}
+        title={dialogState ? getDialogTitle(dialogState.action) : ''}
         description={
           dialogState
-            ? `Confirm ${dialogState.action} for ${
-                `${dialogState.user.first_name} ${dialogState.user.last_name}`.trim() ||
-                dialogState.user.username
-              }.`
+            ? getDialogDescription(dialogState.action, dialogState.user)
             : ''
         }
-        confirmLabel={dialogState ? capitalize(dialogState.action) : 'Confirm'}
+        confirmLabel={dialogState ? getDialogConfirmLabel(dialogState.action) : 'Confirm'}
         cancelLabel="Cancel"
         onCancel={() => setDialogState(null)}
         onConfirm={handleConfirmAction}
@@ -316,4 +316,31 @@ function extractError(error: unknown, fallback: string) {
 function capitalize(value: string) {
   if (!value) return value;
   return `${value[0].toUpperCase()}${value.slice(1)}`;
+}
+
+function getDialogTitle(action: 'suspend' | 'unsuspend' | 'delete') {
+  if (action === 'delete') {
+    return 'Permanently delete account';
+  }
+  return `${capitalize(action)} account`;
+}
+
+function getDialogConfirmLabel(action: 'suspend' | 'unsuspend' | 'delete') {
+  if (action === 'delete') {
+    return 'Delete permanently';
+  }
+  return capitalize(action);
+}
+
+function getDialogDescription(
+  action: 'suspend' | 'unsuspend' | 'delete',
+  user: AdminUser
+) {
+  const displayName = `${user.first_name} ${user.last_name}`.trim() || user.username;
+
+  if (action === 'delete') {
+    return `Permanently delete ${displayName}. This removes the user account and related records from the database.`;
+  }
+
+  return `Confirm ${action} for ${displayName}.`;
 }
