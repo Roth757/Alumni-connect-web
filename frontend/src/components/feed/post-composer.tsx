@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from 'react';
 import Image from 'next/image';
-import { CalendarPlus, Image as ImageIcon, Link2, X } from 'lucide-react';
+import { Image as ImageIcon, Link2, X } from 'lucide-react';
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -295,15 +295,6 @@ export function PostComposer({
             >
               <Link2 className="mr-2 h-4 w-4" />
               Link
-            </Button>
-            <Button
-              type="button"
-              variant="outline"
-              className="h-9 rounded-full border-[#E5E7EB] text-slate-600 hover:bg-slate-50"
-              onClick={handleOpen}
-            >
-              <CalendarPlus className="mr-2 h-4 w-4" />
-              Event
             </Button>
           </div>
         </CardContent>

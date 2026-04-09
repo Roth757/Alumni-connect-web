@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import api from '@/lib/api';
 import { useEvents, type EventItem } from '@/lib/hooks/use-api';
+import { formatApiDate } from '@/lib/offer-validity';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 
 type PartnerCompany = {
@@ -758,7 +759,7 @@ export default function AdminEventsDiscountsPage() {
                       <p className="mt-1 text-xs text-slate-500">
                         Expires{' '}
                         {offer.valid_to
-                          ? new Date(offer.valid_to).toLocaleDateString()
+                          ? formatApiDate(offer.valid_to)
                           : 'No expiry'}
                       </p>
                     </div>

@@ -1,9 +1,9 @@
-from datetime import date
 from decimal import Decimal, InvalidOperation
 
 from rest_framework import serializers
 
 from jobs.models import Company
+from .availability import benefits_today
 from .models import DiscountOffer, OfferFavorite, OfferRedemption, Partner
 
 
@@ -165,7 +165,7 @@ class DiscountOfferSerializer(serializers.ModelSerializer):
         return "Special offer"
 
     def get_is_available(self, obj):
-        today = date.today()
+        today = benefits_today()
         if not obj.is_active or not obj.partner.is_active:
             return False
         if obj.valid_from and obj.valid_from > today:

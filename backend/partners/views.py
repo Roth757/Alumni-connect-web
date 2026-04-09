@@ -1,11 +1,11 @@
 from django.db.models import Q
-from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 
 from api.permissions import IsAdminOrModerator, IsApprovedProfile
 from api.viewsets_base import ApprovedModelViewSet, is_admin_or_moderator
 
+from .availability import benefits_today
 from .models import DiscountOffer, OfferFavorite, OfferRedemption, Partner
 from .serializers import (
     DiscountOfferSerializer,
@@ -42,7 +42,7 @@ class DiscountOfferViewSet(ApprovedModelViewSet):
             "favorites", "redemptions"
         )
         if not is_admin_or_moderator(profile):
-            today = timezone.localdate()
+            today = benefits_today()
             queryset = queryset.filter(
                 is_active=True,
                 partner__is_active=True,
@@ -96,7 +96,7 @@ class OfferRedemptionViewSet(ApprovedModelViewSet):
     def perform_create(self, serializer):
         profile = self.get_profile()
         offer = serializer.validated_data.get("offer")
-        today = timezone.localdate()
+        today = benefits_today()
 
         if not offer or not offer.is_active or not offer.partner.is_active:
             raise ValidationError({"error": "This discount offer is not available."})

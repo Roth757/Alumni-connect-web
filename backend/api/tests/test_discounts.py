@@ -1,6 +1,9 @@
-from datetime import timedelta
+from datetime import datetime, timedelta
+from unittest.mock import patch
+from zoneinfo import ZoneInfo
 
 from django.contrib.auth.models import User
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APIClient, APITestCase
@@ -124,3 +127,53 @@ class DiscountOfferCompanyTests(APITestCase):
         hidden_response = self.client.get("/api/v1/discounts/offers/")
         self.assertEqual(hidden_response.status_code, status.HTTP_200_OK)
         self.assertNotIn(offer_id, [item["id"] for item in hidden_response.data])
+
+    @override_settings(BENEFITS_TIME_ZONE="Asia/Phnom_Penh")
+    def test_public_discount_list_respects_phnom_penh_start_date(self):
+        moderator = create_user("discount_timezone_admin", role=Profile.Role.MODERATOR)
+        company_owner = create_user("discount_timezone_owner")
+        alumni = create_user("discount_timezone_viewer")
+        company = Company.objects.create(
+            name="Timezone Partner Co",
+            website="https://timezone-partner.example.com",
+            contact_email="hello@timezone-partner.example.com",
+            is_partner=True,
+            status=Company.Status.APPROVED,
+            created_by=company_owner.profile,
+            reviewed_by=moderator.profile,
+            reviewed_at=timezone.now(),
+        )
+
+        phnom_penh_now = datetime(2026, 4, 10, 0, 30, tzinfo=ZoneInfo("Asia/Phnom_Penh"))
+        utc_now = phnom_penh_now.astimezone(ZoneInfo("UTC"))
+
+        self.client.force_authenticate(user=moderator)
+        create_response = self.client.post(
+            "/api/v1/discounts/offers/",
+            {
+                "company": company.id,
+                "title": "Breakfast special",
+                "description": "Valid from the local start of day.",
+                "terms": "",
+                "discount_type": "offer",
+                "discount_currency": "USD",
+                "valid_from": phnom_penh_now.date().isoformat(),
+                "valid_to": (phnom_penh_now.date() + timedelta(days=7)).isoformat(),
+                "is_active": True,
+            },
+            format="json",
+        )
+        self.assertEqual(create_response.status_code, status.HTTP_201_CREATED)
+        offer_id = create_response.data["id"]
+
+        self.client.force_authenticate(user=moderator)
+        admin_response = self.client.get("/api/v1/discounts/offers/")
+        self.assertEqual(admin_response.status_code, status.HTTP_200_OK)
+        self.assertIn(offer_id, [item["id"] for item in admin_response.data])
+
+        with patch("partners.availability.timezone.now", return_value=utc_now):
+            self.client.force_authenticate(user=alumni)
+            list_response = self.client.get("/api/v1/discounts/offers/")
+
+        self.assertEqual(list_response.status_code, status.HTTP_200_OK)
+        self.assertIn(offer_id, [item["id"] for item in list_response.data])
