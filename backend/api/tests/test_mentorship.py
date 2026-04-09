@@ -42,6 +42,55 @@ class MentorshipFeatureTests(APITestCase):
     def setUp(self):
         self.client = APIClient()
 
+    def test_student_cannot_create_mentor_profile(self):
+        student = create_user(
+            "student_mentor_blocked",
+            "student_mentor_blocked@example.com",
+            role=Profile.Role.STUDENT,
+        )
+        self.client.force_authenticate(user=student)
+
+        response = self.client.post(
+            "/api/v1/mentors/",
+            {
+                "expertise": "Backend engineering",
+                "bio": "I want to mentor.",
+                "availability": "Weekends",
+                "is_active": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(
+            response.data["detail"],
+            "Only alumni, admins, and moderators can create mentor profiles.",
+        )
+        self.assertFalse(MentorProfile.objects.filter(profile=student.profile).exists())
+
+    def test_admin_can_create_mentor_profile(self):
+        admin = create_user(
+            "admin_mentor_create",
+            "admin_mentor_create@example.com",
+            role=Profile.Role.ADMIN,
+        )
+        self.client.force_authenticate(user=admin)
+
+        response = self.client.post(
+            "/api/v1/mentors/",
+            {
+                "expertise": "Leadership",
+                "bio": "I support cross-functional career growth.",
+                "availability": "Fridays",
+                "is_active": True,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.data["profile"], admin.profile.id)
+        self.assertTrue(MentorProfile.objects.filter(profile=admin.profile).exists())
+
     def test_student_can_create_mentorship_request_with_message(self):
         student = create_user("student_req", "student_req@example.com", role=Profile.Role.STUDENT)
         mentor = create_user("mentor_req", "mentor_req@example.com", role=Profile.Role.ALUMNI)

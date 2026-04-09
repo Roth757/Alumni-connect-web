@@ -15,6 +15,14 @@ def is_authorized_personnel(profile: Profile | None) -> bool:
     return profile.user.groups.filter(name__iexact="moderator").exists()
 
 
+def can_delete_any_job(profile: Profile | None) -> bool:
+    if not profile:
+        return False
+    if profile.user.is_superuser or profile.user.is_staff:
+        return True
+    return profile.role == Profile.Role.ADMIN
+
+
 def can_post_jobs(profile: Profile | None) -> bool:
     if not profile:
         return False

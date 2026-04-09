@@ -3,13 +3,7 @@ import React, { type ComponentType } from 'react';
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import {
-  CalendarDays,
-  LayoutGrid,
-  ReceiptText,
-  Shield,
-  Tag,
-} from 'lucide-react';
+import { CalendarDays, LayoutGrid, ReceiptText, Shield } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
 
@@ -25,14 +19,8 @@ const links: QuickLink[] = [
   {
     href: '/events-discounts',
     label: 'Overview',
-    description: 'Feature home',
+    description: 'Offers & events',
     icon: LayoutGrid,
-  },
-  {
-    href: '/discounts',
-    label: 'Discounts',
-    description: 'Partner offers',
-    icon: Tag,
   },
   {
     href: '/news?style=event',

@@ -16,7 +16,11 @@ from api.viewsets_base import ApprovedModelViewSet
 from events.models import Notification
 
 from .models import Company, JobApplication, JobApplicationAttachment, JobPost
-from .permissions import can_post_jobs, is_authorized_personnel
+from .permissions import (
+    can_delete_any_job,
+    can_post_jobs,
+    is_authorized_personnel,
+)
 from .serializers import (
     CompanySerializer,
     JobApplicationSerializer,
@@ -352,7 +356,7 @@ class JobPostViewSet(ApprovedModelViewSet):
 
     def perform_destroy(self, instance):
         profile = self.get_profile()
-        if not is_authorized_personnel(profile) and not instance.is_owned_by(profile):
+        if not can_delete_any_job(profile) and not instance.is_owned_by(profile):
             raise PermissionDenied("Cannot delete this job.")
         instance.delete()
 

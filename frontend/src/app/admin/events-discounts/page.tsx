@@ -294,12 +294,12 @@ export default function AdminEventsDiscountsPage() {
                   event check-ins.
                 </p>
                 <div className="flex flex-wrap gap-2">
-                  <Link href="/discounts">
+                  <Link href="/events-discounts">
                     <Button
                       variant="outline"
                       className="h-9 rounded-full border-[#D1D5DB]"
                     >
-                      Open discounts
+                      Open events & discounts
                     </Button>
                   </Link>
                   <Link href="/news?style=event">

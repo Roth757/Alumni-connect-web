@@ -250,6 +250,10 @@ export default function MentorshipPage() {
     () => mentors.find((mentor) => mentor.profile === viewer.id),
     [mentors, viewer.id]
   );
+  const canManageMentorProfile = useMemo(() => {
+    if (!viewer.role) return false;
+    return ['alumni', 'admin', 'moderator'].includes(viewer.role);
+  }, [viewer.role]);
 
   useEffect(() => {
     if (!myMentorProfile) {
@@ -395,6 +399,12 @@ export default function MentorshipPage() {
   };
 
   const saveMentorProfile = async () => {
+    if (!canManageMentorProfile) {
+      setActionError('Only alumni, admins, and moderators can create mentor profiles.');
+      setActionMessage('');
+      return;
+    }
+
     setIsSavingProfile(true);
     setActionError('');
     setActionMessage('');
@@ -1188,58 +1198,66 @@ export default function MentorshipPage() {
                     </div>
                   </div>
 
-                  <Input
-                    value={mentorForm.expertise}
-                    onChange={(event) =>
-                      setMentorForm((previous) => ({ ...previous, expertise: event.target.value }))
-                    }
-                    placeholder="Expertise (comma separated)"
-                    className="h-10 rounded-xl border-[#E5E7EB]"
-                  />
-                  <Input
-                    value={mentorForm.availability}
-                    onChange={(event) =>
-                      setMentorForm((previous) => ({
-                        ...previous,
-                        availability: event.target.value,
-                      }))
-                    }
-                    placeholder="Availability"
-                    className="h-10 rounded-xl border-[#E5E7EB]"
-                  />
-                  <textarea
-                    value={mentorForm.bio}
-                    onChange={(event) =>
-                      setMentorForm((previous) => ({ ...previous, bio: event.target.value }))
-                    }
-                    placeholder="Mentor bio"
-                    className="min-h-[110px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700"
-                  />
+                  {canManageMentorProfile ? (
+                    <>
+                      <Input
+                        value={mentorForm.expertise}
+                        onChange={(event) =>
+                          setMentorForm((previous) => ({ ...previous, expertise: event.target.value }))
+                        }
+                        placeholder="Expertise (comma separated)"
+                        className="h-10 rounded-xl border-[#E5E7EB]"
+                      />
+                      <Input
+                        value={mentorForm.availability}
+                        onChange={(event) =>
+                          setMentorForm((previous) => ({
+                            ...previous,
+                            availability: event.target.value,
+                          }))
+                        }
+                        placeholder="Availability"
+                        className="h-10 rounded-xl border-[#E5E7EB]"
+                      />
+                      <textarea
+                        value={mentorForm.bio}
+                        onChange={(event) =>
+                          setMentorForm((previous) => ({ ...previous, bio: event.target.value }))
+                        }
+                        placeholder="Mentor bio"
+                        className="min-h-[110px] w-full rounded-xl border border-[#E5E7EB] px-3 py-2 text-sm text-slate-700"
+                      />
 
-                  <label className="inline-flex items-center gap-2 text-sm text-slate-600">
-                    <input
-                      type="checkbox"
-                      checked={mentorForm.is_active}
-                      onChange={(event) =>
-                        setMentorForm((previous) => ({
-                          ...previous,
-                          is_active: event.target.checked,
-                        }))
-                      }
-                      className="h-4 w-4 accent-[#003366]"
-                    />
-                    Accepting mentorship requests
-                  </label>
+                      <label className="inline-flex items-center gap-2 text-sm text-slate-600">
+                        <input
+                          type="checkbox"
+                          checked={mentorForm.is_active}
+                          onChange={(event) =>
+                            setMentorForm((previous) => ({
+                              ...previous,
+                              is_active: event.target.checked,
+                            }))
+                          }
+                          className="h-4 w-4 accent-[#003366]"
+                        />
+                        Accepting mentorship requests
+                      </label>
 
-                  <Button
-                    type="button"
-                    className="h-10 w-full rounded-full bg-primary-800 text-white hover:bg-primary-900"
-                    onClick={() => void saveMentorProfile()}
-                    disabled={isSavingProfile}
-                  >
-                    <UserCheck className="mr-2 h-4 w-4" />
-                    {isSavingProfile ? 'Saving...' : 'Save mentor profile'}
-                  </Button>
+                      <Button
+                        type="button"
+                        className="h-10 w-full rounded-full bg-primary-800 text-white hover:bg-primary-900"
+                        onClick={() => void saveMentorProfile()}
+                        disabled={isSavingProfile}
+                      >
+                        <UserCheck className="mr-2 h-4 w-4" />
+                        {isSavingProfile ? 'Saving...' : 'Save mentor profile'}
+                      </Button>
+                    </>
+                  ) : (
+                    <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-4 text-sm text-slate-600">
+                      Mentor profiles are available only to alumni, admins, and moderators.
+                    </div>
+                  )}
                 </CardContent>
               </Card>
 

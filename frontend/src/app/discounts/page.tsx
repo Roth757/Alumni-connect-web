@@ -6,6 +6,7 @@ import Link from 'next/link';
 import axios from 'axios';
 import {
   AlertCircle,
+  CalendarDays,
   ChevronRight,
   Filter,
   Globe,
@@ -20,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { fetchProfileMe, type ProfileMeResponse } from '@/lib/feed';
+import { useEvents } from '@/lib/hooks/use-api';
 import { getAvatarSrc } from '@/lib/identity';
 import api from '@/lib/api';
 import { cn } from '@/lib/utils';
@@ -79,7 +81,13 @@ type ViewerState = {
   avatarVersion: number | null;
 };
 
-type OfferCategory = 'all' | 'food' | 'fitness' | 'education' | 'tech' | 'services';
+type OfferCategory =
+  | 'all'
+  | 'food'
+  | 'fitness'
+  | 'education'
+  | 'tech'
+  | 'services';
 type SortOption = 'recommended' | 'newest' | 'ending-soon';
 
 type Toast = {
@@ -108,7 +116,14 @@ const CATEGORY_LABELS: Record<Exclude<OfferCategory, 'all'>, string> = {
 const CATEGORY_TERMS: Record<Exclude<OfferCategory, 'all'>, string[]> = {
   food: ['food', 'restaurant', 'cafe', 'dining', 'meal', 'drink'],
   fitness: ['fitness', 'gym', 'wellness', 'yoga', 'health', 'sport'],
-  education: ['education', 'course', 'training', 'workshop', 'class', 'certification'],
+  education: [
+    'education',
+    'course',
+    'training',
+    'workshop',
+    'class',
+    'certification',
+  ],
   tech: ['tech', 'software', 'saas', 'app', 'digital', 'cloud'],
   services: ['service', 'consulting', 'legal', 'finance', 'support', 'travel'],
 };
@@ -122,7 +137,10 @@ const DEFAULT_VIEWER: ViewerState = {
   avatarVersion: null,
 };
 
-const normalize = (value?: string | null) => String(value || '').trim().toLowerCase();
+const normalize = (value?: string | null) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
 const toTimestamp = (value?: string | null) => {
   if (!value) return Number.NaN;
@@ -130,7 +148,8 @@ const toTimestamp = (value?: string | null) => {
   return Number.isNaN(timestamp) ? Number.NaN : timestamp;
 };
 
-const includesAny = (text: string, terms: string[]) => terms.some((term) => text.includes(term));
+const includesAny = (text: string, terms: string[]) =>
+  terms.some((term) => text.includes(term));
 
 const offerText = (offer: DiscountOffer) =>
   normalize(
@@ -149,8 +168,14 @@ const offerCategory = (offer: DiscountOffer): Exclude<OfferCategory, 'all'> => {
 const isOnlineOffer = (offer: DiscountOffer) => {
   const text = offerText(offer);
   return (
-    includesAny(text, ['online', 'virtual', 'remote', 'digital', 'code', 'voucher']) ||
-    Boolean(offer.partner_detail?.website_url)
+    includesAny(text, [
+      'online',
+      'virtual',
+      'remote',
+      'digital',
+      'code',
+      'voucher',
+    ]) || Boolean(offer.partner_detail?.website_url)
   );
 };
 
@@ -185,10 +210,12 @@ const formatShortDate = (value?: string | null) => {
 
 const formatValidity = (offer: DiscountOffer) => {
   if (offer.valid_to) {
-    if (isExpiredOffer(offer)) return `Expired ${formatShortDate(offer.valid_to)}`;
+    if (isExpiredOffer(offer))
+      return `Expired ${formatShortDate(offer.valid_to)}`;
     return `Valid until ${formatShortDate(offer.valid_to)}`;
   }
-  if (offer.valid_from) return `Valid from ${formatShortDate(offer.valid_from)}`;
+  if (offer.valid_from)
+    return `Valid from ${formatShortDate(offer.valid_from)}`;
   return 'Valid while available';
 };
 
@@ -233,16 +260,19 @@ const parseErrorMessage = (error: unknown, fallback: string) => {
   return fallback;
 };
 
-const canPostOffers = (role?: string | null) => ['admin', 'moderator'].includes(role || '');
+const canPostOffers = (role?: string | null) =>
+  ['admin', 'moderator'].includes(role || '');
 
 const viewerFromPayload = (payload: ProfileMeResponse): ViewerState => {
-  const fullName = `${payload.user?.first_name || ''} ${payload.user?.last_name || ''}`.trim();
+  const fullName =
+    `${payload.user?.first_name || ''} ${payload.user?.last_name || ''}`.trim();
   const role = payload.profile?.role || null;
   return {
     name: fullName || payload.user?.username || 'Alumni member',
     role,
     headline:
-      payload.profile?.current_occupation || (role ? role.replace('_', ' ') : 'Alumni member'),
+      payload.profile?.current_occupation ||
+      (role ? role.replace('_', ' ') : 'Alumni member'),
     location: payload.profile?.location || 'Location not set',
     avatarUrl: payload.profile?.profile_picture_url || null,
     avatarVersion: payload.profile?.avatar_version ?? null,
@@ -264,7 +294,10 @@ function OfferFeedSkeleton() {
   return (
     <div aria-busy="true" aria-live="polite" className="space-y-3">
       {Array.from({ length: 4 }).map((_, index) => (
-        <Card key={`offer-skeleton-${index}`} className="rounded-xl border border-[#E5E7EB] shadow-none">
+        <Card
+          key={`offer-skeleton-${index}`}
+          className="rounded-xl border border-[#E5E7EB] shadow-none"
+        >
           <CardContent className="p-5">
             <div className="flex gap-4">
               <span className="h-12 w-12 animate-pulse rounded-xl bg-slate-100" />
@@ -286,7 +319,10 @@ function RailListSkeleton() {
   return (
     <div aria-busy="true" aria-live="polite" className="space-y-2">
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={`rail-skeleton-${index}`} className="rounded-lg border border-[#E5E7EB] px-3 py-2">
+        <div
+          key={`rail-skeleton-${index}`}
+          className="rounded-lg border border-[#E5E7EB] px-3 py-2"
+        >
           <div className="h-3 w-28 animate-pulse rounded-full bg-slate-100" />
           <div className="mt-2 h-3 w-20 animate-pulse rounded-full bg-slate-100" />
         </div>
@@ -300,9 +336,14 @@ export default function DiscountsPage() {
   const [favorites, setFavorites] = useState<OfferFavorite[]>([]);
   const [redemptions, setRedemptions] = useState<OfferRedemption[]>([]);
   const [viewer, setViewer] = useState<ViewerState>(DEFAULT_VIEWER);
+  const { data: upcomingEvents = [], isLoading: isEventsLoading } = useEvents({
+    timeframe: 'upcoming',
+  });
 
   const [isLoading, setIsLoading] = useState(true);
-  const [isUpdatingOfferId, setIsUpdatingOfferId] = useState<number | null>(null);
+  const [isUpdatingOfferId, setIsUpdatingOfferId] = useState<number | null>(
+    null
+  );
   const [loadError, setLoadError] = useState('');
   const [actionError, setActionError] = useState('');
   const [redeemError, setRedeemError] = useState('');
@@ -346,7 +387,9 @@ export default function DiscountsPage() {
           const response = await api.get('/discounts/offers/');
           setOffers(Array.isArray(response.data) ? response.data : []);
         } catch (error) {
-          setLoadError(parseErrorMessage(error, 'Unable to load discount offers.'));
+          setLoadError(
+            parseErrorMessage(error, 'Unable to load discount offers.')
+          );
           setOffers([]);
         }
       })(),
@@ -424,7 +467,9 @@ export default function DiscountsPage() {
 
   useEffect(() => {
     const hasOverlayOpen =
-      isLeftRailOpen || isRedeemDrawerOpen || (isFiltersOpen && isMobileViewport);
+      isLeftRailOpen ||
+      isRedeemDrawerOpen ||
+      (isFiltersOpen && isMobileViewport);
     if (!hasOverlayOpen) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -482,10 +527,12 @@ export default function DiscountsPage() {
     const query = normalize(searchQuery);
 
     const next = offers.filter((offer) => {
-      if (activeOnly && (!offer.is_active || isExpiredOffer(offer))) return false;
+      if (activeOnly && (!offer.is_active || isExpiredOffer(offer)))
+        return false;
       if (hideRedeemed && offer.is_redeemed) return false;
       if (savedOnly && !offer.is_favorite) return false;
-      if (activeCategory !== 'all' && offerCategory(offer) !== activeCategory) return false;
+      if (activeCategory !== 'all' && offerCategory(offer) !== activeCategory)
+        return false;
       if (onlineOnly && !isOnlineOffer(offer)) return false;
       if (newOnly && !isNewOffer(offer)) return false;
       if (expiringSoonOnly && !isExpiringSoonOffer(offer)) return false;
@@ -496,7 +543,8 @@ export default function DiscountsPage() {
 
     if (sortBy === 'newest') {
       return [...next].sort(
-        (left, right) => toTimestamp(right.created_at) - toTimestamp(left.created_at)
+        (left, right) =>
+          toTimestamp(right.created_at) - toTimestamp(left.created_at)
       );
     }
 
@@ -605,7 +653,9 @@ export default function DiscountsPage() {
 
     if (isSaved) {
       setFavorites((previous) =>
-        previous.filter((item) => item.offer !== offer.id && item.id !== favoriteId)
+        previous.filter(
+          (item) => item.offer !== offer.id && item.id !== favoriteId
+        )
       );
     } else {
       const optimisticFavorite: OfferFavorite = {
@@ -620,18 +670,25 @@ export default function DiscountsPage() {
       ]);
     }
 
-    pushToast(isSaved ? 'Offer removed from saved.' : 'Offer saved.', 'success');
+    pushToast(
+      isSaved ? 'Offer removed from saved.' : 'Offer saved.',
+      'success'
+    );
 
     try {
       if (isSaved) {
         if (!favoriteId) throw new Error('Unable to locate this saved offer.');
         await api.delete(`/discounts/favorites/${favoriteId}/`);
       } else {
-        const response = await api.post('/discounts/favorites/', { offer: offer.id });
+        const response = await api.post('/discounts/favorites/', {
+          offer: offer.id,
+        });
         const created = response.data as OfferFavorite;
         setFavorites((previous) => [
           created,
-          ...previous.filter((item) => item.offer !== offer.id && item.id !== tempId),
+          ...previous.filter(
+            (item) => item.offer !== offer.id && item.id !== tempId
+          ),
         ]);
       }
     } catch (error) {
@@ -660,7 +717,9 @@ export default function DiscountsPage() {
     setActionError('');
 
     try {
-      const response = await api.post('/discounts/redemptions/', { offer: selectedOffer.id });
+      const response = await api.post('/discounts/redemptions/', {
+        offer: selectedOffer.id,
+      });
       const redemption = response.data as OfferRedemption;
       setRedemptions((previous) => [
         redemption,
@@ -688,7 +747,7 @@ export default function DiscountsPage() {
       const shareUrl =
         offer.partner_detail?.website_url ||
         (typeof window !== 'undefined'
-          ? `${window.location.origin}/discounts?offer=${offer.id}`
+          ? `${window.location.origin}/events-discounts?offer=${offer.id}`
           : '');
       if (!shareUrl || typeof window === 'undefined') throw new Error();
       await window.navigator.clipboard.writeText(shareUrl);
@@ -709,6 +768,7 @@ export default function DiscountsPage() {
   const offerCount = offers.length;
   const savedCount = offers.filter((offer) => offer.is_favorite).length;
   const redeemedCount = offers.filter((offer) => offer.is_redeemed).length;
+  const featuredEvents = upcomingEvents.slice(0, 3);
 
   const leftRail = (
     <div className="space-y-4">
@@ -723,9 +783,15 @@ export default function DiscountsPage() {
               className="h-12 w-12 rounded-full border border-[#E5E7EB] object-cover"
             />
             <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-slate-900">{viewer.name}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.headline}</p>
-              <p className="truncate text-xs text-slate-500">{viewer.location}</p>
+              <p className="truncate text-sm font-semibold text-slate-900">
+                {viewer.name}
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {viewer.headline}
+              </p>
+              <p className="truncate text-xs text-slate-500">
+                {viewer.location}
+              </p>
             </div>
           </div>
         </CardContent>
@@ -733,7 +799,9 @@ export default function DiscountsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Discounts menu</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Hub menu
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0">
           <button
@@ -741,7 +809,10 @@ export default function DiscountsPage() {
             onClick={() => {
               clearFilters();
               setIsLeftRailOpen(false);
-              feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              feedRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              });
             }}
             className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
           >
@@ -755,7 +826,10 @@ export default function DiscountsPage() {
               setSavedOnly(true);
               setHideRedeemed(false);
               setIsLeftRailOpen(false);
-              feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              feedRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              });
             }}
             className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
           >
@@ -769,7 +843,10 @@ export default function DiscountsPage() {
               setSortBy('ending-soon');
               setExpiringSoonOnly(true);
               setIsLeftRailOpen(false);
-              feedRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              feedRef.current?.scrollIntoView({
+                behavior: 'smooth',
+                block: 'start',
+              });
             }}
             className="flex w-full items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2 text-left text-sm text-slate-700 transition-colors hover:bg-slate-50"
           >
@@ -783,7 +860,9 @@ export default function DiscountsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Quick stats</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Quick stats
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <p className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
@@ -794,6 +873,12 @@ export default function DiscountsPage() {
             <span>Redeemed offers</span>
             <span className="font-medium text-slate-900">{redeemedCount}</span>
           </p>
+          <p className="flex items-center justify-between rounded-lg border border-[#E5E7EB] px-3 py-2">
+            <span>Upcoming events</span>
+            <span className="font-medium text-slate-900">
+              {upcomingEvents.length}
+            </span>
+          </p>
         </CardContent>
       </Card>
     </div>
@@ -803,7 +888,53 @@ export default function DiscountsPage() {
     <>
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Saved offers</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Upcoming events
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3 pt-0">
+          {isEventsLoading ? (
+            <RailListSkeleton />
+          ) : featuredEvents.length === 0 ? (
+            <p className="rounded-lg border border-[#E5E7EB] px-3 py-2 text-sm text-slate-500">
+              No upcoming events right now
+            </p>
+          ) : (
+            featuredEvents.map((event) => (
+              <Link
+                key={`event-${event.id}`}
+                href="/news?style=event"
+                className="block rounded-lg border border-[#E5E7EB] px-3 py-2 transition-colors hover:bg-slate-50"
+              >
+                <p className="truncate text-sm font-medium text-slate-900">
+                  {event.title}
+                </p>
+                <p className="mt-0.5 text-xs text-slate-500">
+                  {formatShortDate(event.start_at)}
+                </p>
+                <p className="mt-1 truncate text-xs text-slate-500">
+                  {event.location || 'Location announced soon'}
+                </p>
+              </Link>
+            ))
+          )}
+          <Link href="/events/registrations">
+            <Button
+              type="button"
+              variant="outline"
+              className="h-9 w-full rounded-full border-[#D1D5DB]"
+            >
+              My confirmations
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+
+      <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Saved offers
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
           {isLoading ? (
@@ -820,7 +951,9 @@ export default function DiscountsPage() {
                 onClick={() => openOfferDetails(offer.id)}
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-left transition-colors hover:bg-slate-50"
               >
-                <p className="truncate text-sm font-medium text-slate-900">{offer.title}</p>
+                <p className="truncate text-sm font-medium text-slate-900">
+                  {offer.title}
+                </p>
                 <p className="mt-0.5 truncate text-xs text-slate-500">
                   {offer.partner_detail?.name || 'Partner offer'}
                 </p>
@@ -832,7 +965,9 @@ export default function DiscountsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Redeemed offers</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Redeemed offers
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-3 pt-0">
           {isLoading ? (
@@ -849,7 +984,9 @@ export default function DiscountsPage() {
                 onClick={() => openOfferDetails(offer.id)}
                 className="w-full rounded-lg border border-[#E5E7EB] px-3 py-2 text-left transition-colors hover:bg-slate-50"
               >
-                <p className="truncate text-sm font-medium text-slate-900">{offer.title}</p>
+                <p className="truncate text-sm font-medium text-slate-900">
+                  {offer.title}
+                </p>
                 <p className="mt-0.5 truncate text-xs text-slate-500">
                   {offer.partner_detail?.name || 'Partner offer'}
                 </p>
@@ -861,11 +998,17 @@ export default function DiscountsPage() {
 
       <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
         <CardHeader className="pb-2">
-          <CardTitle className="text-base font-semibold text-slate-900">Tips</CardTitle>
+          <CardTitle className="text-base font-semibold text-slate-900">
+            Tips
+          </CardTitle>
         </CardHeader>
         <CardContent className="space-y-2 pt-0 text-sm text-slate-600">
           <p>Review expiry dates before heading to checkout.</p>
           <p>Check redemption terms so you know whether a code is required.</p>
+          <p>
+            Open your confirmation card before arriving at an event check-in
+            desk.
+          </p>
           <p>Bring your alumni ID when a partner requests verification.</p>
         </CardContent>
       </Card>
@@ -873,7 +1016,7 @@ export default function DiscountsPage() {
   );
 
   return (
-    <AppShell title="Discounts & partners">
+    <AppShell title="Events & discounts">
       <div className="min-h-full bg-[#F3F4F6] px-4 pb-10 md:px-6 xl:px-8">
         <div className="mx-auto mt-6 w-full max-w-[1408px]">
           <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,760px)] xl:grid-cols-[300px_minmax(640px,760px)_300px] xl:justify-center">
@@ -883,49 +1026,74 @@ export default function DiscountsPage() {
 
             <main ref={feedRef} className="min-w-0 space-y-4">
               <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
-                <CardContent className="flex flex-wrap items-start justify-between gap-3 p-5">
-                  <div>
-                    <h1 className="text-[20px] font-semibold text-slate-900">
-                      Discounts &amp; partners
-                    </h1>
-                    <p className="mt-1 text-sm text-slate-500">
-                      Discover curated alumni perks from trusted partners.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="h-10 rounded-full border-[#E5E7EB] text-slate-700 lg:hidden"
-                      onClick={() => setIsLeftRailOpen(true)}
-                    >
-                      Discounts menu
-                      <ChevronRight className="ml-1 h-4 w-4" />
-                    </Button>
-                    {canPostOffers(viewer.role) ? (
-                      <Link href="/admin/events-discounts">
-                        <Button
-                          type="button"
-                          className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
-                        >
-                          Manage offers
-                        </Button>
-                      </Link>
-                    ) : (
+                <CardContent className="space-y-4 p-5">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <h1 className="text-[20px] font-semibold text-slate-900">
+                        Events &amp; discounts
+                      </h1>
+                      <p className="mt-1 text-sm text-slate-500">
+                        Discover alumni perks and keep upcoming events within
+                        reach from one hub.
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
                       <Button
                         type="button"
                         variant="outline"
-                        className="h-10 rounded-full border-[#E5E7EB] text-slate-700"
-                        onClick={() =>
-                          pushToast(
-                            'Partner redemption guidance will be available soon.',
-                            'info'
-                          )
-                        }
+                        className="h-10 rounded-full border-[#E5E7EB] text-slate-700 lg:hidden"
+                        onClick={() => setIsLeftRailOpen(true)}
                       >
-                        How it works
+                        Hub menu
+                        <ChevronRight className="ml-1 h-4 w-4" />
                       </Button>
-                    )}
+                      {canPostOffers(viewer.role) ? (
+                        <Link href="/admin/events-discounts">
+                          <Button
+                            type="button"
+                            className="h-10 rounded-full bg-primary-800 px-4 text-white hover:bg-primary-900"
+                          >
+                            Manage offers
+                          </Button>
+                        </Link>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="h-10 rounded-full border-[#E5E7EB] text-slate-700"
+                          onClick={() =>
+                            pushToast(
+                              'Partner redemption guidance will be available soon.',
+                              'info'
+                            )
+                          }
+                        >
+                          How it works
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap gap-2">
+                    <Link href="/news?style=event">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 rounded-full border-[#D1D5DB] px-5"
+                      >
+                        <CalendarDays className="mr-2 h-4 w-4" />
+                        Browse events
+                      </Button>
+                    </Link>
+                    <Link href="/events/registrations">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-10 rounded-full border-[#D1D5DB] px-5"
+                      >
+                        My confirmations
+                      </Button>
+                    </Link>
                   </div>
                 </CardContent>
               </Card>
@@ -979,7 +1147,9 @@ export default function DiscountsPage() {
                           className="absolute right-0 z-40 mt-2 w-[320px] max-w-[calc(100vw-2rem)] rounded-xl border border-[#E5E7EB] bg-white p-4 shadow-[0_18px_40px_rgba(15,23,42,0.12)]"
                         >
                           <div className="mb-3 flex items-center justify-between">
-                            <p className="text-sm font-semibold text-slate-900">Filters</p>
+                            <p className="text-sm font-semibold text-slate-900">
+                              Filters
+                            </p>
                             <Button
                               type="button"
                               variant="ghost"
@@ -998,7 +1168,9 @@ export default function DiscountsPage() {
                               <input
                                 type="checkbox"
                                 checked={activeOnly}
-                                onChange={() => setActiveOnly((current) => !current)}
+                                onChange={() =>
+                                  setActiveOnly((current) => !current)
+                                }
                                 className="h-4 w-4 accent-[#003366]"
                               />
                             </label>
@@ -1007,7 +1179,9 @@ export default function DiscountsPage() {
                               <input
                                 type="checkbox"
                                 checked={savedOnly}
-                                onChange={() => setSavedOnly((current) => !current)}
+                                onChange={() =>
+                                  setSavedOnly((current) => !current)
+                                }
                                 className="h-4 w-4 accent-[#003366]"
                               />
                             </label>
@@ -1016,7 +1190,9 @@ export default function DiscountsPage() {
                               <input
                                 type="checkbox"
                                 checked={hideRedeemed}
-                                onChange={() => setHideRedeemed((current) => !current)}
+                                onChange={() =>
+                                  setHideRedeemed((current) => !current)
+                                }
                                 className="h-4 w-4 accent-[#003366]"
                               />
                             </label>
@@ -1026,7 +1202,9 @@ export default function DiscountsPage() {
                                 <input
                                   type="checkbox"
                                   checked={nearMeOnly}
-                                  onChange={() => setNearMeOnly((current) => !current)}
+                                  onChange={() =>
+                                    setNearMeOnly((current) => !current)
+                                  }
                                   className="h-4 w-4 accent-[#003366]"
                                 />
                               </label>
@@ -1058,7 +1236,9 @@ export default function DiscountsPage() {
                       <span className="sr-only">Sort offers</span>
                       <select
                         value={sortBy}
-                        onChange={(event) => setSortBy(event.target.value as SortOption)}
+                        onChange={(event) =>
+                          setSortBy(event.target.value as SortOption)
+                        }
                         className="h-10 w-full rounded-full border border-[#E5E7EB] bg-white px-3 text-sm text-slate-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-700"
                       >
                         <option value="recommended">Recommended</option>
@@ -1133,7 +1313,9 @@ export default function DiscountsPage() {
                           <p className="text-sm font-semibold text-red-700">
                             Unable to load offers
                           </p>
-                          <p className="mt-1 text-sm text-red-700">{loadError}</p>
+                          <p className="mt-1 text-sm text-red-700">
+                            {loadError}
+                          </p>
                         </div>
                       </div>
                       <Button
@@ -1218,7 +1400,8 @@ export default function DiscountsPage() {
                                       {offer.title}
                                     </button>
                                     <p className="mt-1 text-sm font-medium text-slate-700">
-                                      {offer.partner_detail?.name || 'Partner offer'}
+                                      {offer.partner_detail?.name ||
+                                        'Partner offer'}
                                     </p>
                                     <p className="mt-2 text-sm text-slate-600">
                                       {truncateText(offer.description)}
@@ -1232,7 +1415,9 @@ export default function DiscountsPage() {
                                       onClick={() => openOfferDetails(offer.id)}
                                       disabled={isUpdating}
                                     >
-                                      {offer.is_redeemed ? 'View details' : 'Redeem'}
+                                      {offer.is_redeemed
+                                        ? 'View details'
+                                        : 'Redeem'}
                                     </Button>
                                     <Button
                                       type="button"
@@ -1242,7 +1427,9 @@ export default function DiscountsPage() {
                                         offer.is_favorite &&
                                           'border-primary-200 bg-primary-50 text-primary-800'
                                       )}
-                                      onClick={() => void handleSaveToggle(offer)}
+                                      onClick={() =>
+                                        void handleSaveToggle(offer)
+                                      }
                                       disabled={isUpdating}
                                     >
                                       {offer.is_favorite ? 'Saved' : 'Save'}
@@ -1269,7 +1456,9 @@ export default function DiscountsPage() {
                                     {CATEGORY_LABELS[category]}
                                   </span>
                                   <span className="rounded-full border border-[#E5E7EB] bg-slate-50 px-2 py-0.5 text-slate-600">
-                                    {isOnlineOffer(offer) ? 'Online' : 'In person'}
+                                    {isOnlineOffer(offer)
+                                      ? 'Online'
+                                      : 'In person'}
                                   </span>
                                   {isNewOffer(offer) ? (
                                     <span className="rounded-full border border-blue-200 bg-blue-50 px-2 py-0.5 text-blue-700">
@@ -1281,7 +1470,9 @@ export default function DiscountsPage() {
                                       Expiring soon
                                     </span>
                                   ) : null}
-                                  <span className="text-slate-500">{formatValidity(offer)}</span>
+                                  <span className="text-slate-500">
+                                    {formatValidity(offer)}
+                                  </span>
                                 </div>
 
                                 {offer.is_redeemed ? (
@@ -1333,7 +1524,8 @@ export default function DiscountsPage() {
               'rounded-xl border px-4 py-3 text-sm shadow-lg',
               toast.tone === 'success' &&
                 'border-emerald-200 bg-emerald-50 text-emerald-800',
-              toast.tone === 'info' && 'border-[#E5E7EB] bg-white text-slate-700',
+              toast.tone === 'info' &&
+                'border-[#E5E7EB] bg-white text-slate-700',
               toast.tone === 'error' && 'border-red-200 bg-red-50 text-red-700'
             )}
           >
@@ -1357,7 +1549,9 @@ export default function DiscountsPage() {
         )}
       >
         <div className="mb-3 flex items-center justify-between">
-          <p className="text-sm font-semibold text-slate-900">Discounts navigation</p>
+          <p className="text-sm font-semibold text-slate-900">
+            Discounts navigation
+          </p>
           <Button
             type="button"
             variant="ghost"
@@ -1489,7 +1683,9 @@ export default function DiscountsPage() {
       >
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">Offer details</h2>
+            <h2 className="text-lg font-semibold text-slate-900">
+              Offer details
+            </h2>
             <p className="mt-1 text-sm text-slate-500">
               Review terms, expiry, and redemption instructions.
             </p>
@@ -1518,11 +1714,15 @@ export default function DiscountsPage() {
             ) : null}
 
             <div className="rounded-xl border border-[#E5E7EB] bg-slate-50 p-4">
-              <p className="text-lg font-semibold text-slate-900">{selectedOffer.title}</p>
+              <p className="text-lg font-semibold text-slate-900">
+                {selectedOffer.title}
+              </p>
               <p className="mt-1 text-sm text-slate-600">
                 {selectedOffer.partner_detail?.name || 'Partner offer'}
               </p>
-              <p className="mt-2 text-sm text-slate-600">{formatValidity(selectedOffer)}</p>
+              <p className="mt-2 text-sm text-slate-600">
+                {formatValidity(selectedOffer)}
+              </p>
               <p className="mt-1 inline-flex rounded-full border border-primary-200 bg-primary-50 px-2.5 py-0.5 text-xs font-medium text-primary-800">
                 {formatDiscountLabel(selectedOffer)}
               </p>
@@ -1536,11 +1736,15 @@ export default function DiscountsPage() {
               </div>
             </div>
 
-            <p className="text-sm text-slate-600">{truncateText(selectedOffer.description, 280)}</p>
+            <p className="text-sm text-slate-600">
+              {truncateText(selectedOffer.description, 280)}
+            </p>
 
             {selectedOffer.code ? (
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4">
-                <p className="text-xs uppercase tracking-wide text-slate-500">Redemption code</p>
+                <p className="text-xs uppercase tracking-wide text-slate-500">
+                  Redemption code
+                </p>
                 <p className="mt-1 text-base font-semibold text-slate-900">
                   {selectedOffer.code}
                 </p>
@@ -1549,7 +1753,9 @@ export default function DiscountsPage() {
 
             {selectedOffer.terms ? (
               <div className="rounded-xl border border-[#E5E7EB] bg-white p-4 text-sm text-slate-600">
-                <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">Terms</p>
+                <p className="mb-1 text-xs uppercase tracking-wide text-slate-500">
+                  Terms
+                </p>
                 <p>{selectedOffer.terms}</p>
               </div>
             ) : null}
@@ -1578,7 +1784,9 @@ export default function DiscountsPage() {
                   onClick={() => void handleRedeemConfirm()}
                   disabled={isUpdatingOfferId === selectedOffer.id}
                 >
-                  {isUpdatingOfferId === selectedOffer.id ? 'Redeeming...' : 'Confirm redeem'}
+                  {isUpdatingOfferId === selectedOffer.id
+                    ? 'Redeeming...'
+                    : 'Confirm redeem'}
                 </Button>
               )}
               <Button

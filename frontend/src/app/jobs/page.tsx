@@ -4,7 +4,14 @@ import { useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { isAxiosError } from 'axios';
 import type { JSONContent } from '@tiptap/react';
-import { CalendarDays, MapPin, Search, Sparkles, X } from 'lucide-react';
+import {
+  CalendarDays,
+  MapPin,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useQueryClient } from '@tanstack/react-query';
 import {
   JobsApplicationTipsPanel,
@@ -41,6 +48,7 @@ import { Input } from '@/components/ui/input';
 import { useProfileMe } from '@/lib/hooks/use-profile-me';
 import {
   applyToJob,
+  deleteJob,
   JOB_APPLICATIONS_QUERY_KEY,
   JOBS_QUERY_KEY,
   type JobFilters,
@@ -93,6 +101,7 @@ export default function JobsPage() {
   const [submitError, setSubmitError] = useState('');
   const [submitSuccess, setSubmitSuccess] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [deletingJobId, setDeletingJobId] = useState<number | null>(null);
 
   const visibleJobs = useMemo(() => jobs as JobPost[], [jobs]);
   const viewerRoleLabel =
@@ -231,11 +240,42 @@ export default function JobsPage() {
     }
   };
 
+  const handleDeleteJob = async (job: JobPost) => {
+    const shouldDelete = window.confirm(
+      'Delete this job posting? This action cannot be undone.'
+    );
+    if (!shouldDelete) return;
+
+    setSubmitError('');
+    setSubmitSuccess('');
+    setDeletingJobId(job.id);
+
+    try {
+      await deleteJob(job.id);
+      closeJobDrawer();
+      queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'hiring'] });
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'moderation'] });
+    } catch (deleteError) {
+      const fallback = 'Unable to delete this job.';
+      const responseData = isAxiosError(deleteError)
+        ? deleteError.response?.data
+        : (deleteError as { response?: { data?: unknown } })?.response?.data;
+      const nextMessage = toErrorText(responseData) || fallback;
+      setSubmitError(String(nextMessage));
+    } finally {
+      setDeletingJobId(null);
+    }
+  };
+
   const activeCanApply = activeJob
     ? canApplyToJob(activeJob) && !activeJob.has_applied
     : false;
   const activeStatusVisible = activeJob
     ? activeJob.is_owner || isModerator
+    : false;
+  const canDeleteActiveJob = activeJob
+    ? activeJob.is_owner || viewerRole === 'admin'
     : false;
 
   return (
@@ -516,8 +556,11 @@ export default function JobsPage() {
                           key={job.id}
                           job={job}
                           isModerator={isModerator}
+                          canDelete={job.is_owner || viewerRole === 'admin'}
+                          isDeleting={deletingJobId === job.id}
                           onViewDetails={openJobDrawer}
                           onApply={openJobDrawer}
+                          onDelete={(nextJob) => void handleDeleteJob(nextJob)}
                         />
                       ))
                     )}
@@ -586,6 +629,22 @@ export default function JobsPage() {
                   <p className="mt-1 text-sm font-medium text-slate-600">
                     {activeJob.company_display}
                   </p>
+                  {canDeleteActiveJob ? (
+                    <div className="mt-3">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-9 rounded-full border-rose-300 text-rose-700 hover:bg-rose-50"
+                        disabled={deletingJobId === activeJob.id}
+                        onClick={() => void handleDeleteJob(activeJob)}
+                      >
+                        <Trash2 className="mr-2 h-4 w-4" />
+                        {deletingJobId === activeJob.id
+                          ? 'Deleting...'
+                          : 'Delete job'}
+                      </Button>
+                    </div>
+                  ) : null}
                 </div>
                 <Button
                   type="button"

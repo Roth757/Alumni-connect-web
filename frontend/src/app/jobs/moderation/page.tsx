@@ -16,6 +16,7 @@ import {
   approveJob,
   approveCompany,
   COMPANIES_QUERY_KEY,
+  deleteJob,
   getCompanyModerationQueue,
   getModerationQueue,
   JOBS_QUERY_KEY,
@@ -40,7 +41,9 @@ const formatDate = (value?: string | null) => {
 };
 
 const reviewerLabel = (
-  detail?: { user?: { first_name?: string; last_name?: string; username?: string } } | null
+  detail?: {
+    user?: { first_name?: string; last_name?: string; username?: string };
+  } | null
 ) => {
   const first = detail?.user?.first_name || '';
   const last = detail?.user?.last_name || '';
@@ -52,11 +55,14 @@ export default function JobsModerationPage() {
   const queryClient = useQueryClient();
   const { data: profileMe, isLoading: isProfileLoading } = useProfileMe();
   const role = profileMe?.profile?.role || '';
+  const isAdmin = role === 'admin';
   const canModerate = ['admin', 'moderator'].includes(role);
 
   const [tab, setTab] = useState<QueueTab>('pending');
   const [feedbackById, setFeedbackById] = useState<Record<number, string>>({});
-  const [companyFeedbackById, setCompanyFeedbackById] = useState<Record<number, string>>({});
+  const [companyFeedbackById, setCompanyFeedbackById] = useState<
+    Record<number, string>
+  >({});
   const [errorMessage, setErrorMessage] = useState('');
   const [successMessage, setSuccessMessage] = useState('');
   const [actionJobId, setActionJobId] = useState<number | null>(null);
@@ -81,12 +87,13 @@ export default function JobsModerationPage() {
     staleTime: 30_000,
   });
 
-  const { data: companyQueue = [], isLoading: isCompanyQueueLoading } = useQuery<Company[]>({
-    queryKey: ['companies', 'moderation', 'queue'],
-    queryFn: getCompanyModerationQueue,
-    enabled: canModerate,
-    staleTime: 30_000,
-  });
+  const { data: companyQueue = [], isLoading: isCompanyQueueLoading } =
+    useQuery<Company[]>({
+      queryKey: ['companies', 'moderation', 'queue'],
+      queryFn: getCompanyModerationQueue,
+      enabled: canModerate,
+      staleTime: 30_000,
+    });
 
   const pendingCount = useMemo(() => pendingQueue.length, [pendingQueue]);
   const revisionCount = useMemo(() => revisionQueue.length, [revisionQueue]);
@@ -129,7 +136,9 @@ export default function JobsModerationPage() {
     } catch (error) {
       const fallback = 'Unable to update moderation status.';
       const message = isAxiosError(error)
-        ? error.response?.data?.detail || error.response?.data?.error || fallback
+        ? error.response?.data?.detail ||
+          error.response?.data?.error ||
+          fallback
         : fallback;
       setErrorMessage(String(message));
     } finally {
@@ -137,7 +146,39 @@ export default function JobsModerationPage() {
     }
   };
 
-  const mutateCompanyQueue = async (companyId: number, action: 'approve' | 'reject') => {
+  const deleteQueueJob = async (jobId: number) => {
+    const shouldDelete = window.confirm(
+      'Delete this job posting? This action cannot be undone.'
+    );
+    if (!shouldDelete) return;
+
+    setErrorMessage('');
+    setSuccessMessage('');
+    setActionJobId(jobId);
+
+    try {
+      await deleteJob(jobId);
+      queryClient.invalidateQueries({ queryKey: ['jobs', 'moderation'] });
+      queryClient.invalidateQueries({ queryKey: JOBS_QUERY_KEY });
+      setSuccessMessage('Job deleted successfully.');
+      setFeedbackById((previous) => ({ ...previous, [jobId]: '' }));
+    } catch (error) {
+      const fallback = 'Unable to delete this job.';
+      const message = isAxiosError(error)
+        ? error.response?.data?.detail ||
+          error.response?.data?.error ||
+          fallback
+        : fallback;
+      setErrorMessage(String(message));
+    } finally {
+      setActionJobId(null);
+    }
+  };
+
+  const mutateCompanyQueue = async (
+    companyId: number,
+    action: 'approve' | 'reject'
+  ) => {
     setErrorMessage('');
     setSuccessMessage('');
     setActionCompanyId(companyId);
@@ -161,7 +202,9 @@ export default function JobsModerationPage() {
     } catch (error) {
       const fallback = 'Unable to update company moderation status.';
       const message = isAxiosError(error)
-        ? error.response?.data?.detail || error.response?.data?.error || fallback
+        ? error.response?.data?.detail ||
+          error.response?.data?.error ||
+          fallback
         : fallback;
       setErrorMessage(String(message));
     } finally {
@@ -196,12 +239,16 @@ export default function JobsModerationPage() {
       <div className="mx-auto w-full max-w-5xl space-y-4 px-4 pb-10 md:px-6">
         <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
           <CardHeader>
-            <CardTitle className="text-xl font-semibold text-slate-900">Jobs Moderation Queue</CardTitle>
+            <CardTitle className="text-xl font-semibold text-slate-900">
+              Jobs Moderation Queue
+            </CardTitle>
             <p className="text-sm text-slate-500">
-              Review pending jobs, approve, or request revisions with clear feedback.
+              Review pending jobs, approve, or request revisions with clear
+              feedback.
             </p>
             <p className="text-xs text-slate-500">
-              Responsibility: admins/moderators approve or reject jobs and partner company requests.
+              Responsibility: admins/moderators approve or reject jobs and
+              partner company requests.
             </p>
           </CardHeader>
           <CardContent className="pt-0">
@@ -238,12 +285,16 @@ export default function JobsModerationPage() {
         <Card className="rounded-xl border border-[#E5E7EB] shadow-none">
           <CardHeader>
             <CardTitle className="text-lg font-semibold text-slate-900">
-              {tab === 'pending' ? 'Pending submissions' : 'Revision submissions'}
+              {tab === 'pending'
+                ? 'Pending submissions'
+                : 'Revision submissions'}
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3 pt-0">
             {isLoading ? (
-              <p className="text-sm text-slate-500">Loading moderation queue...</p>
+              <p className="text-sm text-slate-500">
+                Loading moderation queue...
+              </p>
             ) : queueItems.length === 0 ? (
               <EmptyState
                 title="Queue is clear"
@@ -251,13 +302,21 @@ export default function JobsModerationPage() {
               />
             ) : (
               queueItems.map((job) => (
-                <article key={job.id} className="rounded-xl border border-[#E5E7EB] p-4">
+                <article
+                  key={job.id}
+                  className="rounded-xl border border-[#E5E7EB] p-4"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-semibold text-slate-900">{job.title}</h2>
-                      <p className="text-sm font-medium text-slate-700">{job.company_display}</p>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        {job.title}
+                      </h2>
+                      <p className="text-sm font-medium text-slate-700">
+                        {job.company_display}
+                      </p>
                       <p className="text-xs text-slate-500">
-                        {job.job_type.replace('_', ' ')} | {job.location} | Deadline {formatDate(job.application_deadline)}
+                        {job.job_type.replace('_', ' ')} | {job.location} |
+                        Deadline {formatDate(job.application_deadline)}
                       </p>
                     </div>
                     <span className="rounded-full border border-[#D1D5DB] bg-slate-50 px-2 py-1 text-xs text-slate-600">
@@ -273,7 +332,9 @@ export default function JobsModerationPage() {
                       />
                     </div>
                   ) : (
-                    <p className="mt-2 text-sm text-slate-600">{job.description}</p>
+                    <p className="mt-2 text-sm text-slate-600">
+                      {job.description}
+                    </p>
                   )}
                   {job.review_feedback ? (
                     <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
@@ -327,6 +388,16 @@ export default function JobsModerationPage() {
                       >
                         Reject
                       </Button>
+                      {isAdmin ? (
+                        <Button
+                          variant="outline"
+                          className="h-9 rounded-full border-rose-300 text-rose-700 hover:bg-rose-50"
+                          disabled={actionJobId === job.id}
+                          onClick={() => void deleteQueueJob(job.id)}
+                        >
+                          Delete
+                        </Button>
+                      ) : null}
                     </div>
                   </div>
                 </article>
@@ -351,13 +422,22 @@ export default function JobsModerationPage() {
               />
             ) : (
               companyQueue.map((company) => (
-                <article key={company.id} className="rounded-xl border border-[#E5E7EB] p-4">
+                <article
+                  key={company.id}
+                  className="rounded-xl border border-[#E5E7EB] p-4"
+                >
                   <div className="flex flex-wrap items-start justify-between gap-3">
                     <div>
-                      <h2 className="text-base font-semibold text-slate-900">{company.name}</h2>
-                      <p className="text-sm text-slate-500">{company.contact_email}</p>
+                      <h2 className="text-base font-semibold text-slate-900">
+                        {company.name}
+                      </h2>
+                      <p className="text-sm text-slate-500">
+                        {company.contact_email}
+                      </p>
                       {company.website ? (
-                        <p className="text-xs text-slate-500">{company.website}</p>
+                        <p className="text-xs text-slate-500">
+                          {company.website}
+                        </p>
                       ) : null}
                       {company.review_feedback ? (
                         <p className="mt-1 text-xs text-slate-600">
@@ -386,7 +466,9 @@ export default function JobsModerationPage() {
                       <Button
                         className="h-9 rounded-full bg-emerald-700 text-white hover:bg-emerald-800"
                         disabled={actionCompanyId === company.id}
-                        onClick={() => mutateCompanyQueue(company.id, 'approve')}
+                        onClick={() =>
+                          mutateCompanyQueue(company.id, 'approve')
+                        }
                       >
                         Approve
                       </Button>
