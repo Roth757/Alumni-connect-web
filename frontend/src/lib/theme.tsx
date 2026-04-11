@@ -18,15 +18,8 @@ type ThemeContextValue = {
 const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 const getInitialTheme = (): Theme => {
-  if (typeof window === 'undefined') {
-    return 'light';
-  }
-  const stored = localStorage.getItem('theme');
-  if (stored === 'light' || stored === 'dark') {
-    return stored;
-  }
-  const prefersDark = window.matchMedia?.('(prefers-color-scheme: dark)').matches;
-  return prefersDark ? 'dark' : 'light';
+  // Light mode by default.
+  return 'light';
 };
 
 const applyTheme = (theme: Theme) => {
@@ -45,14 +38,17 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     applyTheme(theme);
-    localStorage.setItem('theme', theme);
+    // Do not persist theme while dark mode is hidden/disabled.
+    // localStorage.setItem('theme', theme);
   }, [theme]);
 
   const value = useMemo<ThemeContextValue>(
     () => ({
       theme,
-      toggleTheme: () =>
-        setTheme((prev) => (prev === 'dark' ? 'light' : 'dark')),
+      toggleTheme: () => {
+        // Dark mode hidden/disabled.
+        setTheme('light');
+      },
     }),
     [theme]
   );

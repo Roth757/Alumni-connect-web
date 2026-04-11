@@ -9,10 +9,8 @@ import {
   ChevronDown,
   LogOut,
   Menu,
-  Moon,
   Search,
   Settings,
-  Sun,
   UserRound,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
@@ -24,7 +22,6 @@ import {
   subscribeIdentityUpdates,
   type UserIdentity,
 } from '@/lib/identity';
-import { useTheme } from '@/lib/theme';
 import { cn } from '@/lib/utils';
 
 type TopNavProps = {
@@ -45,7 +42,6 @@ export function TopNav({
   searchSlot,
 }: TopNavProps) {
   const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
   const [isSearchOpen, setIsSearchOpen] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [viewer, setViewer] = useState<UserIdentity | null>(null);
@@ -137,7 +133,7 @@ export function TopNav({
   }, [searchSlot]);
 
   return (
-    <header className="sticky top-0 z-20 w-full border-b border-border bg-background/95 shadow-sm backdrop-blur">
+    <header className="sticky top-0 z-20 border-b border-border bg-background/80 backdrop-blur">
       <div className="flex h-16 items-center justify-between gap-3 px-4 md:px-6">
         <div className="flex min-w-0 flex-1 items-center gap-2">
           
@@ -252,19 +248,6 @@ export function TopNav({
                   <Settings className="h-4 w-4 text-muted-foreground" />
                   Settings
                 </Link>
-                <button
-                  type="button"
-                  role="menuitem"
-                  onClick={toggleTheme}
-                  className="flex w-full items-center gap-2 rounded-lg px-3 py-2 text-sm text-foreground transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
-                >
-                  {theme === 'dark' ? (
-                    <Sun className="h-4 w-4 text-muted-foreground" />
-                  ) : (
-                    <Moon className="h-4 w-4 text-muted-foreground" />
-                  )}
-                  Switch to {theme === 'dark' ? 'light' : 'dark'} mode
-                </button>
                 <button
                   type="button"
                   role="menuitem"

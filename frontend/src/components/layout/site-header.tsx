@@ -3,10 +3,10 @@
 import Image from 'next/image';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Moon, Sun } from 'lucide-react';
+// import { Moon, Sun } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { useAuth } from '@/lib/auth';
-import { useTheme } from '@/lib/theme';
+// import { useTheme } from '@/lib/theme';
 
 const baseClasses = 'w-full border-b border-border shadow-sm';
 
@@ -18,7 +18,7 @@ export type SiteHeaderProps = {
 export function SiteHeader({ fixed = false, variant = 'solid' }: SiteHeaderProps) {
   const router = useRouter();
   const { isAuthenticated, logout } = useAuth();
-  const { theme, toggleTheme } = useTheme();
+  // const { theme, toggleTheme } = useTheme();
   const position = fixed ? 'fixed top-0 z-50' : 'relative';
   const background =
     variant === 'glass'
@@ -49,20 +49,7 @@ export function SiteHeader({ fixed = false, variant = 'solid' }: SiteHeaderProps
           </div>
         </Link>
         <nav className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={toggleTheme}
-            aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} mode`}
-            className="text-muted-foreground"
-          >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </Button>
+          {/* Theme toggle hidden */}
           {isAuthenticated ? (
             <>
               <Link href="/home">

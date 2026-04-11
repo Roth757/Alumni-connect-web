@@ -1,6 +1,6 @@
 'use client';
 
-import { Suspense, useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import Image from 'next/image';
@@ -53,7 +53,7 @@ const initialFormState = {
   privacy_accepted: false,
 };
 
-function RegisterPageInner() {
+export default function RegisterPage() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const { login } = useAuth();
@@ -574,13 +574,5 @@ function RegisterPageInner() {
         </div>
       </div>
     </main>
-  );
-}
-
-export default function RegisterPage() {
-  return (
-    <Suspense>
-      <RegisterPageInner />
-    </Suspense>
   );
 }

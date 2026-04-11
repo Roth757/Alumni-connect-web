@@ -8,7 +8,6 @@ import {
   type FormEvent,
 } from 'react';
 import axios from 'axios';
-import { cn } from '@/lib/utils';
 import { AppShell } from '@/components/layout/app-shell';
 import { DashboardLayout } from '@/components/layout/dashboard-layout';
 import { AlertBanner } from '@/components/ui/alert-banner';
@@ -81,23 +80,7 @@ const formatStatusLabel = (value: string) =>
     .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
     .join(' ');
 
-const metricCardClass =
-  'rounded-xl border border-border bg-card p-4 shadow-none';
-
-const innerSurfaceClass =
-  'rounded-xl border border-border bg-background/40 p-4 shadow-none';
-
-const itemRowClass =
-  'rounded-xl border border-border bg-background/30 p-3 shadow-none';
-
-const inputClassName =
-  'border-border bg-background/60 text-foreground placeholder:text-muted-foreground focus-visible:ring-1 focus-visible:ring-ring';
-
-const selectClassName =
-  'h-10 w-full rounded-md border border-border bg-background/60 px-3 text-sm text-foreground shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
-
-const textareaClassName =
-  'min-h-[120px] w-full rounded-md border border-border bg-background/60 px-3 py-2 text-sm text-foreground shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring';
+const metricCardClass = 'rounded-lg border border-border bg-background p-4';
 
 type MetricCardProps = {
   label: string;
@@ -333,7 +316,10 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-3">
             {summary.recent.events.map((eventItem) => (
-              <div key={eventItem.id} className={itemRowClass}>
+              <div
+                key={eventItem.id}
+                className="rounded-lg border border-border p-3"
+              >
                 <p className="text-sm font-medium text-foreground">
                   {eventItem.title}
                 </p>
@@ -353,7 +339,10 @@ export default function DashboardPage() {
         ) : (
           <div className="space-y-3">
             {summary.recent.csr_history.map((csrItem) => (
-              <div key={csrItem.id} className={itemRowClass}>
+              <div
+                key={csrItem.id}
+                className="rounded-lg border border-border p-3"
+              >
                 <p className="text-sm font-medium text-foreground">
                   {csrItem.title}
                 </p>
@@ -372,605 +361,593 @@ export default function DashboardPage() {
   return (
     <AppShell title="Dashboard">
       <DashboardLayout rightSidebar={rightSidebar}>
-        <div className="space-y-6">
-          <PageHeader
-            title="My dashboard"
-            subtitle="Manage your profile, review engagement activity, and control account settings."
-          />
+        <PageHeader
+          title="My dashboard"
+          subtitle="Manage your profile, review engagement activity, and control account settings."
+        />
 
-          {loadError ? (
-            <AlertBanner variant="error" title="Unable to load dashboard">
-              {loadError}
-            </AlertBanner>
-          ) : null}
+        {loadError ? (
+          <AlertBanner variant="error" title="Unable to load dashboard">
+            {loadError}
+          </AlertBanner>
+        ) : null}
 
-          {actionError ? (
-            <AlertBanner variant="error" title="Action failed">
-              {actionError}
-            </AlertBanner>
-          ) : null}
+        {actionError ? (
+          <AlertBanner variant="error" title="Action failed">
+            {actionError}
+          </AlertBanner>
+        ) : null}
 
-          {profileMessage ? (
-            <AlertBanner variant="success">{profileMessage}</AlertBanner>
-          ) : null}
-          {settingsMessage ? (
-            <AlertBanner variant="success">{settingsMessage}</AlertBanner>
-          ) : null}
+        {profileMessage ? (
+          <AlertBanner variant="success">{profileMessage}</AlertBanner>
+        ) : null}
+        {settingsMessage ? (
+          <AlertBanner variant="success">{settingsMessage}</AlertBanner>
+        ) : null}
 
-          {isLoading || !summary || !settings ? (
-            <SkeletonLoader rows={10} />
-          ) : (
-            <>
-              <SectionCard
-                title="Profile summary"
-                description="Your public profile information shown in the alumni network."
-                actions={
-                  isEditingProfile ? (
-                    <SecondaryButton
-                      type="button"
-                      onClick={() => setIsEditingProfile(false)}
+        {isLoading || !summary || !settings ? (
+          <SkeletonLoader rows={10} />
+        ) : (
+          <>
+            <SectionCard
+              title="Profile summary"
+              description="Your public profile information shown in the alumni network."
+              actions={
+                isEditingProfile ? (
+                  <SecondaryButton
+                    type="button"
+                    onClick={() => setIsEditingProfile(false)}
+                    disabled={isSavingProfile}
+                  >
+                    Cancel
+                  </SecondaryButton>
+                ) : (
+                  <SecondaryButton
+                    type="button"
+                    onClick={() => setIsEditingProfile(true)}
+                  >
+                    Edit profile
+                  </SecondaryButton>
+                )
+              }
+            >
+              {isEditingProfile ? (
+                <form className="space-y-4" onSubmit={handleProfileSubmit}>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="first_name"
+                      >
+                        First name
+                      </label>
+                      <Input
+                        id="first_name"
+                        value={profileForm.first_name}
+                        onChange={(event) =>
+                          handleProfileChange('first_name', event.target.value)
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="last_name"
+                      >
+                        Last name
+                      </label>
+                      <Input
+                        id="last_name"
+                        value={profileForm.last_name}
+                        onChange={(event) =>
+                          handleProfileChange('last_name', event.target.value)
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="email"
+                      >
+                        Email
+                      </label>
+                      <Input
+                        id="email"
+                        type="email"
+                        value={profileForm.email}
+                        onChange={(event) =>
+                          handleProfileChange('email', event.target.value)
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="program"
+                      >
+                        Program
+                      </label>
+                      <Input
+                        id="program"
+                        value={profileForm.program}
+                        onChange={(event) =>
+                          handleProfileChange('program', event.target.value)
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="graduation_year"
+                      >
+                        Graduation year
+                      </label>
+                      <Input
+                        id="graduation_year"
+                        type="number"
+                        min={MIN_GRADUATION_YEAR}
+                        max={maxGraduationYear}
+                        value={profileForm.graduation_year}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          if (!isGraduationYearInput(value)) {
+                            return;
+                          }
+                          handleProfileChange('graduation_year', value);
+                        }}
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="current_occupation"
+                      >
+                        Occupation
+                      </label>
+                      <Input
+                        id="current_occupation"
+                        value={profileForm.current_occupation}
+                        onChange={(event) =>
+                          handleProfileChange(
+                            'current_occupation',
+                            event.target.value
+                          )
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="contact_email"
+                      >
+                        Contact email
+                      </label>
+                      <Input
+                        id="contact_email"
+                        type="email"
+                        value={profileForm.contact_email}
+                        onChange={(event) =>
+                          handleProfileChange(
+                            'contact_email',
+                            event.target.value
+                          )
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="contact_phone"
+                      >
+                        Contact phone
+                      </label>
+                      <Input
+                        id="contact_phone"
+                        value={profileForm.contact_phone}
+                        onChange={(event) =>
+                          handleProfileChange(
+                            'contact_phone',
+                            event.target.value
+                          )
+                        }
+                        disabled={isSavingProfile}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="space-y-2">
+                    <label
+                      className="text-sm font-medium text-foreground"
+                      htmlFor="bio"
+                    >
+                      Bio
+                    </label>
+                    <textarea
+                      id="bio"
+                      className="min-h-[120px] w-full rounded-md border border-input bg-background px-3 py-2 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      value={profileForm.bio}
+                      onChange={(event) =>
+                        handleProfileChange('bio', event.target.value)
+                      }
                       disabled={isSavingProfile}
+                    />
+                  </div>
+
+                  <div className="flex justify-end">
+                    <PrimaryButton type="submit" disabled={isSavingProfile}>
+                      {isSavingProfile ? 'Saving profile...' : 'Save profile'}
+                    </PrimaryButton>
+                  </div>
+                </form>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className={metricCardClass}>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Name
+                    </p>
+                    <p className="mt-2 text-base font-semibold text-foreground">
+                      {summary.profile_summary.full_name}
+                    </p>
+                  </div>
+                  <div className={metricCardClass}>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Email
+                    </p>
+                    <p className="mt-2 text-base font-semibold text-foreground">
+                      {summary.profile_summary.email || 'Not set'}
+                    </p>
+                  </div>
+                  <div className={metricCardClass}>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Program
+                    </p>
+                    <p className="mt-2 text-base font-semibold text-foreground">
+                      {summary.profile_summary.program || 'Not set'}
+                    </p>
+                  </div>
+                  <div className={metricCardClass}>
+                    <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                      Occupation
+                    </p>
+                    <p className="mt-2 text-base font-semibold text-foreground">
+                      {summary.profile_summary.headline || 'Not set'}
+                    </p>
+                  </div>
+                </div>
+              )}
+            </SectionCard>
+
+            <SectionCard
+              title="Engagement summary"
+              description="Live metrics from your account activity."
+            >
+              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                <MetricCard
+                  label="Connected networks"
+                  value={summary.metrics.connected_networks}
+                />
+                <MetricCard
+                  label="Pending requests sent"
+                  value={summary.metrics.pending_connection_requests.sent}
+                />
+                <MetricCard
+                  label="Pending requests received"
+                  value={summary.metrics.pending_connection_requests.received}
+                />
+                <MetricCard
+                  label="Active mentorships"
+                  value={summary.metrics.active_mentorships}
+                />
+                <MetricCard
+                  label="Registered events"
+                  value={summary.metrics.registered_events}
+                />
+                <MetricCard
+                  label="CSR participation"
+                  value={summary.metrics.csr_participation}
+                />
+              </div>
+
+              <div className="mt-4 rounded-lg border border-border bg-muted/40 p-4">
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">
+                  Job applications ({totalJobApplications})
+                </p>
+                {jobApplicationRows.length === 0 ? (
+                  <p className="mt-2 text-sm text-muted-foreground">
+                    No job applications yet.
+                  </p>
+                ) : (
+                  <div className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {jobApplicationRows.map(([status, count]) => (
+                      <div
+                        key={status}
+                        className="flex items-center justify-between rounded-md border border-border bg-background px-3 py-2 text-sm"
+                      >
+                        <span className="text-muted-foreground">
+                          {formatStatusLabel(status)}
+                        </span>
+                        <span className="font-semibold text-foreground">
+                          {count}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </SectionCard>
+
+            <SectionCard
+              title="Activity log"
+              description="Recent sign-in and engagement activity for your account."
+            >
+              {activityItems.length === 0 ? (
+                <p className="text-sm text-muted-foreground">
+                  No activity recorded yet.
+                </p>
+              ) : (
+                <div className="space-y-3">
+                  {activityItems.map((item, index) => (
+                    <div
+                      key={`${item.activity_type}-${item.created_at}-${index}`}
+                      className="rounded-lg border border-border p-3"
                     >
-                      Cancel
-                    </SecondaryButton>
-                  ) : (
-                    <SecondaryButton
-                      type="button"
-                      onClick={() => setIsEditingProfile(true)}
-                    >
-                      Edit profile
-                    </SecondaryButton>
-                  )
-                }
+                      <p className="text-sm font-medium text-foreground">
+                        {item.description}
+                      </p>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {formatStatusLabel(item.activity_type)} ·{' '}
+                        {new Date(item.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="mt-4 flex items-center justify-between">
+                <p className="text-xs text-muted-foreground">
+                  Showing {activityItems.length} of {activityTotal} activity
+                  items
+                </p>
+                {hasMoreActivity ? (
+                  <SecondaryButton
+                    type="button"
+                    onClick={handleLoadMoreActivity}
+                    disabled={isLoadingMoreActivity}
+                  >
+                    {isLoadingMoreActivity ? 'Loading...' : 'Load more'}
+                  </SecondaryButton>
+                ) : null}
+              </div>
+            </SectionCard>
+
+            <form className="space-y-6" onSubmit={handleSettingsSubmit}>
+              <SectionCard
+                title="Notification preferences"
+                description="Control which account and feature updates you receive."
               >
-                {isEditingProfile ? (
-                  <form className="space-y-4" onSubmit={handleProfileSubmit}>
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="first_name"
-                        >
-                          First name
-                        </label>
-                        <Input
-                          id="first_name"
-                          value={profileForm.first_name}
-                          onChange={(event) =>
-                            handleProfileChange('first_name', event.target.value)
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="last_name"
-                        >
-                          Last name
-                        </label>
-                        <Input
-                          id="last_name"
-                          value={profileForm.last_name}
-                          onChange={(event) =>
-                            handleProfileChange('last_name', event.target.value)
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                    </div>
+                <div className="space-y-3 text-sm text-muted-foreground">
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.email_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'email_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>Email notifications</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.push_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'push_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>Push/in-app notifications</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.event_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'event_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>Event updates</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.mentorship_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'mentorship_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>Mentorship updates</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.job_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'job_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>Job updates</span>
+                  </label>
+                  <label className="flex items-start gap-2">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.csr_notifications_enabled}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'csr_notifications_enabled',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>CSR updates</span>
+                  </label>
+                </div>
+              </SectionCard>
 
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="email"
-                        >
-                          Email
-                        </label>
-                        <Input
-                          id="email"
-                          type="email"
-                          value={profileForm.email}
-                          onChange={(event) =>
-                            handleProfileChange('email', event.target.value)
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="program"
-                        >
-                          Program
-                        </label>
-                        <Input
-                          id="program"
-                          value={profileForm.program}
-                          onChange={(event) =>
-                            handleProfileChange('program', event.target.value)
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="graduation_year"
-                        >
-                          Graduation year
-                        </label>
-                        <Input
-                          id="graduation_year"
-                          type="number"
-                          min={MIN_GRADUATION_YEAR}
-                          max={maxGraduationYear}
-                          value={profileForm.graduation_year}
-                          onChange={(event) => {
-                            const value = event.target.value;
-                            if (!isGraduationYearInput(value)) {
-                              return;
-                            }
-                            handleProfileChange('graduation_year', value);
-                          }}
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="current_occupation"
-                        >
-                          Occupation
-                        </label>
-                        <Input
-                          id="current_occupation"
-                          value={profileForm.current_occupation}
-                          onChange={(event) =>
-                            handleProfileChange(
-                              'current_occupation',
-                              event.target.value
-                            )
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                    </div>
-
-                    <div className="grid gap-4 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="contact_email"
-                        >
-                          Contact email
-                        </label>
-                        <Input
-                          id="contact_email"
-                          type="email"
-                          value={profileForm.contact_email}
-                          onChange={(event) =>
-                            handleProfileChange(
-                              'contact_email',
-                              event.target.value
-                            )
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="contact_phone"
-                        >
-                          Contact phone
-                        </label>
-                        <Input
-                          id="contact_phone"
-                          value={profileForm.contact_phone}
-                          onChange={(event) =>
-                            handleProfileChange(
-                              'contact_phone',
-                              event.target.value
-                            )
-                          }
-                          disabled={isSavingProfile}
-                          className={inputClassName}
-                        />
-                      </div>
+              <SectionCard
+                title="Privacy settings"
+                description="Control who can view your profile, network, and activity."
+              >
+                <div className="space-y-4">
+                  <div className="grid gap-4 sm:grid-cols-3">
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="profile_visibility"
+                      >
+                        Profile visibility
+                      </label>
+                      <select
+                        id="profile_visibility"
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        value={settings.profile_visibility}
+                        onChange={(event) =>
+                          handleSettingsChange(
+                            'profile_visibility',
+                            event.target
+                              .value as AccountSettings['profile_visibility']
+                          )
+                        }
+                        disabled={isSavingSettings}
+                      >
+                        <option value="alumni">Alumni only</option>
+                        <option value="public">Public</option>
+                        <option value="private">Private</option>
+                      </select>
                     </div>
 
                     <div className="space-y-2">
                       <label
                         className="text-sm font-medium text-foreground"
-                        htmlFor="bio"
+                        htmlFor="network_visibility"
                       >
-                        Bio
+                        Network visibility
                       </label>
-                      <textarea
-                        id="bio"
-                        className={textareaClassName}
-                        value={profileForm.bio}
+                      <select
+                        id="network_visibility"
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        value={settings.network_visibility}
                         onChange={(event) =>
-                          handleProfileChange('bio', event.target.value)
+                          handleSettingsChange(
+                            'network_visibility',
+                            event.target
+                              .value as AccountSettings['network_visibility']
+                          )
                         }
-                        disabled={isSavingProfile}
-                      />
-                    </div>
-
-                    <div className="flex justify-end">
-                      <PrimaryButton type="submit" disabled={isSavingProfile}>
-                        {isSavingProfile
-                          ? 'Saving profile...'
-                          : 'Save profile'}
-                      </PrimaryButton>
-                    </div>
-                  </form>
-                ) : (
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <div className={metricCardClass}>
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                        Name
-                      </p>
-                      <p className="mt-2 text-base font-semibold text-foreground">
-                        {summary.profile_summary.full_name}
-                      </p>
-                    </div>
-                    <div className={metricCardClass}>
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                        Email
-                      </p>
-                      <p className="mt-2 text-base font-semibold text-foreground">
-                        {summary.profile_summary.email || 'Not set'}
-                      </p>
-                    </div>
-                    <div className={metricCardClass}>
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                        Program
-                      </p>
-                      <p className="mt-2 text-base font-semibold text-foreground">
-                        {summary.profile_summary.program || 'Not set'}
-                      </p>
-                    </div>
-                    <div className={metricCardClass}>
-                      <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                        Occupation
-                      </p>
-                      <p className="mt-2 text-base font-semibold text-foreground">
-                        {summary.profile_summary.headline || 'Not set'}
-                      </p>
-                    </div>
-                  </div>
-                )}
-              </SectionCard>
-
-              <SectionCard
-                title="Engagement summary"
-                description="Live metrics from your account activity."
-              >
-                <div className="grid gap-6 sm:grid-cols-2 xl:grid-cols-3">
-                  <MetricCard
-                    label="Connected networks"
-                    value={summary.metrics.connected_networks}
-                  />
-                  <MetricCard
-                    label="Pending requests sent"
-                    value={summary.metrics.pending_connection_requests.sent}
-                  />
-                  <MetricCard
-                    label="Pending requests received"
-                    value={summary.metrics.pending_connection_requests.received}
-                  />
-                  <MetricCard
-                    label="Active mentorships"
-                    value={summary.metrics.active_mentorships}
-                  />
-                  <MetricCard
-                    label="Registered events"
-                    value={summary.metrics.registered_events}
-                  />
-                  <MetricCard
-                    label="CSR participation"
-                    value={summary.metrics.csr_participation}
-                  />
-                </div>
-
-                <div className={cn('mt-6', innerSurfaceClass)}>
-                  <p className="text-xs uppercase tracking-wide text-muted-foreground">
-                    Job applications ({totalJobApplications})
-                  </p>
-                  {jobApplicationRows.length === 0 ? (
-                    <p className="mt-2 text-sm text-muted-foreground">
-                      No job applications yet.
-                    </p>
-                  ) : (
-                    <div className="mt-2 grid gap-2 sm:grid-cols-2">
-                      {jobApplicationRows.map(([status, count]) => (
-                        <div
-                          key={status}
-                          className="flex items-center justify-between rounded-lg border border-border bg-background/30 px-3 py-2 text-sm"
-                        >
-                          <span className="text-muted-foreground">
-                            {formatStatusLabel(status)}
-                          </span>
-                          <span className="font-semibold text-foreground">
-                            {count}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </SectionCard>
-
-              <SectionCard
-                title="Activity log"
-                description="Recent sign-in and engagement activity for your account."
-              >
-                {activityItems.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    No activity recorded yet.
-                  </p>
-                ) : (
-                  <div className="space-y-3">
-                    {activityItems.map((item, index) => (
-                      <div
-                        key={`${item.activity_type}-${item.created_at}-${index}`}
-                        className={itemRowClass}
+                        disabled={isSavingSettings}
                       >
-                        <p className="text-sm font-medium text-foreground">
-                          {item.description}
-                        </p>
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {formatStatusLabel(item.activity_type)} ·{' '}
-                          {new Date(item.created_at).toLocaleString()}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                )}
+                        <option value="alumni">Alumni only</option>
+                        <option value="public">Public</option>
+                        <option value="private">Private</option>
+                      </select>
+                    </div>
 
-                <div className="mt-6 flex items-center justify-between">
-                  <p className="text-xs text-muted-foreground">
-                    Showing {activityItems.length} of {activityTotal} activity
-                    items
-                  </p>
-                  {hasMoreActivity ? (
-                    <SecondaryButton
-                      type="button"
-                      onClick={handleLoadMoreActivity}
-                      disabled={isLoadingMoreActivity}
-                    >
-                      {isLoadingMoreActivity ? 'Loading...' : 'Load more'}
-                    </SecondaryButton>
-                  ) : null}
+                    <div className="space-y-2">
+                      <label
+                        className="text-sm font-medium text-foreground"
+                        htmlFor="activity_visibility"
+                      >
+                        Activity visibility
+                      </label>
+                      <select
+                        id="activity_visibility"
+                        className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                        value={settings.activity_visibility}
+                        onChange={(event) =>
+                          handleSettingsChange(
+                            'activity_visibility',
+                            event.target
+                              .value as AccountSettings['activity_visibility']
+                          )
+                        }
+                        disabled={isSavingSettings}
+                      >
+                        <option value="alumni">Alumni only</option>
+                        <option value="public">Public</option>
+                        <option value="private">Private</option>
+                      </select>
+                    </div>
+                  </div>
+
+                  <label className="flex items-start gap-2 text-sm text-muted-foreground">
+                    <input
+                      type="checkbox"
+                      className="mt-0.5 h-4 w-4 rounded border-border text-primary-800"
+                      checked={settings.allow_connection_requests}
+                      onChange={(event) =>
+                        handleSettingsChange(
+                          'allow_connection_requests',
+                          event.target.checked
+                        )
+                      }
+                      disabled={isSavingSettings}
+                    />
+                    <span>
+                      Allow other users to send me connection requests.
+                    </span>
+                  </label>
                 </div>
               </SectionCard>
 
-              <form className="space-y-6" onSubmit={handleSettingsSubmit}>
-                <SectionCard
-                  title="Notification preferences"
-                  description="Control which account and feature updates you receive."
-                >
-                  <div className="space-y-3 text-sm text-muted-foreground">
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.email_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'email_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>Email notifications</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.push_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'push_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>Push/in-app notifications</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.event_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'event_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>Event updates</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.mentorship_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'mentorship_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>Mentorship updates</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.job_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'job_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>Job updates</span>
-                    </label>
-                    <label className="flex items-start gap-2">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.csr_notifications_enabled}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'csr_notifications_enabled',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>CSR updates</span>
-                    </label>
-                  </div>
-                </SectionCard>
-
-                <SectionCard
-                  title="Privacy settings"
-                  description="Control who can view your profile, network, and activity."
-                >
-                  <div className="space-y-4">
-                    <div className="grid gap-4 sm:grid-cols-3">
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="profile_visibility"
-                        >
-                          Profile visibility
-                        </label>
-                        <select
-                          id="profile_visibility"
-                          className={selectClassName}
-                          value={settings.profile_visibility}
-                          onChange={(event) =>
-                            handleSettingsChange(
-                              'profile_visibility',
-                              event.target
-                                .value as AccountSettings['profile_visibility']
-                            )
-                          }
-                          disabled={isSavingSettings}
-                        >
-                          <option value="alumni">Alumni only</option>
-                          <option value="public">Public</option>
-                          <option value="private">Private</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="network_visibility"
-                        >
-                          Network visibility
-                        </label>
-                        <select
-                          id="network_visibility"
-                          className={selectClassName}
-                          value={settings.network_visibility}
-                          onChange={(event) =>
-                            handleSettingsChange(
-                              'network_visibility',
-                              event.target
-                                .value as AccountSettings['network_visibility']
-                            )
-                          }
-                          disabled={isSavingSettings}
-                        >
-                          <option value="alumni">Alumni only</option>
-                          <option value="public">Public</option>
-                          <option value="private">Private</option>
-                        </select>
-                      </div>
-
-                      <div className="space-y-2">
-                        <label
-                          className="text-sm font-medium text-foreground"
-                          htmlFor="activity_visibility"
-                        >
-                          Activity visibility
-                        </label>
-                        <select
-                          id="activity_visibility"
-                          className={selectClassName}
-                          value={settings.activity_visibility}
-                          onChange={(event) =>
-                            handleSettingsChange(
-                              'activity_visibility',
-                              event.target
-                                .value as AccountSettings['activity_visibility']
-                            )
-                          }
-                          disabled={isSavingSettings}
-                        >
-                          <option value="alumni">Alumni only</option>
-                          <option value="public">Public</option>
-                          <option value="private">Private</option>
-                        </select>
-                      </div>
-                    </div>
-
-                    <label className="flex items-start gap-2 text-sm text-muted-foreground">
-                      <input
-                        type="checkbox"
-                        className="mt-0.5 h-4 w-4 rounded border-border bg-background/60 text-primary-800"
-                        checked={settings.allow_connection_requests}
-                        onChange={(event) =>
-                          handleSettingsChange(
-                            'allow_connection_requests',
-                            event.target.checked
-                          )
-                        }
-                        disabled={isSavingSettings}
-                      />
-                      <span>
-                        Allow other users to send me connection requests.
-                      </span>
-                    </label>
-                  </div>
-                </SectionCard>
-
-                <div className="flex justify-end">
-                  <PrimaryButton type="submit" disabled={isSavingSettings}>
-                    {isSavingSettings ? 'Saving settings...' : 'Save settings'}
-                  </PrimaryButton>
-                </div>
-              </form>
-            </>
-          )}
-        </div>
+              <div className="flex justify-end">
+                <PrimaryButton type="submit" disabled={isSavingSettings}>
+                  {isSavingSettings ? 'Saving settings...' : 'Save settings'}
+                </PrimaryButton>
+              </div>
+            </form>
+          </>
+        )}
       </DashboardLayout>
     </AppShell>
   );
