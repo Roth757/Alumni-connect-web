@@ -63,8 +63,7 @@ fi
 echo -e "${GREEN}[4/10] Installing Python dependencies...${NC}"
 source myenv/bin/activate
 pip install --upgrade pip
-pip install -r requirements.txt
-pip install channels-redis  # For better WebSocket performance
+pip install -r requirements-redis.txt
 
 # Setup environment file
 echo -e "${GREEN}[5/10] Setting up environment configuration...${NC}"

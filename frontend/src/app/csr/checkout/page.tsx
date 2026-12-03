@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { Suspense, useMemo, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { isAxiosError } from 'axios';
 import { AppShell } from '@/components/layout/app-shell';
@@ -11,6 +11,14 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { verifyCsrPayment } from '@/lib/hooks/use-api';
 
 export default function CsrCheckoutPage() {
+  return (
+    <Suspense fallback={null}>
+      <CsrCheckoutContent />
+    </Suspense>
+  );
+}
+
+function CsrCheckoutContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
   const sessionId = searchParams.get('session_id') || '';
