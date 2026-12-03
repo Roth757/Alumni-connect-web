@@ -11,39 +11,8 @@ git clone https://github.com/Roth757/Alumni-connect-web.git
 cd Alumni-connect-web
 ```
 
-### 1. Start the backend
-
-Run these commands in your first terminal. On Windows PowerShell, use `py -3.11 -m venv .venv`, activate with `.\.venv\Scripts\Activate.ps1`, and use `Copy-Item` for the example file. If you already have an environment file, keep your existing settings.
-
-```sh
-cd backend
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-cp -n .env.example .env
-python manage.py migrate
-python manage.py createsuperuser
-daphne -b 127.0.0.1 -p 8000 config.asgi:application
-```
-
-Keep this terminal running. Check the [API health endpoint](http://127.0.0.1:8000/api/v1/health/). Save the superuser credentials for approving registrations.
-
-### 2. Start the frontend
-
-Open a second terminal at the repository root. On PowerShell, use `Copy-Item .env.local.example .env.local` on a fresh checkout.
-
-```sh
-cd frontend
-cp -n .env.local.example .env.local
-npm ci
-npm run dev
-```
-
-Open [Alumni Connect](http://localhost:3000). Next.js downloads the Space Grotesk font during compilation, so the first run and production build need internet access.
-
-### 3. Approve a registration
-
-Register a student or alumni account. Sign in with your superuser username and password, open [Registration approvals](http://localhost:3000/admin/users/approvals), and click **Approve** beside the new account. Sign out to log in as that user.
+1. Follow the [backend setup guide](backend/README.md) to configure the database, create an admin, and start the API.
+2. In a second terminal, follow the [frontend setup guide](frontend/README.md) to start the website and approve your first registration.
 
 ## Optional services
 
