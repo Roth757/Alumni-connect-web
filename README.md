@@ -2,6 +2,18 @@
 
 Alumni Connect is a web app for alumni and students to find each other, exchange messages, share posts, and discover events, jobs, and mentorship opportunities. A Next.js frontend talks to a Django REST API. Django Channels handles realtime chat.
 
+## Project team
+
+| Collaborator | Role |
+| --- | --- |
+| Piseth Dararith | Frontend development and UI/UX design |
+| Te Chipbong | Frontend development and UI/UX design |
+| Kou Sok Panha | Backend development and database management |
+| Nguon Yeanchea | Quality assurance |
+| Sarchea Tesroth | Project lead |
+
+Dr. Sophea Prum mentored the team.
+
 ## Run locally
 
 Use Python 3.11 and Node.js 22 or 24 with npm. A fresh checkout uses SQLite and an in-memory chat layer. You can register, approve users, and try the app locally without a Supabase account.
