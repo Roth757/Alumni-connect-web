@@ -23,7 +23,7 @@ echo "Creating media backup..."
 
 # Update dependencies if requirements changed
 echo "Checking dependencies..."
-pip install -r requirements.txt --quiet
+pip install -r requirements-redis.txt --quiet
 
 # Run migrations
 echo "Running migrations..."

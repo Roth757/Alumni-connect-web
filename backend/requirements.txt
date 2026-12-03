@@ -1,12 +1,17 @@
+# API and authentication
 Django>=5.1,<6
 djangorestframework>=3.15,<4
-django-cors-headers>=4.3,<5
-channels>=4.1,<5
-daphne>=4.1,<5
 djangorestframework-simplejwt>=5.3,<6
-psycopg[binary]>=3.1,<4
-Pillow>=10.4,<11
-python-dotenv>=1.0,<2
+django-cors-headers>=4.3,<5
 google-auth>=2.0,<3
 requests>=2.31,<3
+
+# ASGI server and WebSocket messaging
+channels>=4.1,<5
+daphne>=4.1,<5
+
+# Configuration, database and media
+python-dotenv>=1.0,<2
+psycopg[binary]>=3.1,<4
+Pillow>=10.4,<11
 boto3>=1.35,<2

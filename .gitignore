@@ -60,3 +60,6 @@ backend/*.sqlite3
 
 # user-uploaded media
 backend/media/
+
+# Public frontend configuration template
+!/frontend/.env.local.example
